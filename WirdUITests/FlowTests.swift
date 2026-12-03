@@ -1036,6 +1036,96 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// The owner: going back from «قواعد الاستبدال» throws him out of the app, every time. Every way back from the
+    /// rules, with a rule being typed and with an empty one, and the app must still be there.
+    func test23RulesBack() {
+        func alive(_ step: String) {
+            XCTAssertEqual(app.state, .runningForeground, "the app is gone after: " + step)
+        }
+        func back() {
+            // the bar's own back button (the first button of the top bar)
+            let b = app.navigationBars.buttons.element(boundBy: 0)
+            if b.waitForExistence(timeout: 3) { b.tap() }
+            sleep(2)
+        }
+        func showButtons() {
+            for _ in 0..<4 where !button("القائمة").exists {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.74)).tap()
+                sleep(2)
+            }
+        }
+        _ = openReader()
+        // 1. reading settings → this novel's rules → a new rule half typed → back → back
+        showButtons()
+        guard tap(button("القائمة"), "reader menu") else { return }
+        sleep(1)
+        tap(buttonStarting("السمات والإعدادات"), "themes and settings")
+        sleep(1)
+        tap(buttonStarting("إعدادات القراءة"), "reading settings")
+        sleep(1)
+        let rules = buttonStarting("قواعد الاستبدال لهذه الرواية")
+        var n = 0
+        while n < 6 && !(rules.exists && rules.isHittable) { app.swipeUp(velocity: .slow); n += 1 }
+        guard tap(rules, "this novel's rules") else { return }
+        sleep(1)
+        tap(buttonStarting("قاعدة جديدة"), "new rule")
+        sleep(1)
+        let word = app.textFields["الكلمة"].firstMatch
+        if tap(word, "the word") { word.typeText("سالم") }
+        shot("ui110-rules-typing")
+        back()
+        shot("ui111-rules-back")
+        alive("back from this novel's rules (a rule typed)")
+        // all novels' rules → an empty new rule → back
+        let all = buttonStarting("قواعد الاستبدال لكل الروايات")
+        n = 0
+        while n < 6 && !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow); n += 1 }
+        if tap(all, "all novels' rules") {
+            sleep(1)
+            tap(buttonStarting("قاعدة جديدة"), "new empty rule")
+            sleep(1)
+            back()
+            alive("back from all novels' rules (an empty rule)")
+        }
+        back()
+        alive("back from the reading settings")
+        tap(button("تم"), "done")
+        sleep(2)
+        alive("done")
+        // 2. the menu's rules row → «كل الروايات» → back → «تم»
+        showButtons()
+        if tap(button("القائمة"), "reader menu again") {
+            sleep(1)
+            if tap(buttonStarting("قواعد الاستبدال"), "the rules' row") {
+                sleep(1)
+                if tap(buttonStarting("كل الروايات"), "all novels from the rules sheet") {
+                    sleep(1)
+                    back()
+                    alive("back from all novels (the rules sheet)")
+                }
+                // the rule typed in step 1 goes, so the next walks read the sample as it was
+                if buttonStarting("حذف القاعدة").exists { tap(buttonStarting("حذف القاعدة"), "delete the rule"); sleep(1) }
+                tap(button("تم"), "done")
+                sleep(2)
+                alive("done from the rules sheet")
+            }
+        }
+        // 3. the same twice more (he says it throws him out every time)
+        for i in 0..<2 {
+            showButtons()
+            guard tap(button("القائمة"), "reader menu, round \(i)") else { break }
+            sleep(1)
+            guard tap(buttonStarting("قواعد الاستبدال"), "the rules' row, round \(i)") else { break }
+            sleep(1)
+            if tap(buttonStarting("كل الروايات"), "all novels, round \(i)") { sleep(1); back() }
+            alive("round \(i)")
+            tap(button("تم"), "done")
+            sleep(2)
+        }
+        shot("ui112-rules-after")
+        alive("the end")
+    }
+
     /// Last (it leaves the app in English): the English interface reads left to right and its tabs say so.
     func test99English() {
         app.terminate()
