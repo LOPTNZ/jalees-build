@@ -62,3 +62,69 @@ with zipfile.ZipFile(out, "w") as z:
     z.writestr("OEBPS/Text/two b.xhtml", two, compress_type=zipfile.ZIP_DEFLATED)
     z.writestr("OEBPS/Images/cover.png", png, compress_type=zipfile.ZIP_STORED)
 print(out, os.path.getsize(out))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# tools/sim/sample-split.epub: the shapes that used to open as many tiny «sections» and a huge picture:
+#   - chapter 1 cut over three files (c1a, c1b, c1c), chapter 2 over two (c2a, c2b)
+#   - one file (long.xhtml) holding two chapters, the table of contents pointing into it by #fragments
+#   - a cover page with a 3000x4500 picture (an SVG wrapper around it) and a tiny 8x8 ornament inside a chapter
+import struct
+import zlib
+
+
+def solid_png(w, h, rgb):
+    row = b"\x00" + bytes(rgb) * w
+    raw = row * h
+    def chunk(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
+
+def xhtml(title, body):
+    return ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>%s</title></head><body>%s</body></html>' % (title, body))
+
+
+def paras(n, seed):
+    return "".join("<p>%s %d. كان المساء هادئًا والطريق طويلًا والمدينة نائمة تحت ضوء القمر.</p>" % (seed, i) for i in range(n))
+
+
+split_files = {
+    "cover.xhtml": xhtml("الغلاف", '<div><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 3000 4500"><image width="3000" height="4500" xlink:href="../Images/huge.png"/></svg></div>'),
+    "c1a.xhtml": xhtml("الفصل الأول", '<h1 id="c1">الفصل الأول</h1>' + paras(4, "أ")),
+    "c1b.xhtml": xhtml("", paras(4, "ب") + '<p><img src="../Images/tiny.png" width="8" height="8" alt=""/></p>'),
+    "c1c.xhtml": xhtml("", paras(4, "ج")),
+    "long.xhtml": xhtml("طويل", '<h1 id="s2">الفصل الثاني</h1>' + paras(6, "د") + '<h1 id="s3">الفصل الثالث</h1>' + paras(6, "هـ")),
+    "c4a.xhtml": xhtml("الفصل الرابع", '<h1>الفصل الرابع</h1>' + paras(4, "و")),
+    "c4b.xhtml": xhtml("", paras(4, "ز")),
+}
+split_opf = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">jalees-split</dc:identifier><dc:title>كتاب مقسّم</dc:title><dc:language>ar</dc:language></metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+""" + "".join('    <item id="f%d" href="Text/%s" media-type="application/xhtml+xml"/>\n' % (i, n) for i, n in enumerate(split_files)) + """    <item id="huge" href="Images/huge.png" media-type="image/png"/>
+    <item id="tiny" href="Images/tiny.png" media-type="image/png"/>
+  </manifest>
+  <spine>""" + "".join('<itemref idref="f%d"/>' % i for i in range(len(split_files))) + """</spine>
+</package>"""
+split_nav = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>المحتويات</title></head>
+<body><nav epub:type="toc"><ol>
+<li><a href="Text/c1a.xhtml#c1">الفصل الأول</a></li>
+<li><a href="Text/long.xhtml#s2">الفصل الثاني</a></li>
+<li><a href="Text/long.xhtml#s3">الفصل الثالث</a></li>
+<li><a href="Text/c4a.xhtml">الفصل الرابع</a></li>
+</ol></nav></body></html>"""
+out2 = os.path.join(here, "sample-split.epub")
+with zipfile.ZipFile(out2, "w") as z:
+    z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+    z.writestr("META-INF/container.xml", container, compress_type=zipfile.ZIP_DEFLATED)
+    z.writestr("OEBPS/content.opf", split_opf, compress_type=zipfile.ZIP_DEFLATED)
+    z.writestr("OEBPS/nav.xhtml", split_nav, compress_type=zipfile.ZIP_DEFLATED)
+    for name, body in split_files.items():
+        z.writestr("OEBPS/Text/" + name, body, compress_type=zipfile.ZIP_DEFLATED)
+    z.writestr("OEBPS/Images/huge.png", solid_png(3000, 4500, (20, 110, 120)), compress_type=zipfile.ZIP_STORED)
+    z.writestr("OEBPS/Images/tiny.png", png, compress_type=zipfile.ZIP_STORED)
+print(out2, os.path.getsize(out2))

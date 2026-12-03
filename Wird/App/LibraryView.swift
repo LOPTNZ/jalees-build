@@ -10,13 +10,12 @@ struct LibraryView: View {
     @State private var sheet: LibSheet?
 
     enum LibSheet: Identifiable {
-        case add, view, options, status, search, shelfStyle, progress(String), note(String)
+        // (the old «طريقة العرض», «خيارات المكتبة» and «عرض» sheets went: the header's menus hold all of it, and
+        // Settings → المكتبة the rest, design-2.5.md 3.3)
+        case add, search, shelfStyle, progress(String), note(String)
         var id: String {
             switch self {
             case .add: return "add"
-            case .view: return "view"
-            case .options: return "options"
-            case .status: return "status"
             case .search: return "search"
             case .shelfStyle: return "shelfStyle"
             case .progress(let b): return "p" + b
@@ -56,9 +55,6 @@ struct LibraryView: View {
             Group {
                 switch s {
                 case .add: AddMenu()
-                case .view: ViewMenu()
-                case .options: LibOptions()
-                case .status: StatusMenu()
                 case .search: GlobalSearchSheet()
                 case .shelfStyle: ShelfStyleSheet()
                 case .progress(let id): QuickProgress(bookID: id)
@@ -67,7 +63,7 @@ struct LibraryView: View {
             }
             .environment(\.look, L)
             .environment(\.layoutDirection, Lang.direction)
-            .presentationDetents(s.id == "options" || s.id == "search" ? [.large] : [.medium, .large])
+            .presentationDetents(s.id == "search" ? [.large] : [.medium, .large])
         }
     }
 
@@ -120,9 +116,10 @@ struct LibraryView: View {
         Binding(get: { v }, set: { LibraryFilters.set(path, .bool($0)) })
     }
 
-    // «طريقة العرض»: the style, and the one setting that belongs to it
+    // «طريقة العرض»: how the library looks: the style and the one setting that belongs to it, what the covers show, and
+    // the rest of it in Settings → المكتبة
     private func viewMenu(_ over: Bool) -> some View {
-        let s = lib.state.settings
+        let s = lib.state.settings, show = s.show
         let symbol = Self.views.first { $0.0 == s.view }?.2 ?? "rectangle.stack"
         return Menu {
             ForEach(Self.views, id: \.0) { v in
@@ -145,15 +142,23 @@ struct LibraryView: View {
                 // the shelf's look is a form of its own
                 Button { sheet = .shelfStyle } label: { Label("شكل الرف…", systemImage: "paintpalette") }
             }
+            // (they were in the options menu: they are about how the covers look)
+            Section("على الغلاف") {
+                Toggle("نسبة التقدم", isOn: bind("show.prog", show.bool("prog")))
+                Toggle("التقييم بالنجوم", isOn: bind("show.stars", show.bool("stars")))
+                Toggle("شارة الصوتي والإلكتروني", isOn: bind("show.badge", show.bool("badge")))
+                Toggle("شارة الفصول المحمّلة", isOn: bind("show.dl", show.bool("dl", true)))
+            }
+            Button { SettingsNav.open(.library) } label: { Label("إعدادات المكتبة…", systemImage: "gearshape") }
         } label: {
             headerIcon(symbol, over, dot: false)
         }
         .accessibilityLabel("طريقة العرض")
     }
 
-    // «خيارات المكتبة»: the order and the quick filters; the long lists stay in the sheet
+    // «الترتيب والتصفية»: which order, and which books (the covers' marks are in «طريقة العرض»)
     private func optionsMenu(_ over: Bool) -> some View {
-        let s = lib.state.settings, f = s.filter, show = s.show
+        let s = lib.state.settings, f = s.filter
         let kind = Self.sorts.first { $0.0 == s.sort }?.2 ?? "date"
         let w = Self.dirWords[kind] ?? ("", "")
         // as in the sheet: the first direction of a name is A to Z, of the others the newest or the largest
@@ -175,7 +180,7 @@ struct LibraryView: View {
             Section("التصفية") {
                 Toggle("إخفاء الكتب المنتهية", isOn: bind("f.hideDone", f.bool("hideDone")))
                 Menu {
-                    ForEach([("all", "الكل"), ("physical", "ملموس"), ("ebook", "إلكتروني"), ("audio", "صوتي")], id: \.0) { x in
+                    ForEach([("all", "الكل"), ("physical", "ملموس"), ("ebook", "إلكتروني"), ("audio", "صوتي"), ("web", "رواية ويب")], id: \.0) { x in
                         pick(x.1, f.str("format", "all") == x.0) { LibraryFilters.set("f.format", .string(x.0)) }
                     }
                 } label: { Label("الصيغة", systemImage: "doc.text") }
@@ -191,16 +196,13 @@ struct LibraryView: View {
                     } label: { Label("التصنيف", systemImage: "tag") }
                 }
             }
-            Section("على الغلاف") {
-                Toggle("نسبة التقدم", isOn: bind("show.prog", show.bool("prog")))
-                Toggle("التقييم بالنجوم", isOn: bind("show.stars", show.bool("stars")))
-                Toggle("شارة الصوتي والإلكتروني", isOn: bind("show.badge", show.bool("badge")))
+            if filterActive {
+                Button(role: .destructive) { LibraryFilters.clear() } label: { Label("إظهار كل الكتب", systemImage: "xmark.circle") }
             }
-            Button { sheet = .options } label: { Label("خيارات أكثر…", systemImage: "slider.horizontal.3") }
         } label: {
-            headerIcon("slider.horizontal.3", over, dot: filterActive)
+            headerIcon("arrow.up.arrow.down", over, dot: filterActive)
         }
-        .accessibilityLabel("خيارات المكتبة")
+        .accessibilityLabel("الترتيب والتصفية")
     }
 
     // «كل الكتب ⌄»: by status, or by collection, with how many each has
@@ -208,7 +210,7 @@ struct LibraryView: View {
         let st = lib.state, f = st.settings.filter
         let cols = st.allCols
         return Menu {
-            ForEach(LibraryFilters.order, id: \.self) { k in
+            ForEach(LibraryFilters.shown(st), id: \.self) { k in
                 pick((LibraryFilters.label[k] ?? k) + " · \(count(k, st))", f.str("col").isEmpty && f.str("status", "all") == k, icon: statusIcon(k)) {
                     LibraryFilters.set("f.status", .string(k)); LibraryFilters.set("f.col", .string(""))
                 }
@@ -236,13 +238,15 @@ struct LibraryView: View {
     }
 
     private func statusIcon(_ k: String) -> String {
-        ["all": "books.vertical", "reading": "book", "want": "bookmark", "done": "checkmark.circle", "dnf": "xmark.circle", "paused": "pause.circle", "lent": "hand.raised"][k] ?? "book"
+        ["all": "books.vertical", "reading": "book", "want": "bookmark", "done": "checkmark.circle", "dnf": "xmark.circle", "paused": "pause.circle", "lent": "hand.raised",
+         "dl": "arrow.down.circle"][k] ?? "book"
     }
 
     private func count(_ k: String, _ st: AppState) -> Int {
         switch k {
         case "all": return st.books.count
         case "lent": return st.books.filter { $0.format == .physical && ($0.loan.bool("lent") || $0.loan.bool("borrowed")) }.count
+        case "dl": return st.books.filter(\.hasDownloads).count
         default: return st.books.filter { $0.status.rawValue == k }.count
         }
     }
@@ -281,8 +285,16 @@ struct LibraryView: View {
 }
 
 enum LibraryFilters {
-    static let label: [String: String] = ["all": "كل الكتب", "reading": "أقرأه الآن", "want": "أريد قراءته", "done": "أنهيته", "dnf": "تركته", "paused": "وقفت مؤقتًا", "lent": "المعارة والمستعارة"]
-    static let order = ["all", "reading", "paused", "want", "done", "dnf", "lent"]
+    static let label: [String: String] = ["all": "كل الكتب", "reading": "أقرأه الآن", "want": "أريد قراءته", "done": "أنهيته", "dnf": "تركته", "paused": "وقفت مؤقتًا",
+                                          "lent": "المعارة والمستعارة", "dl": "المحمّلة"]
+    static let order = ["all", "reading", "paused", "want", "done", "dnf", "lent", "dl"]
+
+    /// The choices the «عرض» menu lists: «المحمّلة» (2.5: web novels with chapters on the phone) only once there is one,
+    /// or while it is the one chosen.
+    static func shown(_ st: AppState) -> [String] {
+        let on = st.settings.filter.str("status", "all") == "dl"
+        return order.filter { $0 != "dl" || on || st.books.contains(where: \.hasDownloads) }
+    }
 
     @MainActor static func clear() {
         Library.shared.change { $0.settings.filter = Settings.defaults().obj("f") }

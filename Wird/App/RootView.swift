@@ -39,31 +39,30 @@ struct RootView: View {
     /// the launch splash, once per launch
     @State private var splash = true
     @ObservedObject private var keyboard = KeyboardWatch.shared
+    /// a wide window (an iPad, not Slide Over): the iPad's own layout (PadShell.swift); the phone never takes it
+    @Environment(\.horizontalSizeClass) private var hsc
 
     private var L: JLook { appearance.look }
+    private var pad: Bool { hsc == .regular }
 
     var body: some View {
         ZStack {
             Color(L.bg).ignoresSafeArea()
-            ForEach(Router.Tab.allCases, id: \.self) { t in
-                if opened.contains(t) {
-                    TabRoot(tab: t, visit: visits[t] ?? 0)
-                        // (the tab under an open book page stays drawn: hiding it made it draw itself again, all at
-                        // once, the moment the page closed)
-                        .opacity(router.tab == t ? 1 : 0)
-                        .allowsHitTesting(router.tab == t)
-                        .accessibilityHidden(router.tab != t)
-                }
+            if pad {
+                // the sidebar, the tab's page, and a book's page in a column beside it
+                PadShell { tabs }
+            } else {
+                tabs
+                // a book's page over the library, opened in place (Flight.swift)
+                BookLayerView()
             }
-            // a book's page over the library, opened in place (Flight.swift)
-            BookLayerView()
         }
         // a tab changes at once, as the system's tab bars do (a fade made every change feel slow)
         // a new language: every page is drawn again in it
         .id(lang.english)
-        // the bar goes under the keyboard, as the system's does (it rode up on top of it)
-        .safeAreaInset(edge: .bottom, spacing: 0) { if !keyboard.up { TabBar().id(lang.english) } }
-        .overlay(alignment: .bottom) { VStack(spacing: 10) { ToastView(); if router.group == .novels { SessionChip() } }.padding(.bottom, 92) }
+        // the bar goes under the keyboard, as the system's does (it rode up on top of it); the iPad has its sidebar
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !pad && !keyboard.up { TabBar().id(lang.english) } }
+        .overlay(alignment: .bottom) { VStack(spacing: 10) { ToastView(); if router.group == .novels { SessionChip() } }.padding(.bottom, pad ? 24 : 92) }
         .overlay { if splash { SplashView { splash = false }.environment(\.look, L) } }
         .modifier(SessionCover(look: L))
         .sheet(item: $present.modal, onDismiss: { present.dismissed() }) { m in
@@ -119,6 +118,20 @@ struct RootView: View {
         .onChange(of: router.tab) { t in
             opened.insert(t)
             if [.updates, .downloads, .history].contains(t) { visits[t, default: 0] += 1 }
+        }
+    }
+
+    /// Every tab opened so far, the open one on top (the phone's whole screen, the iPad's middle column).
+    @ViewBuilder private var tabs: some View {
+        ForEach(Router.Tab.allCases, id: \.self) { t in
+            if opened.contains(t) {
+                TabRoot(tab: t, visit: visits[t] ?? 0)
+                    // (the tab under an open book page stays drawn: hiding it made it draw itself again, all at
+                    // once, the moment the page closed)
+                    .opacity(router.tab == t ? 1 : 0)
+                    .allowsHitTesting(router.tab == t)
+                    .accessibilityHidden(router.tab != t)
+            }
         }
     }
 }

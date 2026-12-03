@@ -747,6 +747,14 @@
   };
   JR.ttsClear = function () { ttsUnmark(); return 1; };
 
+  /* a picture that arrives small (an icon, an ornament) is marked so it keeps its size; the CSS already caps big ones to the page */
+  document.addEventListener('load', function (e) {
+    var im = e.target;
+    if (im && im.tagName === 'IMG' && im.parentNode && im.parentNode.classList && im.parentNode.classList.contains('pic')) {
+      if (im.naturalWidth && im.naturalWidth <= 64 && im.naturalHeight <= 64) im.parentNode.classList.add('ic');
+    }
+  }, true);
+
   JR.autoScroll = function (pxPerSec) {
     if (auto) { cancelAnimationFrame(auto.raf); auto = null; }
     if (!pxPerSec || paged()) return 0;

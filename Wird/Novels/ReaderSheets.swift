@@ -425,36 +425,42 @@ struct ReplaceRulesView: View {
 
     var body: some View {
         Form {
-            ForEach($rules) { $r in
+            // rows by the rule's id, each field read and written through it: a row that outlives its rule (closing
+            // the page, a rule just deleted, family words added or removed) reads an empty rule instead of an index
+            // that is gone (the owner: going back from here threw him out of the app)
+            ForEach(rules.map(\.id), id: \.self) { rid in
                 Section {
                     HStack {
-                        TextField("الكلمة", text: $r.from)
+                        TextField("الكلمة", text: rb(rid, \.from, ""))
                         Image(systemName: "arrow.left").foregroundStyle(.secondary)
-                        TextField("تصير", text: $r.to)
+                        TextField("تصير", text: rb(rid, \.to, ""))
                     }
-                    Toggle("ومشتقاتها (وال، بال، فلل… والضمائر)", isOn: $r.forms).font(.footnote)
-                    ForEach($r.more) { $f in
+                    Toggle("ومشتقاتها (وال، بال، فلل… والضمائر)", isOn: rb(rid, \.forms, true)).font(.footnote)
+                    ForEach(rule(rid)?.more.map(\.id) ?? [], id: \.self) { fid in
                         HStack {
-                            TextField("كلمة من عائلتها", text: $f.from)
+                            TextField("كلمة من عائلتها", text: fb(rid, fid, \.from))
                             Image(systemName: "arrow.left").foregroundStyle(.secondary)
-                            TextField(r.to.isEmpty ? "تصير" : r.to, text: $f.to)
+                            TextField((rule(rid)?.to ?? "").isEmpty ? "تصير" : (rule(rid)?.to ?? ""), text: fb(rid, fid, \.to))
                         }
                         .font(.subheadline)
                     }
-                    .onDelete { $r.wrappedValue.more.remove(atOffsets: $0) }
+                    .onDelete { offs in
+                        let ids = offs.compactMap { rule(rid)?.more.indices.contains($0) == true ? rule(rid)?.more[$0].id : nil }
+                        DispatchQueue.main.async { edit(rid) { $0.more.removeAll { ids.contains($0.id) } } }
+                    }
                     HStack {
-                        Button { $r.wrappedValue.more.append(.init()) } label: { Label("كلمة من نفس العائلة", systemImage: "plus") }.font(.footnote)
+                        Button { edit(rid) { $0.more.append(.init()) } } label: { Label("كلمة من نفس العائلة", systemImage: "plus") }.font(.footnote)
                         Spacer()
-                        if Int(scope) != nil, !r.from.isEmpty {
-                            Button { family = FamilyAsk(id: r.id) } label: { Label("دوّرها في الرواية", systemImage: "sparkle.magnifyingglass") }
+                        if Int(scope) != nil, !(rule(rid)?.from ?? "").isEmpty {
+                            Button { family = FamilyAsk(id: rid) } label: { Label("دوّرها في الرواية", systemImage: "sparkle.magnifyingglass") }
                                 .font(.footnote)
                         }
                     }
                     .buttonStyle(.borderless)
-                    Toggle("مفعّلة", isOn: $r.on).font(.footnote)
+                    Toggle("مفعّلة", isOn: rb(rid, \.on, true)).font(.footnote)
                 } footer: {
-                    // after this pass (a row's binding must not outlive its rule)
-                    Button("حذف القاعدة", role: .destructive) { let id = r.id; DispatchQueue.main.async { withAnimation { rules.removeAll { $0.id == id } } } }
+                    // after this pass (a row must not be drawn for a rule already gone)
+                    Button("حذف القاعدة", role: .destructive) { DispatchQueue.main.async { withAnimation { rules.removeAll { $0.id == rid } } } }
                         .font(.footnote)
                 }
             }
@@ -467,7 +473,7 @@ struct ReplaceRulesView: View {
         .navigationTitle("قواعد الاستبدال · " + title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            rules = Replacer.rules(scope)
+            rules = Self.uniqueIDs(Replacer.rules(scope))
             let w = seed.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
             if !w.isEmpty, seeded == nil, !rules.contains(where: { Replacer.plain($0.from) == Replacer.plain(w) }) {
                 var r = ReplaceRule()
@@ -485,10 +491,46 @@ struct ReplaceRulesView: View {
         // saved as it changes: the open chapter follows at once (the reader listens)
         .onChange(of: rules) { Replacer.save($0, scope) }
         .sheet(item: $family) { f in
-            if let i = rules.firstIndex(where: { $0.id == f.id }), let n = Int(scope) {
-                FamilyPicker(rule: $rules[i], novel: n)
+            if rule(f.id) != nil, let n = Int(scope) {
+                FamilyPicker(rule: Binding(get: { rule(f.id) ?? ReplaceRule() }, set: { v in edit(f.id) { $0 = v } }), novel: n)
             }
         }
+    }
+
+    // MARK: rows by id
+
+    private func rule(_ id: String) -> ReplaceRule? { rules.first { $0.id == id } }
+
+    private func edit(_ id: String, _ change: (inout ReplaceRule) -> Void) {
+        guard let i = rules.firstIndex(where: { $0.id == id }) else { return }
+        change(&rules[i])
+    }
+
+    /// a field of a rule, found by its id each time it is read or written
+    private func rb<T>(_ id: String, _ kp: WritableKeyPath<ReplaceRule, T>, _ none: T) -> Binding<T> {
+        Binding(get: { rule(id)?[keyPath: kp] ?? none },
+                set: { v in edit(id) { $0[keyPath: kp] = v } })
+    }
+
+    /// a field of one of a rule's family words
+    private func fb(_ id: String, _ fid: String, _ kp: WritableKeyPath<ReplaceRule.Form, String>) -> Binding<String> {
+        Binding(get: { rule(id)?.more.first { $0.id == fid }?[keyPath: kp] ?? "" },
+                set: { v in edit(id) { r in if let k = r.more.firstIndex(where: { $0.id == fid }) { r.more[k][keyPath: kp] = v } } })
+    }
+
+    /// rules saved twice under one id (or family words) would be drawn as one row: each gets its own
+    static func uniqueIDs(_ list: [ReplaceRule]) -> [ReplaceRule] {
+        var seen = Set<String>(), out = list
+        for i in out.indices {
+            if seen.contains(out[i].id) { out[i].id = UUID().uuidString }
+            seen.insert(out[i].id)
+            var fs = Set<String>()
+            for k in out[i].more.indices {
+                if fs.contains(out[i].more[k].id) { out[i].more[k].id = UUID().uuidString }
+                fs.insert(out[i].more[k].id)
+            }
+        }
+        return out
     }
 }
 

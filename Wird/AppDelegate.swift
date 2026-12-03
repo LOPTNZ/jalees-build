@@ -8,6 +8,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         UNUserNotificationCenter.current().delegate = self
         JFont.register()
         NewChapters.register()
+        // EPUB books added before their sections followed the table of contents are rebuilt once (Epub.swift: upgrade)
+        DispatchQueue.main.async { Task { @MainActor in EpubStore.upgradeAll() } }
         // the phone's voices, read once in the background, so reading aloud starts without a wait
         DispatchQueue.global(qos: .utility).async { _ = AVSpeechSynthesisVoice.speechVoices() }
         // simulator pictures: -JaleesLang en shows the English interface; other checks run in Arabic

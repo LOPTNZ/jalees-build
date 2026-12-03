@@ -152,6 +152,13 @@
         var p = a.parentNode;
         return !!(p && p.tagName && p.tagName.toLowerCase() === 'sup' && txt(p).length <= 6 && txt(p) === txt(a));
       };
+      /* a chapter that is only part of this file (the book's table of contents points into it): the url's #fragment says
+         from which element (jfrom=<id>) and up to which one, not included (jto=<id>); the notes stay found in the whole file */
+      var range = String(url).split('#')[1] || '', fromId = '', toId = '', rm;
+      if ((rm = /(?:^|&)jfrom=([^&]*)/.exec(range))) { try { fromId = decodeURIComponent(rm[1]); } catch (e) { fromId = rm[1]; } }
+      if ((rm = /(?:^|&)jto=([^&]*)/.exec(range))) { try { toId = decodeURIComponent(rm[1]); } catch (e) { toId = rm[1]; } }
+      var fromEl = fromId ? doc.getElementById(fromId) : null, toEl = toId ? doc.getElementById(toId) : null;
+      var started = !fromEl, stopped = false, headTitle = '';
       var local = function (href) { var base = abs(href, url).split('#')[0]; return base === here || href.charAt(0) === '#'; };
       var idOf = function (href) { var i = href.indexOf('#'); var s = i < 0 ? '' : href.slice(i + 1); try { return decodeURIComponent(s); } catch (e) { return s; } };
       /* a note's words, without the link back to where it came from */
@@ -182,7 +189,15 @@
       };
       var walk = function (el) {
         for (var n = el.firstElementChild; n; n = n.nextElementSibling) {
+          if (stopped) return;
           var tag = n.tagName.toLowerCase();
+          if (toEl && n === toEl) { stopped = true; return; }
+          if (!started) {
+            if (n === fromEl) started = true;
+            else if (n.contains(fromEl)) { walk(n); continue; }
+            else continue;
+          }
+          if (toEl && n.contains(toEl) && n !== fromEl) { walk(n); continue; }
           if (n.id && skip[n.id]) continue;
           if (tag === 'aside') {
             /* a note nobody points to from here stays readable (a notes-only section); other asides are left out as before */
@@ -196,7 +211,9 @@
             continue;
           }
           if (/^(p|h1|h2|h3|h4|h5|h6|li|blockquote|pre|dt|dd|figcaption)$/.test(tag) && !n.querySelector('p, div, img, image')) {
-            var t = withMarks(n); if (t) out.push(t); continue;
+            var t = withMarks(n);
+            if (t) { if (!out.length && /^h[1-3]$/.test(tag)) headTitle = t; out.push(t); }
+            continue;
           }
           if (n.querySelector('img, image')) { walk(n); continue; }
           if (tag === 'div' && !n.querySelector('p, div, li, h1, h2, h3, h4, h5, h6, blockquote')) { var d = withMarks(n); if (d) out.push(d); continue; }
@@ -204,7 +221,7 @@
         }
       };
       walk(body);
-      var h = doc.querySelector('h1, h2, h3'), title = h ? txt(h) : (doc.title || '');
+      var h = doc.querySelector('h1, h2, h3'), title = (fromEl || toEl) ? headTitle : (h ? txt(h) : (doc.title || ''));
       if (out.length && title && out[0] === title) out.shift();
       /* only the notes still to be found in other files go back to the app */
       var open = [];
@@ -237,10 +254,17 @@
   window.SourceBrowseURL = function (site, kind, page, q) { var s = S[site]; return s && s.browseURL ? s.browseURL(kind, page, q) : ''; };
   window.SourceIsSeries = function (site, url) { var s = S[site]; return !!(s && (!s.isSeries || s.isSeries(url))); };
   window.SourceList = function () { return Object.keys(S).filter(function (k) { return S[k].browse; }).map(function (k) { return { id: k, name: S[k].name, home: S[k].home, lang: S[k].lang, icon: S[k].icon || '' }; }); };
+  /* the hosts of the sites whose definition says needsBrowser: true: the app asks them through a web view that shares the
+     owner's passed check (WebFetcher) instead of its own requests */
+  window.SourceBrowserHosts = function () {
+    var out = [];
+    for (var k in S) if (S[k].needsBrowser && S[k].hosts) out = out.concat(S[k].hosts);
+    return out;
+  };
   window.SourceRun = function (site, fn, html, url) {
     var s = S[site]; if (!s || typeof s[fn] !== 'function') return { error: 'unknown-source' };
     var doc = new DOMParser().parseFromString(html, 'text/html');
-    if (/just a moment|cf-chl|challenge-platform|attention required/i.test((doc.title || '') + ' ' + html.slice(0, 3000)) && !doc.querySelector('p')) return { error: 'blocked' };
+    if (/just a moment|cf-chl|challenge-platform|attention required|bot verification|you are being redirected|ddos-guard/i.test((doc.title || '') + ' ' + html.slice(0, 3000)) && !doc.querySelector('p, #arrticle, #chapters-data')) return { error: 'blocked' };
     try { return s[fn](doc, url); } catch (e) { return { error: 'parse', detail: String(e && e.message || e) }; }
   };
 })();

@@ -786,11 +786,18 @@ struct DownloadsTab: View {
 
     var body: some View {
         List {
+            NovelTabHeader(title: "التحميلات", look: look)
             if downloads.active {
                 Section {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text("يحمّل الحين · باقي \(downloads.waiting.count)").font(JFont.body(15))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("يحمّل الحين · باقي \(downloads.waiting.count)").font(JFont.body(15))
+                            // ServerFirst: how many came from your server instead of the site
+                            if downloads.fromServer > 0 {
+                                Text("من سيرفرك: {}".tr.replacingOccurrences(of: "{}", with: "\(downloads.fromServer)")).font(JFont.body(12.5)).foregroundStyle(.secondary)
+                            }
+                        }
                         Spacer()
                         Button("إيقاف") { downloads.cancel() }.foregroundStyle(Color(look.primary))
                     }
@@ -803,33 +810,54 @@ struct DownloadsTab: View {
                 }
                 ForEach(rows.indices, id: \.self) { i in
                     let r = rows[i]
-                    Button { NovelBridge.showPage(novel: r.int("id"), book: r.str("book"), openIndex: nil) } label: {
+                    // 2.5: a novel taken out of the library keeps its downloads here (NovelShelf.remove)
+                    let inLibrary = !r.str("book").isEmpty && Library.shared.state.book(r.str("book")) != nil
+                    Button { NovelBridge.showPage(novel: r.int("id"), book: inLibrary ? r.str("book") : "", openIndex: nil) } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(r.str("title")).font(JFont.body(16, .semibold)).foregroundStyle(Color(look.ink))
                                 Text("\(r.int("saved")) فصل محفوظ من \(r.int("total"))").font(JFont.body(13)).foregroundStyle(Color(look.ink2))
+                                // 2.5: what is left to read without a connection, and one that is no longer a library book
+                                if r.int("unread") > 0 || !inLibrary {
+                                    HStack(spacing: 6) {
+                                        if r.int("unread") > 0 { Text("تقدر تقرأ \(r.int("unread")) بدون نت").foregroundStyle(Color(look.primary)) }
+                                        if !inLibrary { Text("مو في مكتبتك").foregroundStyle(Color(look.ink2)) }
+                                    }
+                                    .font(JFont.body(12.5))
+                                }
                             }
                             Spacer()
-                            Text(size(r.int("bytes"))).font(JFont.body(13)).foregroundStyle(Color(look.ink2)).monospacedDigit()
+                            Text(NovelOffline.size(r.int("bytes"))).font(JFont.body(13)).foregroundStyle(Color(look.ink2)).monospacedDigit()
                         }
                     }
+                    .accessibilityIdentifier("downloaded-novel")
                     .listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
                     .swipeActions {
-                        Button("احذف المحفوظ", role: .destructive) {
-                            let ids = DB.shared.query("SELECT c.id FROM chapters c JOIN texts t ON t.chapter=c.id WHERE c.novel=?", [r.int("id")]).map { $0.int("id") }
-                            Novels.shared.undownload(ids)
-                            load()
+                        Button("احذف المحفوظ", role: .destructive) { drop(r.int("id"), readOnly: false) }
+                    }
+                    // 2.5: read it straight away (what is saved opens without a connection), or take off what was read
+                    .contextMenu {
+                        Button { NovelBridge.openReader(novel: r.int("id"), book: inLibrary ? r.str("book") : nil, index: nil, chapter: nil, paragraph: nil) } label: {
+                            Label("اقرأ", systemImage: "book")
                         }
+                        Button(role: .destructive) { drop(r.int("id"), readOnly: true) } label: { Label("احذف تحميل المقروء", systemImage: "checkmark.circle") }
+                        Button(role: .destructive) { drop(r.int("id"), readOnly: false) } label: { Label("احذف المحفوظ", systemImage: "trash") }
                     }
                 }
-            } header: { Text("المحفوظ على جوالك") }
+            } header: {
+                // 2.5: how much the downloads take on the phone, all together
+                let all = rows.reduce(0) { $0 + $1.int("bytes") }
+                Text(rows.isEmpty ? "المحفوظ على جوالك" : "المحفوظ على جوالك · " + NovelOffline.size(all))
+            }
         }
         .scrollContentBackground(.hidden)
         // room for the floating tab bar under the last row
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 96) }
         .environment(\.defaultMinListRowHeight, 52)
         .background(Color(look.bg).ignoresSafeArea())
-        .navigationTitle("التحميلات")
+        // the tab's own title, as every tab has it (it was the system's large title)
+        .toolbar(.hidden, for: .navigationBar)
+        .statusBarBackdrop(Color(look.bg))
         .tint(Color(look.primary))
         .preferredColorScheme(look.dark ? .dark : .light)
         .onAppear(perform: load)
@@ -839,14 +867,22 @@ struct DownloadsTab: View {
     }
 
     private func load() {
+        // (an EPUB's sections are read from its file: they are not downloads; the built-in sample shows only in the
+        // simulator's checks)
         rows = DB.shared.query("""
-        SELECT n.id, n.title, n.book, n.total, COUNT(t.chapter) AS saved, COALESCE(SUM(LENGTH(t.paras)), 0) AS bytes
+        SELECT n.id, n.title, n.book, n.total, COUNT(t.chapter) AS saved, COALESCE(SUM(LENGTH(t.paras)), 0) AS bytes,
+               SUM(CASE WHEN c.read=0 THEN 1 ELSE 0 END) AS unread
         FROM novels n JOIN chapters c ON c.novel = n.id JOIN texts t ON t.chapter = c.id
-        WHERE n.source != 'sample' GROUP BY n.id ORDER BY saved DESC
+        WHERE n.source != 'epub' GROUP BY n.id ORDER BY saved DESC
         """)
     }
 
-    private func size(_ b: Int) -> String { b > 1_000_000 ? String(format: "%.1f م.ب", Double(b) / 1_000_000) : "\(max(1, b / 1000)) ك.ب" }
+    /// Takes a novel's downloads (or only the chapters already read) off the phone; its book hears it.
+    private func drop(_ novel: Int, readOnly: Bool) {
+        let ids = DB.shared.query("SELECT c.id FROM chapters c JOIN texts t ON t.chapter=c.id WHERE c.novel=?" + (readOnly ? " AND c.read=1" : ""), [novel]).map { $0.int("id") }
+        NovelShelf.undownload(novel, ids)
+        load()
+    }
 }
 
 // MARK: - السجل
@@ -858,6 +894,7 @@ struct HistoryTab: View {
 
     var body: some View {
         List {
+            NovelTabHeader(title: "السجل", look: look, action: rows.isEmpty ? nil : ("مسح", { DB.shared.run("DELETE FROM history"); load() }))
             if rows.isEmpty {
                 Text("كل فصل تفتحه ينحفظ هنا، عشان ترجع له بضغطة.").font(JFont.body(14)).foregroundStyle(Color(look.ink2)).listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
             }
@@ -886,10 +923,9 @@ struct HistoryTab: View {
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 96) }
         .environment(\.defaultMinListRowHeight, 52)
         .background(Color(look.bg).ignoresSafeArea())
-        .navigationTitle("السجل")
-        .toolbar {
-            if !rows.isEmpty { Button("مسح") { DB.shared.run("DELETE FROM history"); load() } }
-        }
+        // the tab's own title, its «مسح» beside it (it was the system's large title and bar)
+        .toolbar(.hidden, for: .navigationBar)
+        .statusBarBackdrop(Color(look.bg))
         .tint(Color(look.primary))
         .preferredColorScheme(look.dark ? .dark : .light)
         .onAppear(perform: load)
@@ -949,6 +985,7 @@ struct UpdatesTab: View {
 
     var body: some View {
         List {
+            NovelTabHeader(title: "التحديثات", look: look)
             Section {
                 HStack(spacing: 10) {
                     if checking { ProgressView() }
@@ -957,6 +994,12 @@ struct UpdatesTab: View {
                     Button("افحص الحين") { Task { await check() } }.disabled(checking).foregroundStyle(Color(look.primary))
                 }
                 .listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
+                // 2.5: the new chapters already on the phone (to read without a connection)
+                if !rows.isEmpty {
+                    // the shared control (it was the system's segmented control)
+                    JSeg(options: [(false, "الكل"), (true, "المحمّلة · \(rows.filter { $0.int("saved") != 0 }.count)")], value: $onlySaved)
+                    .listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
+                }
             }
             if rows.isEmpty && !checking {
                 Text("لما ينزل فصل جديد في أي رواية في مكتبتك يطلع هنا. اسحب الصفحة لتحت عشان تفحص.").font(JFont.body(14)).foregroundStyle(Color(look.ink2))
@@ -976,7 +1019,9 @@ struct UpdatesTab: View {
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 96) }
         .environment(\.defaultMinListRowHeight, 52)
         .background(Color(look.bg).ignoresSafeArea())
-        .navigationTitle("التحديثات")
+        // the tab's own title, as every tab has it (it was the system's large title)
+        .toolbar(.hidden, for: .navigationBar)
+        .statusBarBackdrop(Color(look.bg))
         .refreshable { await check() }
         .tint(Color(look.primary))
         .preferredColorScheme(look.dark ? .dark : .light)
@@ -1041,9 +1086,12 @@ struct UpdatesTab: View {
         if k > 0 { Haptics.play("soft") }
     }
 
+    /// «المحمّلة»: only the new chapters already on the phone
+    @State private var onlySaved = false
+
     private var groups: [(String, [[String: Any]])] {
         var out: [(String, [[String: Any]])] = []
-        for r in rows {
+        for r in rows where !onlySaved || r.int("saved") != 0 {
             let d = day(r.dbl("found"))
             if let i = out.firstIndex(where: { $0.0 == d }) { out[i].1.append(r) } else { out.append((d, [r])) }
         }
@@ -1061,7 +1109,7 @@ struct UpdatesTab: View {
         SELECT c.id, c.novel, c.num, c.title AS ctitle, c.read, c.found, n.title, n.book, n.source,
                (SELECT 1 FROM texts t WHERE t.chapter = c.id) AS saved
         FROM chapters c JOIN novels n ON n.id = c.novel
-        WHERE c.found IS NOT NULL ORDER BY c.found DESC, c.idx DESC LIMIT 300
+        WHERE c.found IS NOT NULL AND n.book IS NOT NULL AND n.book != '' ORDER BY c.found DESC, c.idx DESC LIMIT 300
         """)
     }
 
@@ -1101,4 +1149,27 @@ private struct NearEnd: ViewModifier {
 extension Notification.Name {
     /// for the simulator check: a site's list, opened from تصفّح
     static let browseSite = Notification.Name("jalees.browseSite")
+}
+
+/// A novels tab's title in its list (التحديثات، التحميلات، السجل), as every tab has it: 28pt Reem Kufi and the session
+/// chip, with the tab's one action beside it (design-2.5.md 3.6). They had the system's large title.
+struct NovelTabHeader: View {
+    let title: String
+    let look: JLook
+    var action: (label: String, run: () -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).font(JFont.display(28, .bold)).foregroundStyle(Color(look.ink))
+                .accessibilityAddTraits(.isHeader)
+            HeaderSessionChip()
+            Spacer(minLength: 0)
+            if let a = action {
+                Button(a.label, action: a.run).font(JFont.body(15, .medium)).foregroundStyle(Color(look.primary)).buttonStyle(.plain)
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 2, trailing: 4))
+    }
 }

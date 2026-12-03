@@ -39,7 +39,8 @@ enum DebugRoute {
                 }
                 return
             }
-            // every check starts from the default way of reading
+            // every check starts with the iPad's sidebar out (pad-nosidebar folds it), and the default way of reading
+            UserDefaults.standard.set(route != "pad-nosidebar", forKey: "pad.sidebar")
             if !route.contains("paged") && !route.contains("curl") { ReaderSettings.shared.prefs.mode = route.contains("swipe") ? "continuous" : "chapter" }
             // readeren, readeren-guide, readeren-paged…: the reader on an English book (the sample's English text)
             Sample.english = route.hasPrefix("readeren")
@@ -106,6 +107,9 @@ enum DebugRoute {
                 Router.shared.select(.settings)
                 try? await Task.sleep(nanoseconds: 700_000_000)
                 if route == "settings-reset" { NotificationCenter.default.post(name: .settingsDebug, object: "reset") }
+                // 2.5: the search over every setting (settings-search), a topic's page (settings-library, -reading…)
+                else if route == "settings-search" { NotificationCenter.default.post(name: .settingsDebug, object: "search:اشعار") }
+                else if route.hasPrefix("settings-") { NotificationCenter.default.post(name: .settingsDebug, object: "topic:" + route.dropFirst(9)) }
             } else if route.hasPrefix("prog") {
                 // إنجازاتي: prog-goals, prog-goals:ach, prog-stats, prog-stats:facts
                 Router.shared.select(.progress)
@@ -139,6 +143,45 @@ enum DebugRoute {
                 Router.shared.select(.browse)
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 NotificationCenter.default.post(name: .browseSite, object: String(route.dropFirst(5)))
+            } else if route.hasPrefix("downloaded") || route == "page-dl" || route == "page-remove" {
+                // 2.5: the sample with chapters on the phone: the library with the mark on its cover (downloaded), the
+                // library's «المحمّلة» in a grid (downloaded-filter), the page's «على جوالك» (page-dl), and its
+                // «حذف من المكتبة» (page-remove)
+                await downloadSample(sample)
+                if route == "downloaded-filter" {
+                    Library.shared.change { st in
+                        st.settings.view = "grid"
+                        var f = st.settings.filter
+                        f.set("status", "dl")
+                        st.settings.filter = f
+                    }
+                }
+                if route.hasPrefix("downloaded") {
+                    Router.shared.select(.library)
+                } else {
+                    Router.shared.select(.browse)
+                    NovelBridge.showPage(novel: sample.id, book: book, openIndex: nil)
+                    if route == "page-remove" {
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        NotificationCenter.default.post(name: .novelRemoveAsk, object: nil)
+                    }
+                }
+            } else if route.hasPrefix("pad-") {
+                // the iPad (design-2.5.md 5): a book's page in the column beside the library (pad-book), a novel's
+                // (pad-novel), the sidebar folded to its rail (pad-nosidebar)
+                Router.shared.select(.library)
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                let st = Library.shared.state
+                if route == "pad-novel" {
+                    BookLayer.shared.openNovel(sample.id, book: book)
+                } else if let b = st.books.first(where: { !$0.isNovel && $0.status == .reading }) ?? st.books.first {
+                    BookLayer.shared.open(b.id)
+                }
+            } else if route == "reader-panel" {
+                // the reader's side panel on the iPad (the chapters and the book's notebook beside the page)
+                NovelBridge.openReader(novel: sample.id, book: book, index: 2, chapter: nil, paragraph: nil)
+                try? await Task.sleep(nanoseconds: 3_200_000_000)
+                if let h = NovelBridge.host, let r = NovelBridge.top(h) as? ReaderViewController { r.openPadPanel() }
             } else if route == "page" {
                 Router.shared.select(.browse)
                 NovelBridge.showPage(novel: sample.id, book: book, openIndex: nil)
@@ -240,6 +283,15 @@ enum DebugRoute {
             let bm: JSONObject = ["id": .string(uid()), "ch": .number(Double(chs[2].id)), "chLabel": .string(chs[2].line), "p": .number(6), "o": .number(0), "at": .number(now - DAY)]
             bb.bmarks = bb.bmarks + [bm]
         }
+    }
+
+    /// The sample's first eight chapters on the phone, the first two read (the sample's text is made, then kept, as a
+    /// download keeps a site's), and its book told so.
+    static func downloadSample(_ n: Novel) async {
+        let chs = Novels.shared.chapters(n.id)
+        for c in chs.prefix(8) where !c.saved { _ = try? await Novels.shared.text(c, source: "sample") }
+        Novels.shared.setRead(chs.prefix(2).map(\.id), true)
+        NovelBridge.sync(n.id)
     }
 
     /// Makes (or finds) the library book for a novel, the same way adding one does.

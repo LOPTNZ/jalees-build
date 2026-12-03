@@ -15,6 +15,8 @@
   'use strict';
   var K = window.SourceKit, txt = K.txt, abs = K.abs, S = window.Sources = window.Sources || {};
   var HOME = 'https://ranobes.top/';
+  /* the site's check pages have these titles (LNReader's plugin refuses them too): no content, never parsed as pages */
+  function isCheckPage(doc) { return /^(bot verification|you are being redirected\.*|un instant\.*|one moment\.*|just a moment\.*|redirecting\.*)$/i.test((doc.title || '').trim()); }
   var PAGE_SIZE = 25, MAX_PAGES = 400;     /* up to 10000 chapters listed */
 
   function novelId(url) { var m = /\/novels\/(\d+)-/.exec(url || ''); return m ? m[1] : ''; }
@@ -27,8 +29,11 @@
   function stripNum(title) {
     return String(title || '').replace(/^\s*(?:chapter|ch\.?|episode|ep\.?)\s*\d+(?:\.\d+)?\s*[:：.\-–—]?\s*/i, '').trim();
   }
-  /* the chapter list page's own data: window.__DATA__ = {...} */
+  /* the chapter list page's own data: the JSON in <... id="chapters-data"> on the current pages (LNReader's plugin reads it
+     first), or window.__DATA__ = {...} on older ones */
   function pageData(doc) {
+    var box = doc.querySelector('#chapters-data');
+    if (box) { try { var j = JSON.parse((box.textContent || '').trim()); if (j && j.chapters) return j; } catch (e0) { /* the script's way below */ } }
     var scripts = doc.querySelectorAll('script'), i, t, k, s;
     for (i = 0; i < scripts.length; i++) {
       t = scripts[i].textContent || '';
@@ -80,6 +85,9 @@
 
   S.ranobes = {
     id: 'ranobes', name: 'Ranobes', home: HOME, lang: 'en',
+    /* its check keeps refusing the app's own requests (the clearance is tied to the browser): pages are asked for through a
+       web view that shares the owner's passed check (WebFetcher) */
+    needsBrowser: true,
     hosts: ['ranobes.top', 'www.ranobes.top', 'ranobes.net', 'www.ranobes.net'],
     isSeries: function (url) { return /^https?:\/\/(?:www\.)?ranobes\.(?:top|net)\/novels\/\d+-[^\/?#]+\.html(?:[?#].*)?$/.test(url || ''); },
     seriesUrl: function (doc, url) {
@@ -97,6 +105,7 @@
 
     series: function (doc, url) {
       try {
+        if (isCheckPage(doc)) return { error: 'blocked' };
         var poster = doc.querySelector('.poster img, .poster'), img = poster && poster.tagName === 'IMG' ? poster : (poster ? poster.querySelector('img') : null);
         var title = img ? (img.getAttribute('alt') || '').trim() : '';
         if (!title) {
@@ -139,6 +148,7 @@
     /* chapters on this page, newest first: a table of contents page (JSON in window.__DATA__) or the novel page */
     list: function (doc, url) {
       try {
+        if (isCheckPage(doc)) return [];
         var rows = [], seen = {};
         function add(href, title, date) {
           href = href ? href.split('#')[0] : '';
@@ -166,6 +176,7 @@
 
     chapter: function (doc, url) {
       try {
+        if (isCheckPage(doc)) return { error: 'blocked' };
         var box = doc.querySelector('#arrticle');
         if (!box) return { error: 'no-content' };
         Array.prototype.forEach.call(box.querySelectorAll('script, style, ins, iframe, [id^="bg-ssp"]'), function (e) { e.remove(); });
@@ -200,6 +211,7 @@
     },
     browse: function (doc, url) {
       try {
+        if (isCheckPage(doc)) return { error: 'blocked' };
         var items = parseCards(doc, url);
         var cur = Number((/\/page\/(\d+)/.exec(url || '') || [0, 1])[1]);
         var next = false, links = doc.querySelectorAll('a[href*="/page/"]'), i, m;

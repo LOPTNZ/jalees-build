@@ -93,7 +93,7 @@ enum NovelError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unknownSite: return "هذا الموقع مو مضاف في جليس للحين"
-        case .blocked: return "الموقع طلب تحقق أو حجب الطلب"
+        case .blocked: return "الموقع طلب تحقق أو حجب الطلب" + (Fetcher.note.isEmpty ? "" : " (" + Fetcher.note + ")")
         case .empty: return "الصفحة وصلت بدون نص الفصل"
         case .network(let m): return "تعذّر الاتصال بالموقع: \(m)"
         case .http(404): return "الصفحة مو موجودة في الموقع (404)"
@@ -129,9 +129,64 @@ enum Fetcher {
         return host == reg || host.hasSuffix("." + reg)
     }
 
+    /// The last step that failed on a site's check, in words for the owner (shown after «الموقع طلب تحقق»).
+    static var note = ""
+
+    /// The titles of the pages that are a site's check and not its content (Cloudflare, Ranobes' bot check, DDoS-Guard).
+    static func isCheckTitle(_ title: String) -> Bool {
+        let t = title.lowercased()
+        return ["just a moment", "attention required", "bot verification", "you are being redirected", "un instant", "one moment",
+                "ddos-guard", "checking your browser", "verifying you are human"].contains { t.contains($0) }
+    }
+
+    /// Is this answer the site's check? A refusal code (403/503) with the check's markers, or a good answer whose title
+    /// is the check's (some sites send their check with status 200).
+    static func isCheck(code: Int, body: Data) -> Bool {
+        let head = String(decoding: body.prefix(6000), as: UTF8.self).lowercased()
+        if code == 403 || code == 429 || code == 503 {
+            return head.contains("just a moment") || head.contains("cf-chl") || head.contains("challenge-platform") || head.contains("attention required")
+                || head.contains("bot verification") || head.contains("ddos-guard") || head.contains("you are being redirected")
+        }
+        guard (200..<300).contains(code), let a = head.range(of: "<title>"), let b = head.range(of: "</title>", range: a.upperBound..<head.endIndex) else { return false }
+        // a whole title only (a novel called «One Moment» is not a check)
+        let title = String(head[a.upperBound..<b.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return ["bot verification", "you are being redirected...", "un instant...", "one moment...", "just a moment...", "redirecting...", "attention required! | cloudflare"].contains(title)
+    }
+
+    private static func log(_ url: URL, _ s: String) {
+        NSLog("%@ %@ %@", (url.host ?? "").contains("ranobes") ? "jalees ranobes:" : "jalees fetch:", url.host ?? "", s)
+    }
+
+    /// The same request made inside a web view that shares the passed check's session (WebFetcher). If that is a check
+    /// too, the sheet goes up once more, then it is asked again; a page that is still the check ends in `blocked`.
+    private static func viaBrowser(_ url: URL, method: String, json: Any?, headers: [String: String]) async throws -> String {
+        var asked = false
+        while true {
+            let a = try await WebFetcher.shared.fetch(url, method: method, json: json, headers: headers)
+            let check = isCheck(code: a.code, body: Data(a.body.utf8))
+            log(url, "step browser: \(method) \(url.path) status \(a.code) check \(check)")
+            if (200..<300).contains(a.code) && !check { note = ""; return a.body }
+            if check, !asked, a.code != 429 {
+                asked = true
+                if await SiteGate.pass(url) { continue }
+                note = "التحقق ما اكتمل: افتح الموقع من «دخول للموقع» وأكمل التحقق ثم أعد المحاولة"
+                log(url, "step gate: not passed (closed, or the app was not on screen)")
+                throw NovelError.blocked
+            }
+            if a.code == 403 && !check { throw NovelError.message("الفصل مقفل في الموقع (للمشتركين أو لتطبيق الموقع)") }
+            if check {
+                note = "اجتزت التحقق لكن الموقع رفض الطلب من المتصفح الداخلي أيضًا (\(a.code))"
+                throw NovelError.blocked
+            }
+            throw NovelError.http(a.code)
+        }
+    }
+
     /// The page as text. One quiet second try on a connection failure; never on a refusal.
     static func html(_ address: String, method: String = "GET", json: Any? = nil, headers: [String: String] = [:]) async throws -> String {
         guard let url = URL(string: address) else { throw NovelError.network("رابط غير صالح") }
+        // sites that refused the app's own requests even after their check was passed: asked through the browser
+        if await WebFetcher.wants(url) { return try await viaBrowser(url, method: method, json: json, headers: headers) }
         var req = URLRequest(url: url)
         req.setValue(ua, forHTTPHeaderField: "User-Agent")
         req.setValue("text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
@@ -151,16 +206,25 @@ enum Fetcher {
             do {
                 let (data, resp) = try await session.data(for: req)
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                if code == 403 || code == 429 || code == 503 {
+                let check = isCheck(code: code, body: data)
+                if code == 403 || code == 429 || code == 503 || check {
                     // Cloudflare's check (only when the page really is its check): once, inside Jalees, then the same
                     // request again with its cookies. A plain refusal (a locked chapter) stays a refusal.
-                    let head = String(decoding: data.prefix(6000), as: UTF8.self).lowercased()
-                    let challenge = head.contains("just a moment") || head.contains("cf-chl") || head.contains("challenge-platform") || head.contains("attention required")
-                    if challenge, !gated, code != 429, await SiteGate.pass(url) { gated = true; continue }
-                    if code == 403, !challenge { throw NovelError.message("الفصل مقفل في الموقع (للمشتركين أو لتطبيق الموقع)") }
+                    log(url, "step app request: status \(code) check \(check) gated \(gated) cookies \(HTTPCookieStorage.shared.cookies(for: url)?.count ?? 0)")
+                    if check, !gated, code != 429, await SiteGate.pass(url) { gated = true; continue }
+                    if check, gated {
+                        // the check was passed and the app's own request is still refused (the clearance is tied to the browser):
+                        // the browser makes this site's requests from now on
+                        log(url, "step app request still refused after the check: switching to the browser")
+                        WebFetcher.learn(url)
+                        return try await viaBrowser(url, method: method, json: json, headers: headers)
+                    }
+                    if code == 403, !check { throw NovelError.message("الفصل مقفل في الموقع (للمشتركين أو لتطبيق الموقع)") }
+                    if check { note = "التحقق ما اكتمل: افتح الموقع من «دخول للموقع» وأكمل التحقق ثم أعد المحاولة" }
                     throw NovelError.blocked
                 }
                 guard (200..<300).contains(code) else { throw NovelError.http(code) }
+                note = ""
                 return String(decoding: data, as: UTF8.self)
             } catch let e as NovelError {
                 throw e
@@ -223,6 +287,10 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
     }
 
     private func markReady() {
+        // sites asked through the browser (needsBrowser in their definition): told to WebFetcher
+        web?.evaluateJavaScript("JSON.stringify(window.SourceBrowserHosts ? SourceBrowserHosts() : [])") { v, _ in
+            if let t = v as? String, let d = t.data(using: .utf8), let a = try? JSONSerialization.jsonObject(with: d) as? [String] { Task { @MainActor in WebFetcher.declare(hosts: a) } }
+        }
         ready = true
         loadFailed = false
         let w = waiters
@@ -439,18 +507,27 @@ final class Novels: ObservableObject {
             let n = Novel(row: have)
             return Added(novel: n, openIndex: openAt(n.id))
         }
-        progress("أقرأ صفحة الرواية")
-        let page = try await Fetcher.html(url)
+        // the server first (ServerFirst): a novel in its archive comes with its whole chapter list, without reading the site
+        let served = await ServerFirst.novel(url)
+        progress(served != nil ? "آخذ الرواية من سيرفرك" : "أقرأ صفحة الرواية")
         let info: [String: Any]
-        do {
-            guard let i = try await SourceEngine.shared.run(site, "series", html: page, url: url) as? [String: Any] else { throw NovelError.parse("series") }
-            info = i
-        } catch where site == "generic" {
-            throw NovelError.message("جليس ما يعرف هالموقع، وحاول يقرأه لحاله وما قدر. جرّب رابط صفحة الرواية نفسها (اللي فيها قائمة الفصول).")
+        let rows: [[String: Any]]
+        if let s = served {
+            info = s.info
+            rows = s.rows
+        } else {
+            let page = try await Fetcher.html(url)
+            do {
+                guard let i = try await SourceEngine.shared.run(site, "series", html: page, url: url) as? [String: Any] else { throw NovelError.parse("series") }
+                info = i
+            } catch where site == "generic" {
+                throw NovelError.message("جليس ما يعرف هالموقع، وحاول يقرأه لحاله وما قدر. جرّب رابط صفحة الرواية نفسها (اللي فيها قائمة الفصول).")
+            }
+            guard !((info["title"] as? String) ?? "").isEmpty else { throw NovelError.parse("title") }
+            rows = try await allRows(site: site, first: (info["rows"] as? [[String: Any]]) ?? [], pages: (info["listPages"] as? [String]) ?? [], near: url, progress: progress)
         }
         let title = (info["title"] as? String) ?? ""
         guard !title.isEmpty else { throw NovelError.parse("title") }
-        let rows = try await allRows(site: site, first: (info["rows"] as? [[String: Any]]) ?? [], pages: (info["listPages"] as? [String]) ?? [], near: url, progress: progress)
         guard !rows.isEmpty else { throw NovelError.empty }
 
         var id = 0
@@ -762,6 +839,9 @@ final class Novels: ObservableObject {
                 t = try await EpubStore.text(ch)
             } else if source == "archive" {
                 throw NovelError.message("هذا الفصل مو في الأرشيف المستورد")
+            } else if let s = await ServerFirst.text(ch) {
+                // the server first: its archive's copy (with the chapter's comments); the site is asked only when it has none
+                t = s
             } else {
                 var html = try await Fetcher.html(ch.url)
                 // the site's own translation the owner chose for this novel (SiteTranslation), said to the definition
@@ -832,6 +912,8 @@ final class Novels: ObservableObject {
     func savePlace(novel: Int, chapter: Int, p: Int, o: Double) {
         db.run("UPDATE novels SET cur_chapter=?, cur_p=?, cur_o=?, opened=? WHERE id=?", [chapter, p, o, Date().timeIntervalSince1970, novel])
         db.run("UPDATE chapters SET pos_p=?, pos_o=? WHERE id=?", [p, o, chapter])
+        // 2.5: another chapter: the library's «تابع · الفصل …» follows the reader at once (NovelShelf.placeMoved)
+        NovelShelf.placeMoved(novel: novel, chapter: chapter)
     }
 
     /// Where you stopped in a chapter, or nil when you never got past its start.

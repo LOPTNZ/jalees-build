@@ -181,6 +181,8 @@ extension Book {
     func uv(_ n: Double) -> String { unit.time ? Words.hm(n) : Words.n0(n) }
 
     var posLabel: String {
+        // a web novel or an EPUB: where its reader is, as the reader's pill says it («ف 690 / 2334»)
+        if let n = novel, !n.curNum.isEmpty { return unit.abbr + " " + n.curNum + " / " + n.lastNum }
         let v = curVolume, tot = v?.total
         let p = uv(pos) + (tot.map { " / " + uv($0) } ?? "")
         let volTitle = "المجلد \(vi + 1)" + ((v?.title.isEmpty ?? true) ? "" : " · " + (v?.title ?? ""))
@@ -190,7 +192,8 @@ extension Book {
     }
 
     var shortPos: String {
-        (series ? "م\(vi + 1) · " : "") + uv(pos) + "/" + (curVolume?.total.map { uv($0) } ?? "؟")
+        if let n = novel, !n.curNum.isEmpty { return n.curNum + "/" + n.lastNum }
+        return (series ? "م\(vi + 1) · " : "") + uv(pos) + "/" + (curVolume?.total.map { uv($0) } ?? "؟")
     }
 
     var coverAspect: Double { min(0.78, max(0.5, coverRatio ?? 0.66)) }
@@ -267,6 +270,9 @@ extension AppState {
         var list = books.filter { b in
             if fs == "lent" {
                 if !(b.format == .physical && (b.loan.bool("lent") || b.loan.bool("borrowed"))) { return false }
+            } else if fs == "dl" {
+                // «المحمّلة»: web novels with chapters on the phone
+                if !b.hasDownloads { return false }
             } else if fs != "all" && b.status.rawValue != fs { return false }
             if hideDone && b.status == .done && fs != "done" { return false }
             if fmt != "all" && b.format.rawValue != fmt { return false }

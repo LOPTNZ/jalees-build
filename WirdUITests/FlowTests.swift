@@ -438,17 +438,37 @@ final class FlowTests: XCTestCase {
         tap(button("زمردي"), "teal")
         tap(button("متوسط"), "medium text")
         tap(button("حسب الجهاز"), "system")
-        app.navigationBars.buttons.firstMatch.tap()
-        sleep(1)
-        tap(buttonStarting("الجلسة والتذكير"), "session page")
+        settingsBack()
+        // design 2.5: seven topics (the session, the reminder and the notebook's settings are «القراءة والدفتر»; the
+        // privacy and the data one page)
+        tap(buttonStarting("القراءة والدفتر"), "reading page")
         sleep(1)
         shot("ui35-settings-lower")
-        app.navigationBars.buttons.firstMatch.tap()
-        sleep(1)
-        tap(buttonStarting("البيانات"), "data page")
+        settingsBack()
+        tap(buttonStarting("الخصوصية والبيانات"), "data page")
         sleep(1)
         shot("ui36-settings-data")
-        app.navigationBars.buttons.firstMatch.tap()
+        settingsBack()
+        // the search: a word about a setting finds it, and its page opens at it
+        let field = app.textFields["ابحث في الإعدادات"].firstMatch
+        if tap(field, "settings search") {
+            field.typeText("اشعار")
+            sleep(1)
+            shot("ui36b-settings-search")
+            if tap(buttonStarting("ذكّرني بالقراءة"), "the reminder found") {
+                sleep(2)
+                shot("ui36c-settings-found")
+                settingsBack()
+            }
+            if app.buttons["مسح"].firstMatch.exists { app.buttons["مسح"].firstMatch.tap() }
+        }
+    }
+
+    /// Back from a settings page on the phone (on the iPad the page sits beside the topics, with no bar).
+    private func settingsBack() {
+        let b = app.navigationBars.buttons.firstMatch
+        if b.waitForExistence(timeout: 2) { b.tap() }
+        sleep(1)
     }
 
     // MARK: the owner's notes after 2.1.3, one walk each (2.2)
@@ -696,7 +716,8 @@ final class FlowTests: XCTestCase {
         tap(button("دائري"), "carousel")
         sleep(2)
         shot("ui75-carousel-again")
-        if tap(button("خيارات المكتبة"), "library options") { sleep(1); shot("ui76-options-menu"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
+        // design 2.5: the options menu is «الترتيب والتصفية» (the covers' marks moved to «طريقة العرض»)
+        if tap(button("الترتيب والتصفية"), "order and filters") { sleep(1); shot("ui76-options-menu"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
     }
 
     /// The word review: its start (ways to review), a card, and back out.
@@ -1072,6 +1093,12 @@ final class FlowTests: XCTestCase {
         sleep(1)
         let word = app.textFields["الكلمة"].firstMatch
         if tap(word, "the word") { word.typeText("سالم") }
+        // a family word too (rules with family words are what his phone has)
+        if tap(buttonStarting("كلمة من نفس العائلة"), "a family word") {
+            sleep(1)
+            let fam = app.textFields["كلمة من عائلتها"].firstMatch
+            if tap(fam, "the family word field") { fam.typeText("سالما") }
+        }
         shot("ui110-rules-typing")
         back()
         shot("ui111-rules-back")
@@ -1089,9 +1116,10 @@ final class FlowTests: XCTestCase {
         }
         back()
         alive("back from the reading settings")
-        tap(button("تم"), "done")
+        // the themes sheet under it closes with its ✕
+        if button("إغلاق").exists { tap(button("إغلاق"), "close the themes sheet") } else { tap(button("تم"), "done") }
         sleep(2)
-        alive("done")
+        alive("closed the sheets")
         // 2. the menu's rules row → «كل الروايات» → back → «تم»
         showButtons()
         if tap(button("القائمة"), "reader menu again") {
@@ -1124,6 +1152,139 @@ final class FlowTests: XCTestCase {
         }
         shot("ui112-rules-after")
         alive("the end")
+    }
+
+    // MARK: novels in the library (2.5)
+
+    /// The owner: downloaded novels looked like the others. The sample with chapters on the phone: «كل الكتب ⌄» →
+    /// «المحمّلة» shows it, and a book with nothing downloaded is not there. The filter is put back after.
+    func test30NovelDownloadedFilter() {
+        app.terminate()
+        app.launchArguments += ["-JaleesRoute", "downloaded"]
+        app.launch()
+        sleep(7)
+        shot("ui120-downloaded-library")
+        let menu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "عرض:")).firstMatch
+        guard tap(menu, "the library's «عرض» menu") else { return }
+        sleep(1)
+        guard tap(buttonStarting("المحمّلة"), "«المحمّلة»") else { return }
+        sleep(2)
+        shot("ui121-downloaded-filter")
+        let sample = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "حارس المكتبة الأخيرة")).firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 4), "the downloaded novel is in «المحمّلة»")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "لكنود")).firstMatch.exists,
+                       "a paper book with nothing downloaded is not in «المحمّلة»")
+        // back to every book, so the walks after this one find the library as it was
+        if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "عرض:")).firstMatch, "the «عرض» menu again") {
+            sleep(1)
+            tap(buttonStarting("كل الكتب"), "«كل الكتب»")
+            sleep(1)
+        }
+    }
+
+    /// The owner: there was no delete for web novels. From the novel's page: «حذف من المكتبة» → its sheet, with the
+    /// downloads kept (the switch is off unless he turns it on) → the book goes with an undo → its chapters are still
+    /// on the phone under «التحميلات».
+    func test31NovelRemoveKeepsDownloads() {
+        app.terminate()
+        app.launchArguments += ["-JaleesRoute", "page-dl"]
+        app.launch()
+        sleep(7)
+        let remove = buttonStarting("حذف من المكتبة")
+        reveal(remove)
+        shot("ui122-novel-page-about")
+        guard tap(remove, "«حذف من المكتبة»") else { shot("ui122b-no-remove"); return }
+        sleep(2)
+        shot("ui123-remove-sheet")
+        let drop = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "احذف الفصول المحمّلة")).firstMatch
+        if drop.waitForExistence(timeout: 3) {
+            XCTAssertEqual(drop.value as? String, "0", "the downloads are kept unless he asks")
+        } else {
+            XCTFail("the sheet asks about the downloaded chapters")
+        }
+        guard tap(app.buttons["remove-confirm"], "«احذف من المكتبة» in the sheet") else { return }
+        sleep(2)
+        shot("ui124-removed-undo")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "تم حذف")).firstMatch.waitForExistence(timeout: 3), "the undo")
+        // past the undo: the novel is no longer a library book, its downloads stay
+        sleep(7)
+        tab("التحميلات")
+        sleep(2)
+        shot("ui125-downloads-kept")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "حارس المكتبة الأخيرة")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the novel's downloaded chapters are still on the phone")
+        if row.exists { XCTAssertTrue(row.label.contains("مو في مكتبتك"), "and it says it is no longer in the library") }
+    }
+
+    /// The owner: the chapter number outside the book differed from the one inside. The reader moves one chapter and
+    /// is closed at once; the library's «تابع · الفصل N» must be the number its pill said.
+    func test32ChapterNumberOutsideIsTheReaders() {
+        let web = openReader()
+        guard readerChapter() != nil else { XCTFail("no chapter pill"); shot("ui126-no-pill"); return }
+        web.swipeRight()
+        sleep(3)
+        guard let now = readerChapter() else { XCTFail("no chapter pill after the swipe"); return }
+        // its buttons, then close at once
+        for _ in 0..<4 where !button("إغلاق").exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.74)).tap()
+            sleep(1)
+        }
+        guard tap(button("إغلاق"), "close the reader") else { return }
+        sleep(3)
+        tab("المكتبة")
+        sleep(2)
+        let cont = buttonStarting("تابع · ")
+        // the carousel says it under the middle book (a walk before may have left the library as a grid or shelves)
+        if !cont.waitForExistence(timeout: 3), tap(button("طريقة العرض"), "the library's view menu") {
+            sleep(1)
+            tap(buttonStarting("دائري"), "the carousel")
+            sleep(2)
+        }
+        guard cont.waitForExistence(timeout: 6) else { XCTFail("no «تابع · …» in the library"); shot("ui126-no-continue"); return }
+        shot("ui126-carousel-chapter")
+        XCTAssertEqual(Int(cont.label.split(separator: " ").last ?? ""), now, "the library's «\(cont.label)» is the reader's chapter \(now)")
+    }
+
+    /// The iPad's own layout (design 2.5): the sidebar in place of the tab bar, a book's page in a column beside the
+    /// library (the library still there), the sidebar folded to a rail and back, Settings in two columns. A phone has
+    /// nothing of it to check.
+    func test24PadShell() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("the iPad's own layout") }
+        XCTAssertTrue(button("تصفّح").waitForExistence(timeout: 4), "the sidebar's novels group")
+        XCTAssertTrue(button("إضافة").exists, "the sidebar's add button")
+        shot("ui100-pad-sidebar")
+
+        // a book's page beside the library
+        app.terminate()
+        app.launchArguments += ["-JaleesRoute", "pad-book"]
+        app.launch()
+        sleep(7)
+        shot("ui101-pad-book")
+        XCTAssertTrue(button("إضافة كتاب").exists, "the library stays beside the page")
+        XCTAssertTrue(button("تعديل الكتاب").exists, "the book's page is open in its column")
+        // the library's row again closes the page (as a second tap on the tab does on the phone)
+        tab("المكتبة")
+        sleep(1)
+        shot("ui102-pad-book-closed")
+        XCTAssertFalse(button("تعديل الكتاب").exists, "the page closed")
+
+        // the sidebar folds to a rail of icons and comes back
+        if tap(button("أخفِ الشريط الجانبي"), "fold the sidebar") {
+            sleep(1)
+            shot("ui103-pad-rail")
+            tap(button("أظهر الشريط الجانبي"), "unfold the sidebar")
+            sleep(1)
+        }
+
+        // Settings: the topics and the open topic side by side
+        tab("الإعدادات")
+        shot("ui104-pad-settings")
+        XCTAssertTrue(buttonStarting("القراءة والدفتر").exists, "the topics")
+        XCTAssertTrue(button("فاتح").exists, "the look's page beside them")
+        tap(buttonStarting("القراءة والدفتر"), "reading topic")
+        sleep(1)
+        shot("ui105-pad-settings-reading")
+        tab("المكتبة")
     }
 
     /// Last (it leaves the app in English): the English interface reads left to right and its tabs say so.

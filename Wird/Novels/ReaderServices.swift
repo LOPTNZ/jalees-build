@@ -25,7 +25,10 @@ enum Comments {
         let total: Int
     }
 
-    /// The commenter's number in this novel: given once, kept for good.
+    /// The site the comments come from (only kolnovel has comments here).
+    static let site = "kolnovel"
+
+    /// The commenter's number in this novel (the old «قارئ N» labels: kept only so CommenterNames.migrated can find the writer).
     static func number(novel: Int, author: String) -> Int {
         let db = DB.shared
         if let n = db.query("SELECT n FROM commenters WHERE novel=? AND author=?", [novel, author]).first?.int("n"), n > 0 { return n }
@@ -38,13 +41,26 @@ enum Comments {
     static func saved(_ chapter: Int) -> Result? {
         guard let row = DB.shared.query("SELECT json, total FROM comments WHERE chapter=?", [chapter]).first,
               let d = row.str("json").data(using: .utf8), let list = (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]] else { return nil }
+        // old saved comments say «قارئ 3»: they get the writer's name (the same one on every novel of the site)
+        let novel = DB.shared.query("SELECT novel FROM chapters WHERE id=?", [chapter]).first?.int("novel") ?? 0
+        var migratedAny = false
         func fresh(_ c: [String: Any]) -> [String: Any] {
             var o = c
+            if let w = c["who"] as? String, let n = CommenterNames.migrated(w, site: site, novel: novel) { o["who"] = n; migratedAny = true }
             if let t = c["created"] as? String, !t.isEmpty { o["when"] = ago(t) }
             if let r = c["replies"] as? [[String: Any]] { o["replies"] = r.map(fresh) }
             return o
         }
-        return Result(items: list.map(fresh), total: max(row.int("total"), list.count))
+        let items = list.map(fresh)
+        if migratedAny { save(chapter, items, total: max(row.int("total"), list.count)) }
+        return Result(items: items, total: max(row.int("total"), list.count))
+    }
+
+    /// Comments that came with a chapter from the server (their names already given): kept with what the phone has, each once.
+    static func keepFromServer(_ chapter: Int, _ payload: [String: Any]) {
+        guard let items = payload["items"] as? [[String: Any]], !items.isEmpty else { return }
+        let all = merge(items, saved(chapter)?.items ?? [])
+        save(chapter, all, total: max((payload["total"] as? NSNumber)?.intValue ?? 0, all.count))
     }
 
     static func save(_ chapter: Int, _ items: [[String: Any]], total: Int) {
@@ -66,11 +82,13 @@ enum Comments {
     /// Every comment of a chapter (up to 300), kept on the phone: for downloads.
     static func keepAll(chapterURL: String, chapter: Int, novel: Int) async {
         var all: [[String: Any]] = [], total = 0, page = 1
-        while page <= 10 {
+        // up to 10 pages of 30 (300 comments); the database's «comments.pages» can change it
+        let pages = max(1, min(30, Int(DB.shared.get("comments.pages") ?? "") ?? 10))
+        while page <= pages {
             guard let r = try? await load(chapterURL: chapterURL, page: page, novel: novel) else { break }
             all = merge(all, r.items)
             total = r.total
-            if r.items.isEmpty || all.count >= total { break }
+            if r.items.isEmpty || all.count >= total || all.count >= pages * 30 { break }
             page += 1
         }
         if let old = saved(chapter) { all = merge(all, old.items) }
@@ -85,7 +103,7 @@ enum Comments {
         return c?.url
     }
 
-    /// The chapter's comments, newest first, 30 a page, each with its replies. Names are not public, so each shows as «قارئ».
+    /// The chapter's comments, newest first, 30 a page, each with its replies. The site gives only an id for each writer, so each id gets a name (CommenterNames).
     static func load(chapterURL: String, page: Int, novel: Int) async throws -> Result {
         guard let r = chapterURL.range(of: #"-(\d+)/?$"#, options: .regularExpression) else { return Result(items: [], total: 0) }
         let post = chapterURL[r].filter(\.isNumber)
@@ -104,11 +122,10 @@ enum Comments {
                 }
             }
         }
-        // the site keeps names private; each writer gets a number in this novel, the same in every reply and every
-        // chapter, so a discussion can be followed
+        // the site keeps names private; each writer id gets a stable, distinct name (CommenterNames), the same in every
+        // reply, chapter and novel of the site
         func label(_ c: [String: Any]) -> String {
-            let a = (c["author"] as? String) ?? ""
-            return a.isEmpty ? "قارئ" : "قارئ \(number(novel: novel, author: a))"
+            CommenterNames.label(site: site, novel: novel, author: (c["author"] as? String) ?? "", commentID: (c["id"] as? String) ?? "")
         }
         let items: [[String: Any]] = top.map { c in
             var o = shape(c)

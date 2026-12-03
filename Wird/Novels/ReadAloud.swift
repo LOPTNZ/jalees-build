@@ -22,6 +22,10 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
         /// where each piece starts in the chunk's audio, as a share of it (by its letters, with room for the pauses)
         let starts: [Double]
         let leadShare: Double
+        /// how long each spoken stretch should take (the name first when there is one, then each piece), and the pause
+        /// expected after each but the last: the prior for matching pieces to the pauses heard in the audio (VoiceAlign)
+        let weights: [Double]
+        let strengths: [Double]
     }
 
     /// How a chunk is read: Gemini's audio, or the phone's voice saying these words for each piece.
@@ -45,6 +49,8 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
     private var at = 0
     private var renditions: [Int: Task<Rendition, Never>] = [:]
     private var ready: [Int: Rendition] = [:]
+    /// where each piece starts in a chunk's audio, in seconds (found by listening for the pauses: VoiceAlign)
+    private var startTimes: [Int: [Double]] = [:]
     private var utts: [ObjectIdentifier: Int] = [:]
     private var speechTexts: [String] = []
     private var speechChunk = -1
@@ -207,6 +213,7 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
         gen += 1
         renditions = [:]
         ready = [:]
+        startTimes = [:]
         if active {
             let was = playing
             jump(to: at)
@@ -254,6 +261,7 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
                 self.gen += 1
                 self.renditions = [:]
                 self.ready = [:]
+                self.startTimes = [:]
                 self.at = self.pieces.firstIndex { $0.para >= para } ?? 0
                 self.playing = true
                 self.updateNowPlaying()
@@ -292,12 +300,13 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
     static func chunks(_ pieces: [Piece], lead: String) -> [Chunk] {
         var out: [Chunk] = []
         var lo = 0
-        func weight(_ i: Int) -> Double {
-            let p = pieces[i]
-            var w = Double(p.text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) && !CharacterSet.punctuationCharacters.contains($0) }.count)
-            w += 4 // the pause after a sentence
-            if i + 1 == pieces.count || pieces[i + 1].para != p.para { w += 6 }
-            return w
+        func endsPara(_ i: Int) -> Bool { i + 1 == pieces.count || pieces[i + 1].para != pieces[i].para }
+        func weight(_ i: Int) -> Double { VoiceAlign.weight(pieces[i].text, endsParagraph: endsPara(i)) }
+        /// the pause Gemini makes after piece i: long after a paragraph, short after a comma cut
+        func pause(_ i: Int) -> Double {
+            if endsPara(i) { return 0.4 }
+            if let l = pieces[i].text.last, "،,؛;:".contains(l) { return 0.1 }
+            return 0.25
         }
         func make(_ lo: Int, _ hi: Int) {
             let first = out.isEmpty
@@ -313,7 +322,10 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
             var starts: [Double] = []
             var acc = leadW
             for w in ws { starts.append(acc / total); acc += w }
-            out.append(Chunk(lo: lo, hi: hi, lead: ld, text: text, starts: starts, leadShare: leadW / total))
+            let segW = (ld.isEmpty ? [] : [VoiceAlign.weight(ld, endsParagraph: true)]) + ws
+            let segP = (ld.isEmpty ? [] : [0.5]) + (lo..<hi).map(pause)
+            out.append(Chunk(lo: lo, hi: hi, lead: ld, text: text, starts: starts, leadShare: leadW / total,
+                             weights: segW, strengths: Array(segP.dropLast())))
         }
         var size = 0
         var i = 0
@@ -340,7 +352,16 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
         let g = gen
         let t = Task { @MainActor [weak self] () -> Rendition in
             let r = await Self.render(ch.text, texts: texts) { self?.tell($0) }
-            if let self = self, self.gen == g { self.ready[c] = r }
+            // Gemini's audio is listened to for its pauses, so each sentence's start is found, not guessed
+            var times: [Double]?
+            if case .audio(let url) = r {
+                let (w, st) = (ch.weights, ch.strengths)
+                times = await Task.detached(priority: .userInitiated) { VoiceAlign.times(url: url, weights: w, strengths: st) }.value
+            }
+            if let self = self, self.gen == g {
+                if let t = times { self.startTimes[c] = ch.lead.isEmpty ? t : Array(t.dropFirst()) }
+                self.ready[c] = r
+            }
             return r
         }
         renditions[c] = t
@@ -437,8 +458,12 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
             p.rate = Float(speed)
             p.prepareToPlay()
             // from the chapter's very start the name is heard first; elsewhere from the piece's place in the audio
-            let share = at == ch.lo && c == 0 ? 0 : ch.starts[at - ch.lo]
-            p.currentTime = max(0, share * p.duration - 0.15)
+            if let t = startTimes[c], t.indices.contains(at - ch.lo) {
+                p.currentTime = at == ch.lo && c == 0 ? 0 : max(0, t[at - ch.lo])
+            } else {
+                let share = at == ch.lo && c == 0 ? 0 : ch.starts[at - ch.lo]
+                p.currentTime = max(0, share * p.duration - 0.15)
+            }
             player = p
             playerChunk = c
             p.play()
@@ -540,7 +565,7 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
     /// While Gemini's audio plays, the highlight follows it: each sentence gets its share of the time.
     private func startTick() {
         tick?.invalidate()
-        tick = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+        tick = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.follow() }
         }
     }
@@ -548,9 +573,15 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
     private func follow() {
         guard let p = player, chunks.indices.contains(playerChunk) else { return }
         let ch = chunks[playerChunk]
-        let share = p.duration > 0 ? p.currentTime / p.duration : 0
         var k = ch.lo
-        for (j, s) in ch.starts.enumerated() where share + 0.004 >= s { k = ch.lo + j }
+        if let t = startTimes[playerChunk], t.count == ch.hi - ch.lo {
+            // the call to the page takes a moment too: the highlight moves a hair before the voice does
+            let now = p.currentTime + 0.06
+            for (j, s) in t.enumerated() where now >= s { k = ch.lo + j }
+        } else {
+            let share = p.duration > 0 ? p.currentTime / p.duration : 0
+            for (j, s) in ch.starts.enumerated() where share + 0.004 >= s { k = ch.lo + j }
+        }
         if k != at { at = k; mark() }
     }
 

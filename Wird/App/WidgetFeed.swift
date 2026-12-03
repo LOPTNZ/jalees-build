@@ -66,10 +66,11 @@ enum WidgetFeed {
             SELECT n.id, n.title, n.book, MAX(COALESCE(c.found, 0)) AS last,
                    SUM(CASE WHEN c.read=0 THEN 1 ELSE 0 END) AS unread
             FROM novels n JOIN chapters c ON c.novel=n.id
-            WHERE n.source NOT IN ('sample','epub','archive')
-            GROUP BY n.id HAVING unread > 0 ORDER BY last DESC, n.opened DESC LIMIT 4
+            WHERE n.source NOT IN ('sample','epub','archive') AND n.book IS NOT NULL AND n.book != ''
+            GROUP BY n.id HAVING unread > 0 ORDER BY last DESC, n.opened DESC LIMIT 12
             """)
-        return rows.map { r in
+        // only novels in the library (not ones looked at while browsing, nor one taken out of the library)
+        return rows.filter { st.book($0.str("book")) != nil }.prefix(4).map { r in
             let id = r.int("id")
             let latest = DB.shared.query("SELECT num FROM chapters WHERE novel=? ORDER BY idx DESC LIMIT 1", [id]).first?.str("num") ?? ""
             return ["id": r.str("book"), "t": r.str("title"), "unread": r.int("unread"), "fresh": fresh(id), "last": latest]

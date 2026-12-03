@@ -274,6 +274,15 @@ struct CarouselView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("تحديث التقدم")
+                } else if let n = b.novel, !n.curNum.isEmpty {
+                    // a novel's place is its reader's: the same numbers as the pill under its page («690/2334»)
+                    HStack(spacing: 6) {
+                        Text(b.shortPos).font(JFont.body(12.5, .medium)).foregroundStyle(Color(L.ink2)).monospacedDigit()
+                            .environment(\.layoutDirection, .leftToRight)
+                        ProgressRing(value: b.pct, size: 24)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(n.curNum + " من " + n.lastNum))
                 }
             }
             Text(b.title).font(JFont.display(26, .bold)).foregroundStyle(Color(L.ink)).lineLimit(2).minimumScaleFactor(0.8)

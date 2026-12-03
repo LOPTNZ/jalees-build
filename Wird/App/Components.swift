@@ -43,6 +43,17 @@ struct BookCover: View {
                         .background(Capsule().fill(Color(Appearance.shared.look.primary)))
                         .padding(5)
                 }
+                // 2.5: chapters on the phone (the arrow), and how many of them are not read yet
+                if s.bool("dl", true), book.hasDownloads, let n = book.novel {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.down.circle.fill").font(.system(size: 10, weight: .semibold))
+                        if n.savedUnread > 0 { Text("\(n.savedUnread)").font(JFont.body(10.5, .semibold)).monospacedDigit() }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                    .padding(.vertical, 5)
+                }
                 Spacer()
                 if s.bool("badge"), book.format == .audio || book.format == .ebook {
                     Image(systemName: book.format == .audio ? "headphones" : "ipad")

@@ -6,8 +6,8 @@ options:
   developmentLanguage: ar
 settings:
   base:
-    MARKETING_VERSION: "2.4.0"
-    CURRENT_PROJECT_VERSION: "27"
+    MARKETING_VERSION: "2.5.0"
+    CURRENT_PROJECT_VERSION: "28"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "16.1"
@@ -53,7 +53,9 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UIRequiresFullScreen: true
+        # 2.5: resizable on the iPad (Split View, Slide Over, Stage Manager): a wide window gets the iPad's own layout,
+        # a narrow one the phone's (design-2.5.md 5.5). One window for now: Router/BookLayer/NovelBridge are app-wide.
+        UIRequiresFullScreen: false
         UIViewControllerBasedStatusBarAppearance: true
         # your own server answers over plain http inside Tailscale (100.x addresses), and some novel sites are http.
         # Only NSAllowsArbitraryLoads: with NSAllowsLocalNetworking beside it iOS ignores it, and a Tailscale address

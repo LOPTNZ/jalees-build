@@ -22,6 +22,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             NovelBridge.host = vc
             _ = Library.shared
             SocialStore.shared.start()   // الأصدقاء: syncs by itself once signed in (Wird/Social)
+            NovelShelf.boot()            // 2.5: novels' books take their reader's place and their downloads
             if let url = connectionOptions.urlContexts.first?.url { open(url) }
             DebugRoute.run()
         }

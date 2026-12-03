@@ -58,9 +58,10 @@ struct ListsRow: View {
         let cols = lib.state.book(bookID)?.cols ?? []
         Flow(spacing: 8) {
             ForEach(cols, id: \.self) { c in
+                // a list's chip in the page's own colours (it was the amber note colour, brown in the dark)
                 Text(lib.state.colLabel(c)).font(JFont.body(13.5))
-                    .foregroundStyle(Color(L.accentInk)).padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Capsule().fill(Color(L.accentSoft)))
+                    .foregroundStyle(Color(L.ink)).padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(Color(L.surface2)))
             }
             Button { open = true } label: {
                 Label(cols.isEmpty ? "أضف لقائمة" : "القوائم", systemImage: cols.isEmpty ? "plus" : "square.stack")

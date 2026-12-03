@@ -157,6 +157,16 @@ struct NovelLink: JSONBacked {
     var curLabel: String { get { raw.str("curLabel") } set { raw.set("curLabel", newValue) } }
     var ongoing: Bool { get { raw.bool("ongoing") } set { raw.set("ongoing", newValue) } }
     var isEpub: Bool { site == "epub" }
+    // 2.5: where the reader is, as its pill says it (ChapterPlace: «690 من 2334»), and what is on the phone
+    var curNum: String { get { raw.str("curNum") } set { raw.set("curNum", newValue) } }
+    var lastNum: String { get { raw.str("lastNum") } set { raw.set("lastNum", newValue) } }
+    /// the reader's chapter's place in the list, 1-based (0: never opened)
+    var place: Int { get { raw.int("place") } set { raw.set("place", newValue) } }
+    /// where a note taken there is placed (ChapterPlace.loc)
+    var loc: Int { get { raw.int("loc") } set { raw.set("loc", newValue) } }
+    /// chapters on the phone, and how many of them are not read yet
+    var saved: Int { get { raw.int("saved") } set { raw.set("saved", newValue) } }
+    var savedUnread: Int { get { raw.int("savedUnread") } set { raw.set("savedUnread", newValue) } }
 }
 
 struct Volume: JSONBacked, Identifiable {
@@ -272,7 +282,7 @@ struct Settings: JSONBacked {
         [
             "view": .string("carousel"), "carStyle": .string("stack"), "sort": .string("lastRead"), "dir": .string("desc"),
             "f": .object(["status": .string("all"), "hideDone": .bool(false), "format": .string("all"), "genre": .string(""), "series": .string("all"), "col": .string("")]),
-            "show": .object(["prog": .bool(false), "stars": .bool(false), "badge": .bool(false), "shelfBadge": .bool(true)]),
+            "show": .object(["prog": .bool(false), "stars": .bool(false), "badge": .bool(false), "shelfBadge": .bool(true), "dl": .bool(true)]),
             "cols": .number(3), "dimMode": .string("handles"), "shelfTheme": .string("walnut"), "lights": .bool(false), "spineUp": .bool(false),
             "review": .string("srs"), "spoilers": .bool(true), "sessCover": .bool(false), "wake": .bool(true), "sound": .string("rain"),
             "remind": .object(["on": .bool(false), "time": .string("21:00")]),

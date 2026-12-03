@@ -49,9 +49,19 @@ enum SiteGate {
     fileprivate static func closed() { open = nil }
 
     /// The web view's cookies (where the check or the sign-in happened) copied to the app's downloads.
-    static func syncCookies() async {
+    /// Every cookie (HttpOnly ones and the ones with a leading dot too; the site's registrable domain and the hosts it
+    /// moved to all come along). `for` is the page the check was for: the number kept for it is logged, never the values.
+    static func syncCookies(for url: URL? = nil) async {
         let all: [HTTPCookie] = await withCheckedContinuation { c in WKWebsiteDataStore.default().httpCookieStore.getAllCookies { c.resume(returning: $0) } }
         for k in all { HTTPCookieStorage.shared.setCookie(k) }
+        if let u = url {
+            let mine = all.filter { k in
+                let d = k.domain.hasPrefix(".") ? String(k.domain.dropFirst()) : k.domain
+                return (u.host ?? "") == d || (u.host ?? "").hasSuffix("." + d)
+            }
+            NSLog("jalees ranobes: cookies synced for %@: %d in the browser, %d for this host, clearance %@", u.host ?? "", all.count, mine.count,
+                  mine.contains { $0.name == "cf_clearance" } ? "yes" : "no")
+        }
     }
 }
 
@@ -63,6 +73,8 @@ private final class GateController: UIViewController, WKNavigationDelegate, UIAd
     private var web: WKWebView!
     private var finished = false
     private var poll: Timer?
+    /// polls in a row that found a real page (not the check): one is not enough, a check can flash its own empty page first
+    private var clear = 0
 
     init(url: URL, mode: Mode, done: @escaping (Bool) -> Void) {
         self.url = url
@@ -108,10 +120,18 @@ private final class GateController: UIViewController, WKNavigationDelegate, UIAd
     }
 
     private func look() {
-        web.evaluateJavaScript("document.title + ' | ' + (document.querySelector('#challenge-form, #cf-challenge-running, .cf-turnstile, #challenge-stage') ? 'challenge' : 'ok')") { [weak self] v, _ in
+        // ready, titled, not the check's title or markup, and with a body: two looks in a row (the first look can land
+        // on the empty page before the check draws itself, which closed the sheet before it was answered)
+        web.evaluateJavaScript("JSON.stringify([document.readyState, document.title, (document.querySelector('#challenge-form, #cf-challenge-running, .cf-turnstile, #challenge-stage, iframe[src*=\"challenges.cloudflare.com\"], #cf-chl-widget') ? 'challenge' : 'ok'), (document.body ? document.body.innerText.length : 0)])") { [weak self] v, _ in
             guard let self = self, let s = v as? String else { return }
-            if !s.lowercased().contains("just a moment"), !s.contains("challenge"), !s.lowercased().contains("attention required") {
-                self.finish(true)
+            guard let d = s.data(using: .utf8), let p = try? JSONSerialization.jsonObject(with: d) as? [Any], p.count == 4,
+                  let state = p[0] as? String, let title = p[1] as? String, let mark = p[2] as? String else { return }
+            let isCheck = Fetcher.isCheckTitle(title) || mark == "challenge"
+            if state == "complete", !title.isEmpty, !isCheck, ((p[3] as? NSNumber)?.intValue ?? 0) > 80 {
+                self.clear += 1
+                if self.clear >= 2 { self.finish(true) }
+            } else {
+                self.clear = 0
             }
         }
     }
@@ -133,7 +153,8 @@ private final class GateController: UIViewController, WKNavigationDelegate, UIAd
         poll?.invalidate()
         poll = nil
         Task { @MainActor in
-            await SiteGate.syncCookies()
+            await SiteGate.syncCookies(for: self.url)
+            NSLog("jalees ranobes: check sheet closed for %@ (passed %@, mode %@)", self.url.host ?? "", ok ? "yes" : "no", self.mode == .check ? "check" : "sign-in")
             if !dismissed { self.dismiss(animated: true) }
             SiteGate.closed()
             self.done(ok)

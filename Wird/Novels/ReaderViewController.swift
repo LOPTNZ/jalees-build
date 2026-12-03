@@ -95,6 +95,21 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     override var prefersHomeIndicatorAutoHidden: Bool { !chromeShown }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { orientationLocked ? .portrait : .allButUpsideDown }
 
+    // the iPad (design-2.5.md 5.2–5.3, the extension at the end of this file): the keyboard's keys, and the side
+    // panel with the chapters and the book's notebook beside the page. Nothing here runs on a phone.
+    override var keyCommands: [UIKeyCommand]? { padKeyCommands }
+    override var canBecomeFirstResponder: Bool { traitCollection.userInterfaceIdiom == .pad }
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        padSizeWillChange(size)
+    }
+    /// the panel beside the page, while it is open
+    var padPanel: UIHostingController<AnyView>?
+    /// what it shows: "contents" or "notes"
+    var padTab = DB.shared.get("reader.padTab") ?? "contents"
+    /// its button, beside ✕ (only in a wide iPad window)
+    let padButton = GlassButton(symbol: "sidebar.leading")
+
     /// EPUB books have their own reading mode (an endless scroll by default).
     private var mode: String { novel.source == "epub" ? settings.prefs.epubMode : settings.prefs.mode }
     private var paged: Bool { mode == "paged" }
@@ -213,6 +228,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             ribbon.bottomAnchor.constraint(equalTo: menuButton.topAnchor, constant: 2),
             ribbon.widthAnchor.constraint(equalToConstant: 18), ribbon.heightAnchor.constraint(equalToConstant: 22)
         ])
+        buildPadChrome()   // the iPad's panel button (only shown in a wide window)
         closeButton.button.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         closeButton.button.accessibilityLabel = "إغلاق".tr
         menuButton.button.addTarget(self, action: #selector(menuTapped), for: .touchUpInside)
@@ -474,6 +490,9 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                         self.index = i
                         self.lastPos = [:]
                         Novels.shared.logHistory(novel: self.novel.id, chapter: id)
+                        // kept now, not only when the page reports a place: closing at once still leaves the library
+                        // (and the next opening) in this chapter
+                        Novels.shared.savePlace(novel: self.novel.id, chapter: id, p: saved?.p ?? 0, o: saved?.o ?? 0)
                         self.refreshBookmarks()
                         UIView.animate(withDuration: 0.16) { self.web.alpha = 1 }
                     } else {
@@ -555,11 +574,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         } else {
             topPill.text = (!known ? ch.label : (pagesLeft == 0 ? "الصفحة الأخيرة في الفصل" : "الصفحات المتبقية في الفصل: \(pagesLeft)")).tr
         }
-        if ch.numbered, let last = chapters.last(where: { $0.numbered }) {
-            bottomPill.text = "\(ch.num) من \(last.num)".tr
-        } else {
-            bottomPill.text = "\(index + 1) من \(chapters.count)".tr
-        }
+        // one rule for the chapter number, inside the reader and outside it (ChapterPlace)
+        bottomPill.text = chapterPosition.tr
     }
 
     func setChrome(_ on: Bool) {
@@ -567,6 +583,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         chromeShown = on
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             for v in [self.closeButton, self.menuButton, self.topPill, self.bottomPill] as [UIView] { v.alpha = on ? 1 : 0 }
+            self.padButton.alpha = on && self.padWide ? 1 : 0
             self.jumpRow.alpha = on && self.hasJumps ? 1 : 0
             self.updateRibbon()
             self.setNeedsUpdateOfHomeIndicatorAutoHidden()
@@ -1385,10 +1402,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
 
     /// «690 من 2334», as the chapter bar and the pill under the page say it
     var chapterPosition: String {
-        guard chapters.indices.contains(index) else { return "" }
-        let ch = chapters[index]
-        if ch.numbered, let last = chapters.last(where: { $0.numbered }) { return "\(ch.num) من \(last.num)" }
-        return "\(index + 1) من \(chapters.count)"
+        // the library, the novel's page and the widget say the same (ChapterPlace, NovelShelf)
+        ChapterPlace.of(chapters, at: index)?.pill ?? ""
     }
 
     /// The ways pages can move here: the novels' five, or an EPUB's three.
@@ -2026,5 +2041,218 @@ extension ReaderViewController: UIAdaptivePresentationControllerDelegate {
             return
         }
         loadLabels()
+    }
+}
+
+// MARK: - the iPad: the keyboard, and the panel beside the page (design-2.5.md 5.2–5.3)
+
+/// Added for the iPad only: a phone never shows the button, never opens the panel, and has no keys to press. The
+/// panel docks on the side the app reads from (the right in Arabic) and the page narrows beside it, its words flowing
+/// again as when the iPad turns.
+extension ReaderViewController {
+    static let padPanelWidth: CGFloat = 360
+
+    /// a wide iPad window (not Slide Over, not a phone)
+    var padWide: Bool {
+        traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular && view.bounds.width >= 700
+    }
+
+    func buildPadChrome() {
+        guard traitCollection.userInterfaceIdiom == .pad || UIDevice.current.userInterfaceIdiom == .pad else { return }
+        padButton.translatesAutoresizingMaskIntoConstraints = false
+        padButton.alpha = 0
+        view.addSubview(padButton)
+        NSLayoutConstraint.activate([
+            padButton.leftAnchor.constraint(equalTo: closeButton.rightAnchor, constant: 10),
+            padButton.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor),
+            padButton.widthAnchor.constraint(equalToConstant: 44), padButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        padButton.button.addTarget(self, action: #selector(padButtonTapped), for: .touchUpInside)
+        padButton.button.accessibilityLabel = "الفهرس والدفتر بجانب الصفحة".tr
+        // the keys need the reader in the responder chain before the first tap; the panel comes back as it was left
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            guard let self = self, self.presentedViewController == nil else { return }
+            self.becomeFirstResponder()
+            if DB.shared.get("reader.padPanel") == "1", self.padWide, self.padPanel == nil { self.openPadPanel() }
+        }
+    }
+
+    func padSizeWillChange(_ size: CGSize) {
+        guard traitCollection.userInterfaceIdiom == .pad else { return }
+        // a narrow window (Slide Over, a narrow split): the page alone, as on a phone; the choice is kept for later
+        if size.width < 700 { closePadPanel(remember: false) }
+        UIView.animate(withDuration: 0.2) { self.padButton.alpha = self.chromeShown && size.width >= 700 ? 1 : 0 }
+    }
+
+    @objc func padButtonTapped() { togglePadPanel() }
+
+    func togglePadPanel() {
+        guard padWide else { return }
+        if padPanel != nil { closePadPanel() } else { openPadPanel() }
+    }
+
+    func openPadPanel() {
+        guard padPanel == nil, padWide else { return }
+        closeOverlays()
+        let host = UIHostingController(rootView: padPanelView())
+        host.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { host.traitOverrides.layoutDirection = Lang.english ? .leftToRight : .rightToLeft }
+        host.view.backgroundColor = .systemBackground
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        addChild(host)
+        view.addSubview(host.view)
+        let w = Self.padPanelWidth, onLeft = Lang.english
+        NSLayoutConstraint.activate([
+            host.view.topAnchor.constraint(equalTo: view.topAnchor),
+            host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            host.view.widthAnchor.constraint(equalToConstant: w),
+            onLeft ? host.view.leftAnchor.constraint(equalTo: view.leftAnchor) : host.view.rightAnchor.constraint(equalTo: view.rightAnchor)
+        ])
+        host.didMove(toParent: self)
+        padPanel = host
+        padShift(by: w)
+        host.view.transform = CGAffineTransform(translationX: onLeft ? -w : w, y: 0)
+        UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+            host.view.transform = .identity
+            self.view.layoutIfNeeded()
+        }
+        DB.shared.set("reader.padPanel", "1")
+        Haptics.play("soft")
+    }
+
+    func closePadPanel(remember: Bool = true) {
+        guard let host = padPanel else { return }
+        padPanel = nil
+        let w = Self.padPanelWidth, onLeft = Lang.english
+        padShift(by: -w)
+        UIView.animate(withDuration: 0.26, delay: 0, options: [.curveEaseInOut]) {
+            host.view.transform = CGAffineTransform(translationX: onLeft ? -w : w, y: 0)
+            self.view.layoutIfNeeded()
+        } completion: { _ in
+            host.willMove(toParent: nil)
+            host.view.removeFromSuperview()
+            host.removeFromParent()
+        }
+        if remember { DB.shared.set("reader.padPanel", "0") }
+    }
+
+    /// The page and the buttons on the panel's side move over by its width (and back by the same amount).
+    private func padShift(by w: CGFloat) {
+        func c(_ item: UIView, _ a: NSLayoutConstraint.Attribute) -> NSLayoutConstraint? {
+            view.constraints.first { ($0.firstItem as? UIView) === item && $0.firstAttribute == a }
+        }
+        if Lang.english {
+            c(web, .left)?.constant += w
+            c(closeButton, .left)?.constant += w
+            for p in [topPill, bottomPill] as [UIView] { c(p, .centerX)?.constant += w / 2 }
+        } else {
+            c(web, .right)?.constant -= w
+            c(menuButton, .right)?.constant -= w
+            for p in [topPill, bottomPill] as [UIView] { c(p, .centerX)?.constant -= w / 2 }
+        }
+    }
+
+    /// The panel: the chapters (the same list as «الفهرس») and the book's notebook, without leaving the page.
+    private func padPanelView() -> AnyView {
+        let contents = ContentsSheet(novel: novel, chapters: chapters, current: index, pick: { [weak self] i in
+            guard let self = self else { return }
+            self.leaveMark()
+            self.show(i, place: nil)
+            self.padRefreshSoon()
+        }, close: { [weak self] in self?.closePadPanel() })
+        var notes = AnyView(EmptyView())
+        if let b = bookID {
+            let link = NBReaderLink(chapters: NBChapters(chapters), bookmarkedHere: bookmarkedHere,
+                                    open: { [weak self] ch, p in self?.jump(chapter: ch, paragraph: p) },
+                                    editNote: { [weak self] m in self?.editNote(m) },
+                                    editItem: { [weak self] k, id in self?.editItem(kind: k, id: id) },
+                                    openCharacter: { [weak self] id in self?.openCharacterCard(id) },
+                                    add: { [weak self] k in self?.addFromList(k) },
+                                    toNotebook: { [weak self] in
+                                        guard let self = self else { return }
+                                        self.closeTapped()
+                                        Router.shared.openNotebook(book: b, kind: nil)
+                                    })
+            notes = AnyView(BookNotebookBody(bookID: b, start: "", reader: link, title: novel.title, close: { [weak self] in self?.closePadPanel() })
+                .environment(\.look, Appearance.shared.look))
+        }
+        let panel = ReaderPadPanel(tab: bookID == nil ? "contents" : padTab, hasNotebook: bookID != nil,
+                                   contents: AnyView(contents), notebook: notes) { [weak self] t in
+            self?.padTab = t
+            DB.shared.set("reader.padTab", t)
+        }
+        return AnyView(panel.environment(\.layoutDirection, Lang.direction).environment(\.locale, Lang.locale))
+    }
+
+    /// a chapter picked in the panel: once it is on the page, the list marks it as the current one
+    private func padRefreshSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self = self, let host = self.padPanel else { return }
+            host.rootView = self.padPanelView()
+        }
+    }
+
+    // MARK: keys (holding ⌘ lists them)
+
+    var padKeyCommands: [UIKeyCommand] {
+        guard traitCollection.userInterfaceIdiom == .pad, presentedViewController == nil else { return [] }
+        func k(_ input: String, _ m: UIKeyModifierFlags, _ title: String, _ sel: Selector) -> UIKeyCommand {
+            let c = UIKeyCommand(title: title.tr, action: sel, input: input, modifierFlags: m)
+            if #available(iOS 15.0, *) { c.wantsPriorityOverSystemBehavior = true }
+            return c
+        }
+        var list = [
+            k("]", .command, "الفصل التالي", #selector(padNextChapter)),
+            k("[", .command, "الفصل السابق", #selector(padPrevChapter)),
+            k("f", .command, searchTitle, #selector(padSearch)),
+            k("b", .command, "علامة هنا", #selector(padBookmark)),
+            k("w", .command, "أغلق الكتاب", #selector(padClose))
+        ]
+        if padWide { list.append(k("s", [.command, .alternate], "الفهرس والدفتر بجانب الصفحة", #selector(padButtonTapped))) }
+        // the keys that type are left alone while a field in the panel is being typed in
+        if padTyping { return list }
+        // forward is to the left in a right-to-left book, as its pages turn
+        list += [
+            k(UIKeyCommand.inputLeftArrow, [], bookRTL ? "الصفحة التالية" : "الصفحة السابقة", #selector(padLeft)),
+            k(UIKeyCommand.inputRightArrow, [], bookRTL ? "الصفحة السابقة" : "الصفحة التالية", #selector(padRight)),
+            k(" ", [], "الصفحة التالية", #selector(padNext)),
+            k(" ", .shift, "الصفحة السابقة", #selector(padPrev))
+        ]
+        if paged {
+            list += [k(UIKeyCommand.inputDownArrow, [], "الصفحة التالية", #selector(padNext)),
+                     k(UIKeyCommand.inputUpArrow, [], "الصفحة السابقة", #selector(padPrev))]
+        }
+        return list
+    }
+
+    private var padTyping: Bool {
+        guard let v = padPanel?.view else { return false }
+        func scan(_ x: UIView) -> Bool { (x.isFirstResponder && x is UITextInput) || x.subviews.contains(where: scan) }
+        return scan(v)
+    }
+
+    @objc func padNextChapter() { turn(1) }
+    @objc func padPrevChapter() { turn(-1) }
+    @objc func padSearch() { openSearch() }
+    @objc func padBookmark() { toggleBookmark() }
+    @objc func padClose() { closeTapped() }
+    @objc func padLeft() { padStep(bookRTL ? 1 : -1) }
+    @objc func padRight() { padStep(bookRTL ? -1 : 1) }
+    @objc func padNext() { padStep(1) }
+    @objc func padPrev() { padStep(-1) }
+
+    /// One page on: a page turn in paged reading; a screen down (or up) in scrolled reading, and at a chapter's end
+    /// the next chapter.
+    private func padStep(_ dir: Int) {
+        activity()
+        if markBar != nil || menu != nil { closeOverlays() }
+        if paged { turnPage(dir); return }
+        let s = web.scrollView
+        let maxY = max(0, s.contentSize.height - s.bounds.height)
+        if dir > 0 && s.contentOffset.y >= maxY - 2 { turn(1); return }
+        if dir < 0 && s.contentOffset.y <= 1 { return }
+        setChrome(false)
+        let y = min(maxY, max(0, s.contentOffset.y + CGFloat(dir) * s.bounds.height * 0.86))
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: y), animated: true)
     }
 }

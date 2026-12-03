@@ -61,40 +61,100 @@ struct BookPage: View {
         } message: { Text("ينحذف مع جلساته وكل ما في دفتره. تقدر تتراجع خلال ثواني.") }
     }
 
+    /// the page's three parts below its top (design-2.5.md 3.2), the last one chosen kept for the next book
+    @AppStorage("bk.pagePart") private var part = "notes"
+
     private func page(_ b: Book) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                hero(b)
-                // lazy: only the sections on screen are built (the rest as they scroll in)
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    statusSection(b)
-                    ListsRow(bookID: b.id)
-                    SocialBookRow(bookID: b.id)   // الأصدقاء: keep this book from friends (Wird/Social)
-                    if b.status == .done || !b.review.isEmpty || !b.moods.isEmpty { reviewSection(b) }
-                    if full {
-                        notebookLink(b)
-                        notes(b, .quote, "الاقتباسات", 2, "ما فيه اقتباسات بعد.")
-                        notes(b, .thought, "الأفكار", 2, "سجّل الأفكار اللي يلهمك فيها النص.")
-                        notes(b, .char, "الشخصيات", 4, "أضف الشخصيات عشان تتذكر الكتاب أكثر.")
-                        notes(b, .word, "الكلمات", 2, "أضف الكلمات الجديدة اللي تمر عليك.")
-                        sessionsSection(b)
-                        if !b.history.isEmpty { readsSection(b) }
-                        detailsSection(b)
-                    } else {
-                        Color.clear.frame(height: 600)
+        // the same skeleton as a novel's page: the top, «حالتك», everything it can do in one grid, then its parts;
+        // a wide page (the iPad's page opened wide) puts the parts beside the rest
+        GeometryReader { g in
+            if g.size.width >= 860 {
+                HStack(alignment: .top, spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            hero(b)
+                            VStack(alignment: .leading, spacing: 24) { upper(b) }.padding(.horizontal, 16)
+                        }
+                        .background(PullToClose(bookID: b.id))
+                        .padding(.bottom, 40)
                     }
+                    .frame(maxWidth: .infinity)
+                    Rectangle().fill(Color(L.line)).frame(width: 1).ignoresSafeArea()
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 24) { lower(b) }
+                            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 40)
+                    }
+                    .frame(width: min(520, g.size.width * 0.46))
                 }
-                .padding(.horizontal, 16)
-                .readableColumn()
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        hero(b)
+                        // lazy: only the sections on screen are built (the rest as they scroll in)
+                        LazyVStack(alignment: .leading, spacing: 24) {
+                            upper(b)
+                            lower(b)
+                        }
+                        .padding(.horizontal, 16)
+                        .readableColumn()
+                    }
+                    .background(PullToClose(bookID: b.id))
+                    .padding(.bottom, 110)
+                }
             }
-            // in the book layer: once the page has landed (BookLayer.covering); anywhere else: straight away
-            .onAppear { if !inLayer { full = true } }
-            .onReceive(BookLayer.shared.$covering) { c in if c && !full { full = true } }
-            .background(PullToClose(bookID: b.id))
-            .padding(.bottom, 110)
         }
+        // in the book layer: once the page has landed (BookLayer.covering); anywhere else: straight away
+        .onAppear { if !inLayer { full = true } }
+        .onReceive(BookLayer.shared.$covering) { c in if c && !full { full = true } }
         .statusBarBackdrop(Color(L.bg))
         .background(Color(L.bg).ignoresSafeArea())
+    }
+
+    /// «حالتك», what it can do, its lists and review
+    @ViewBuilder private func upper(_ b: Book) -> some View {
+        statusSection(b).jCard()
+        actions(b)
+        ListsRow(bookID: b.id)
+        SocialBookRow(bookID: b.id)   // الأصدقاء: keep this book from friends (Wird/Social)
+        if b.status == .done || !b.review.isEmpty || !b.moods.isEmpty { reviewSection(b) }
+    }
+
+    /// its notebook, its sessions and reads, its details: one at a time
+    @ViewBuilder private func lower(_ b: Book) -> some View {
+        JSeg(options: [("notes", "دفتري"), ("sessions", "الجلسات"), ("details", "التفاصيل")], value: $part)
+            .accessibilityIdentifier("book-parts")
+        if full {
+            switch part {
+            case "sessions":
+                sessionsSection(b)
+                if !b.history.isEmpty { readsSection(b) }
+            case "details":
+                detailsSection(b)
+            default:
+                notebookLink(b)
+                notes(b, .quote, "الاقتباسات", 2, "ما فيه اقتباسات بعد.")
+                notes(b, .thought, "الأفكار", 2, "سجّل الأفكار اللي يلهمك فيها النص.")
+                notes(b, .char, "الشخصيات", 4, "أضف الشخصيات عشان تتذكر الكتاب أكثر.")
+                notes(b, .word, "الكلمات", 2, "أضف الكلمات الجديدة اللي تمر عليك.")
+            }
+        } else {
+            Color.clear.frame(height: 600)
+        }
+    }
+
+    /// Everything the book can do, in one grid of the same tiles (the four buttons were at the very bottom of the page).
+    private func actions(_ b: Book) -> some View {
+        JActionGrid {
+            JActionTile(icon: "pencil", title: "تعديل الكتاب") { Flows.editBook(b.id) }
+            JActionTile(icon: "square.and.pencil", title: "أضف للدفتر") { sheet = .note }
+            JActionTile(icon: "rectangle.portrait", title: "بطاقة الكتاب") { Flows.bookCard(b.id) }
+            JActionTile(icon: "doc", title: "ملخص PDF") { Flows.pdf(b.id) }
+            if b.status != .done {
+                JActionTile(icon: "flag", title: "موعد الانتهاء", on: !b.target.isEmpty) { sheet = .target }
+            }
+            JActionTile(icon: "trash", title: "حذف", danger: true) { askDelete = true }
+                .accessibilityLabel("حذف الكتاب")
+        }
     }
 
     // MARK: hero
@@ -197,10 +257,8 @@ struct BookPage: View {
                     Button { sheet = .target } label: { Image(systemName: "pencil").foregroundStyle(Color(L.ink2)) }
                         .buttonStyle(.plain).accessibilityLabel("تعديل الموعد")
                 }
-            } else {
-                Button { sheet = .target } label: { Label("حدد موعد تبي تنهيه قبله", systemImage: "flag").font(JFont.body(14.5)) }
-                    .buttonStyle(.plain).foregroundStyle(Color(L.ink))
             }
+            // (setting a date is the «موعد الانتهاء» tile under this card)
         }
     }
 
@@ -392,18 +450,14 @@ struct BookPage: View {
                 }
                 if !b.isbn.isEmpty { kv("ISBN", b.isbn) }
                 kv("أضفته", Words.date(b.added, year: true))
+                // (moved from the top's chips: how it is counted, and its genres)
+                kv("يُحسب بـ", (b.structure == "chapters" ? "فصول" : "مجلد") + " · " + b.unit.plu)
+            }
+            if !b.genres.isEmpty {
+                Flow(spacing: 6) { ForEach(b.genres, id: \.self) { JMeta(look: L, text: $0) } }
             }
             if b.format == .physical { loan(b) }
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    Button { Flows.editBook(b.id) } label: { Label("تعديل الكتاب", systemImage: "pencil").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L))
-                    Button { Flows.bookCard(b.id) } label: { Label("بطاقة الكتاب", systemImage: "rectangle.portrait").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L))
-                }
-                HStack(spacing: 10) {
-                    Button { Flows.pdf(b.id) } label: { Label("ملخص PDF", systemImage: "doc").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L))
-                    Button { askDelete = true } label: { Label("حذف", systemImage: "trash").frame(maxWidth: .infinity).foregroundStyle(Color(L.danger)) }.buttonStyle(JButtonStyle(look: L))
-                }
-            }
+            // (editing, the card, the PDF summary and deleting are in the grid at the top of the page now)
         }
     }
 
@@ -456,40 +510,11 @@ struct BookPage: View {
     // MARK: deleting (with undo)
 
     private func deleteBook() {
-        let st = lib.state
-        guard let idx = st.index(of: bookID) else { return }
-        let snap = st.books[idx]
-        let ss = st.sessions.filter { $0.bookId == bookID }
-        // where the book stood on the shelf (row, place and its entry): only that goes back on undo, not the whole shelf
-        var place: (row: Int, at: Int, item: JSONValue)?
-        for (r, row) in (st.shelf?["rows"]?.array ?? []).enumerated() {
-            if let a = row.array?.firstIndex(where: { $0.object?.str("id") == snap.id }), let item = row.array?[a] { place = (r, a, item) }
-        }
-        let shelfPlace = place
-        let hadTimer = st.timer?.str("bookId") == bookID
-        lib.change { s in
-            s.books.remove(at: idx)
-            s.sessions.removeAll { $0.bookId == snap.id }
-            if hadTimer { s.timer = nil }
-        }
+        guard lib.state.book(bookID) != nil else { return }
+        let id = bookID
         if inLayer { BookLayer.shared.dismissNow() } else { dismiss() }
-        ToastCenter.shared.show("تم حذف «" + snap.title + "»") {
-            Library.shared.change { s in
-                s.books.insert(Book(Library.fixBook(snap.raw)), at: min(idx, s.books.count))
-                s.sessions.append(contentsOf: ss)
-                guard let p = shelfPlace else { return }
-                var sh = s.shelf ?? [:]
-                var rows = sh["rows"]?.array ?? []
-                guard !rows.contains(where: { ($0.array ?? []).contains { $0.object?.str("id") == snap.id } }) else { return }
-                if rows.isEmpty { rows = [.array([])] }
-                let r = min(p.row, rows.count - 1)
-                var row = rows[r].array ?? []
-                row.insert(p.item, at: min(p.at, row.count))
-                rows[r] = .array(row)
-                sh["rows"] = .array(rows)
-                s.shelf = sh
-            }
-        }
+        // one way out of the library for every book, web novels and EPUB books too (NovelShelf.remove: undo, shelf place)
+        NovelShelf.remove(id)
     }
 }
 
@@ -820,19 +845,12 @@ struct BookHero: View {
     private var backLabel: String { Router.shared.tab.title }
 
     @ViewBuilder private func chips(_ b: Book) -> some View {
+        // a few chips that say what it is (design-2.5.md 3.1): how it is counted and its genres are in «التفاصيل»; its
+        // lists are under «حالتك» (they were brown chips here too, the amber note colour)
         heroChip(b.format.label, icon: ["physical": "book", "ebook": "ipad", "audio": "headphones", "web": "globe"][b.format.rawValue])
         if b.series { heroChip(Words.cnt(Double(b.volumes.count), Words.vols)) }
-        heroChip((b.structure == "chapters" ? "فصول" : "مجلد") + " · يُحسب ب" + b.unit.plu)
         heroChip(Words.lang(b.lang) + (b.translated ? " · مترجم من " + Words.lang(b.origLang) : ""))
-        ForEach(Array(b.genres.prefix(9)), id: \.self) { heroChip($0) }
-        ForEach(b.cols, id: \.self) { c in
-            HStack(spacing: 4) {
-                if lib.state.colEmoji(c).isEmpty { Image(systemName: "square.stack").font(.system(size: 10)) }
-                Text(lib.state.colLabel(c)).font(JFont.body(12.5))
-            }
-                .foregroundStyle(Color(L.accentInk)).padding(.horizontal, 10).padding(.vertical, 3)
-                .background(Capsule().fill(Color(L.accentSoft)))
-        }
+        if let g = b.genres.first, extra.isEmpty { heroChip(g) }
     }
 
     private func heroChip(_ t: String, icon: String? = nil) -> some View {

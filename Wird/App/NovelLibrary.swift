@@ -101,27 +101,47 @@ enum NovelLibrary {
 
     /// The novel's counts and place, from the novels database.
     static func sync(_ o: [String: Any]) {
-        guard let bid = o["book"] as? String, lib.state.book(bid)?.isNovel == true else { return }
-        lib.changeBook(bid) { b in
-            guard var n = b.novel else { return }
-            if let v = o["total"] { n.total = NovelBridge.num(v) }
-            if let v = o["unread"] { n.unread = NovelBridge.num(v) }
-            if let v = o["read"] { n.read = NovelBridge.num(v) }
-            if let v = o["cur"] { n.cur = NovelBridge.num(v) }
-            if let v = o["curLabel"] as? String { n.curLabel = v }
-            if let v = o["ongoing"] as? Bool { n.ongoing = v }
-            b.novel = n
-            var vols = b.volumes
-            if !vols.isEmpty { vols[0].total = n.total > 0 ? Double(n.total) : nil; b.volumes = vols }
-            b.pos = Double(n.read)
-            b.ongoing = n.ongoing
-            if (o["opened"] as? Bool) == true {
-                if b.status == .want { b.status = .reading }
-                if b.status == .reading && b.start == nil { b.start = Millis.now }
-                b.opened = Millis.now
-            }
+        guard let bid = o["book"] as? String, let i = lib.state.index(of: bid), lib.state.books[i].isNovel else { return }
+        let before = lib.state.books[i]
+        var b = before
+        apply(o, to: &b)
+        let opened = (o["opened"] as? Bool) == true
+        if opened {
+            if b.status == .want { b.status = .reading }
+            if b.status == .reading && b.start == nil { b.start = Millis.now }
+            b.opened = Millis.now
         }
-        if (o["opened"] as? Bool) == true { lib.change { $0.lastBook = bid } }
+        // nothing new (the reader moved inside a chapter): the library stays as it is, nothing redraws or saves
+        guard opened || b.raw != before.raw else { return }
+        lib.change { st in
+            if let j = st.index(of: bid) { st.books[j] = b }
+            if opened { st.lastBook = bid }
+        }
+    }
+
+    /// The novels database's word on a book: its counts, where its reader is (ChapterPlace, as the reader's pill says
+    /// it), and what of it is on the phone. Only the fields given change.
+    static func apply(_ o: [String: Any], to b: inout Book) {
+        guard var n = b.novel else { return }
+        if let v = o["total"] { n.total = NovelBridge.num(v) }
+        if let v = o["unread"] { n.unread = NovelBridge.num(v) }
+        if let v = o["read"] { n.read = NovelBridge.num(v) }
+        if let v = o["cur"] { n.cur = NovelBridge.num(v) }
+        if let v = o["curLabel"] as? String { n.curLabel = v }
+        if let v = o["curNum"] as? String { n.curNum = v }
+        if let v = o["lastNum"] as? String { n.lastNum = v }
+        if let v = o["place"] { n.place = NovelBridge.num(v) }
+        if let v = o["loc"] { n.loc = NovelBridge.num(v) }
+        if let v = o["saved"] { n.saved = NovelBridge.num(v) }
+        if let v = o["savedUnread"] { n.savedUnread = NovelBridge.num(v) }
+        if let v = o["ongoing"] as? Bool { n.ongoing = v }
+        b.novel = n
+        var vols = b.volumes
+        if !vols.isEmpty { vols[0].total = n.total > 0 ? Double(n.total) : nil; b.volumes = vols }
+        // where you are is where the reader is (its chapter's place in the list, as its pill counts); before the first
+        // chapter is opened, the chapters marked read
+        b.pos = Double(n.place > 0 ? n.place : n.read)
+        b.ongoing = n.ongoing
     }
 
     static func status(_ id: String, _ st: String) {
@@ -178,7 +198,7 @@ enum NovelLibrary {
             // highlights that are a quote's, thought's or word's place: listed as that entry, not as highlights
             "linked": b.linkedMarkIDs,
             "sessions": ["count": ss.count, "minutes": Int(mins.rounded()),
-                         "last": ss.suffix(5).reversed().map { ["start": $0.start, "minutes": $0.minutes, "units": $0.units] }] as [String: Any]
+                         "last": ss.suffix(5).reversed().map { ["id": $0.id, "start": $0.start, "minutes": $0.minutes, "units": $0.units] as [String: Any] }] as [String: Any]
         ]
     }
 
@@ -274,6 +294,8 @@ enum NovelLibrary {
     /// The chapter a novel's reader is in: its number when the site numbers it.
     static func hereChapter(_ b: Book) -> Double? {
         guard let n = b.novel else { return b.pos > 0 ? b.pos : nil }
+        // the reader's own rule for a note's place (ChapterPlace.loc), kept on the book since 2.5
+        if n.loc > 0 && n.cur >= 0 { return Double(n.loc) }
         if let d = n.curLabel.range(of: #"\d+"#, options: .regularExpression) { return Double(n.curLabel[d]) }
         return n.cur >= 0 ? Double(n.cur + 1) : nil
     }

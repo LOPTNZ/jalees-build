@@ -52,3 +52,25 @@ readeren-guide 10 -JaleesRoute readeren-guide
 readeren-paged 10 -JaleesRoute readeren-paged
 readeren-curl 10 -JaleesRoute readeren-curl
 en-readeren-guide 10 -JaleesLang en -JaleesRoute readeren-guide
+# novels in the library (2.5): the downloaded mark on a cover, the library's «المحمّلة», a novel's «على جوالك» and its «حذف من المكتبة»
+downloaded 10 -JaleesRoute downloaded
+downloaded-filter 10 -JaleesRoute downloaded-filter
+page-dl 10 -JaleesRoute page-dl
+page-remove 12 -JaleesRoute page-remove
+en-page-remove 12 -JaleesLang en -JaleesRoute page-remove
+# design 2.5: settings as topics with a search (phone), and the iPad's own layout (the iPad pass takes the pad- lines):
+# the sidebar, a book's and a novel's page beside the library, the sidebar folded to a rail, settings in two columns,
+# the reader's side panel
+settings-search 8 -JaleesRoute settings-search
+settings-library 8 -JaleesRoute settings-library
+settings-reading 8 -JaleesRoute settings-reading
+settings-voice 8 -JaleesRoute settings-voice
+pad-library 8 -JaleesRoute tab-library
+pad-book 10 -JaleesRoute pad-book
+pad-novel 10 -JaleesRoute pad-novel
+pad-nosidebar 10 -JaleesRoute pad-nosidebar
+pad-settings 8 -JaleesRoute settings-library
+pad-settings-search 8 -JaleesRoute settings-search
+pad-notebook 8 -JaleesRoute tab-notebook
+pad-reader-panel 12 -JaleesRoute reader-panel
+pad-en-library 8 -JaleesLang en -JaleesRoute tab-library

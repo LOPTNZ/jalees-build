@@ -2,131 +2,169 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// الإعدادات (inventory-3, section 1): a short list of topics, each a page (SettingsPages.swift). The data tools behind
-// it (backup, restore, start from zero, the demo again, section 2.1–2.3) and the daily reminder are below.
+// الإعدادات (design-2.5.md section 4): a search over every setting, then seven topics in three groups, each its own
+// page (SettingsPages.swift) with a line saying how it is set. On a wide iPad window the topics and the open topic sit
+// side by side. The data tools behind them (backup, restore, start from zero, the demo again) and the daily reminder
+// are below.
 
 struct SettingsView: View {
     @ObservedObject private var lib = Library.shared
     @Environment(\.look) private var L
-    /// the data page, pushed by the debug hook; the other rows are plain links
-    @State private var dataOpen = false
+    @Environment(\.horizontalSizeClass) private var hsc
+    /// the reset confirmation asked for by the debug hook (the data page takes it when it appears)
     @State private var openReset = false
+    @State private var query = ""
+    /// the phone: the topic pushed, and the setting to show in it
+    @State private var pushed: SettingsTopic?
+    @State private var pushedFocus: String?
+    /// the iPad's two columns: the topic open beside the list
+    @State private var picked: SettingsTopic = .look
+    @State private var pickedFocus: String?
 
     var body: some View {
-        ScrollViewReader { proxy in
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                HStack(spacing: 12) {
-                    Text("الإعدادات").font(JFont.display(28, .bold)).foregroundStyle(Color(L.ink))
-                    HeaderSessionChip()
-                    Spacer(minLength: 0)
-                }
-                .id("top")
-
-                group {
-                    row("paintbrush", "المظهر", themeName) { SettingsLookPage() }
-                    row("globe", "اللغة · Language", LangState.shared.english ? "English" : "العربية") { SettingsLanguagePage() }
-                }
-
-                group {
-                    row("books.vertical", "المكتبة", viewName) { SettingsLibraryPage() }
-                    row("timer", "الجلسة والتذكير", remind.bool("on") ? "التذكير مفعّل" : "التذكير مطفأ") { SettingsSessionPage() }
-                    row("headphones", "الروايات والقراءة الصوتية", nil) { SettingsNovelsPage() }
-                }
-
-                group {
-                    row("lock", "الخصوصية", AppLock.shared.enabled ? "القفل مفعّل" : "القفل مطفأ") { SettingsPrivacyPage() }
-                    row("server.rack", "السيرفر", nil) { SettingsServerPage() }
-                    dataRow
-                    row("slider.horizontal.3", "متقدمة", lib.state.settings.raw.bool("advanced") ? "مفعّلة" : nil) { SettingsAdvancedPage() }
-                }
-
-                VStack(spacing: 4) {
-                    Text("جَليس " + Self.version).font(JFont.body(15 * 0.86)).foregroundStyle(Color(L.ink2))
-                    Text("أعزُّ مكانٍ في الدُّنى سرجُ سابحٍ ... وخيرُ جليسٍ في الزمانِ كتابُ")
-                        .font(JFont.quote(15 * 0.9)).foregroundStyle(Color(L.ink2)).multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 6)
+        GeometryReader { g in
+            if hsc == .regular && g.size.width > 760 {
+                split(g.size.width)
+            } else {
+                list(split: false)
             }
-            .padding(.horizontal, 16).padding(.bottom, 110)
-            .readableColumn()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .tabRetap)) { n in
-            if (n.object as? String) == "settings" { withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("top", anchor: .top) } }
-        }
         }
         .statusBarBackdrop(Color(L.bg))
         .background(Color(L.bg).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: Binding(get: { pushed != nil }, set: { if !$0 { pushed = nil; pushedFocus = nil } })) {
+            if let t = pushed { SettingsTopicPage(topic: t, focus: pushedFocus, openReset: $openReset) }
+        }
+        // a topic asked for from elsewhere before this tab was ever opened (the library's «إعدادات المكتبة…»)
+        .onAppear { if let t = SettingsNav.pending { SettingsNav.pending = nil; open(t, focus: nil) } }
         .onReceive(NotificationCenter.default.publisher(for: .settingsDebug)) { n in
+            SettingsNav.pending = nil
+            let s = (n.object as? String) ?? ""
             // the confirmation lives on the data page: open it first, it takes the request when it appears
-            if (n.object as? String) == "reset" { openReset = true; dataOpen = true }
+            if s == "reset" { openReset = true; open(.data, focus: nil) }
+            // simulator pictures: a search typed (search:<words>), or a topic open (topic:<id>)
+            if s.hasPrefix("search:") { query = String(s.dropFirst(7)) }
+            if s.hasPrefix("topic:"), let t = SettingsTopic(rawValue: String(s.dropFirst(6))) { open(t, focus: nil) }
         }
     }
 
     static var version: String { (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "" }
 
-    // MARK: pieces
+    private var wideNow: Bool { hsc == .regular }
 
-    private func group<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        VStack(spacing: 0) { c() }
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+    /// a topic opens: pushed on the phone, beside the list on the iPad
+    private func open(_ t: SettingsTopic, focus: String?) {
+        if wideNow {
+            picked = t
+            pickedFocus = focus
+        } else {
+            pushedFocus = focus
+            pushed = t
+        }
+        Haptics.play("sel")
     }
 
-    private func row<D: View>(_ icon: String, _ title: String, _ sub: String?, @ViewBuilder _ dest: @escaping () -> D) -> some View {
-        NavigationLink { dest() } label: { rowLabel(icon, title, sub) }
-            .buttonStyle(.plain)
+    // MARK: the iPad: the topics, and the open topic beside them
+
+    private func split(_ w: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            list(split: true).frame(width: min(380, max(300, w * 0.36)))
+            Rectangle().fill(Color(L.line)).frame(width: 1).ignoresSafeArea()
+            SettingsTopicPage(topic: picked, focus: pickedFocus, openReset: $openReset)
+                .id(picked.rawValue + "|" + (pickedFocus ?? ""))
+                .environment(\.settingsInline, true)
+                .frame(maxWidth: .infinity)
+        }
     }
 
-    /// the data page is a link we can also switch on from outside
-    private var dataRow: some View {
-        NavigationLink(isActive: $dataOpen) { SettingsDataPage(openReset: $openReset) } label: { rowLabel("externaldrive", "البيانات", nil) }
-            .buttonStyle(.plain)
-    }
+    // MARK: the list of topics (and the search)
 
-    private func rowLabel(_ icon: String, _ title: String, _ sub: String?) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(L.primary))
-                .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(L.accentSoft)))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(JFont.body(16)).foregroundStyle(Color(L.ink))
-                if let s = sub { Text(s).font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)) }
+    private func list(split: Bool) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: JSpace.xl) {
+                    HStack(spacing: 12) {
+                        Text("الإعدادات").font(JFont.display(28, .bold)).foregroundStyle(Color(L.ink))
+                        HeaderSessionChip()
+                        Spacer(minLength: 0)
+                    }
+                    .id("top")
+
+                    JSearchField(prompt: "ابحث في الإعدادات", text: $query)
+                        .padding(.top, -JSpace.s)
+
+                    if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        ForEach(SettingsTopic.groups.indices, id: \.self) { i in
+                            let g = SettingsTopic.groups[i]
+                            JFormSection(title: g.title) {
+                                ForEach(g.topics) { t in topicRow(t, split: split) }
+                            }
+                        }
+                    } else {
+                        results(split: split)
+                    }
+
+                    VStack(spacing: 4) {
+                        Text("جَليس " + Self.version).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                        Text("أعزُّ مكانٍ في الدُّنى سرجُ سابحٍ ... وخيرُ جليسٍ في الزمانِ كتابُ")
+                            .font(JFont.quote(15 * 0.9)).foregroundStyle(Color(L.ink2)).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, JSpace.xs)
+                }
+                .padding(.horizontal, JSpace.l).padding(.bottom, 110)
+                .readableColumn()
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
-        }
-        .padding(.horizontal, 14).padding(.vertical, 11)
-        .frame(minHeight: 52)
-        .contentShape(Rectangle())
-    }
-
-    // MARK: one-line summaries
-
-    private var themeName: String {
-        switch lib.state.settings.raw.str("theme", "system") {
-        case "light": return "فاتح"
-        case "dark": return "داكن"
-        default: return "حسب الجهاز"
+            .scrollDismissesKeyboard(.interactively)
+            .onReceive(NotificationCenter.default.publisher(for: .tabRetap)) { n in
+                guard (n.object as? String) == "settings" else { return }
+                // a second tap on the tab: back to the list, or to its top
+                if pushed != nil { pushed = nil; pushedFocus = nil; return }
+                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("top", anchor: .top) }
+            }
         }
     }
 
-    private var viewName: String {
-        switch lib.state.settings.raw.str("view", "carousel") {
-        case "shelf": return "رفوف"
-        case "grid": return "شبكة"
-        default: return "دائري"
-        }
+    private func topicRow(_ t: SettingsTopic, split: Bool) -> some View {
+        let on = split && picked == t
+        return JButtonRow(icon: t.icon, hue: t.hue, title: t.title, sub: t.summary, chevron: !split) { open(t, focus: nil) }
+            .background(on ? Color(L.primary).opacity(0.13) : Color.clear)
+            .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 
-    private var remind: JSONObject { lib.state.settings.raw.obj("remind") }
+    @ViewBuilder private func results(split: Bool) -> some View {
+        let hits = SettingsIndex.search(query)
+        if hits.isEmpty {
+            Text("ما لقيت إعداد بهذا الاسم. جرّب كلمة ثانية.").font(JFont.body(15)).foregroundStyle(Color(L.ink2))
+        } else {
+            JFormSection(title: "النتائج") {
+                ForEach(hits) { e in
+                    JButtonRow(icon: e.topic.icon, hue: e.topic.hue, title: e.title,
+                               sub: Lang.tr(e.topic.title) + " · " + Lang.tr(e.section), chevron: !split) {
+                        open(e.topic, focus: e.id)
+                    }
+                }
+            }
+        }
+    }
 }
 
 extension Notification.Name {
     /// debug routes: open the settings' sheets
     static let settingsDebug = Notification.Name("jalees.settingsDebug")
+}
+
+/// Opens one topic of the settings from elsewhere in the app (the library's «إعدادات المكتبة…»).
+@MainActor
+enum SettingsNav {
+    static var pending: SettingsTopic?
+
+    static func open(_ t: SettingsTopic) {
+        pending = t
+        if Router.shared.tab != .settings { Router.shared.select(.settings) }
+        // the tab already built takes it now; one built later takes `pending` when it appears
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .settingsDebug, object: "topic:" + t.rawValue) }
+    }
 }
 
 struct BackupFile: Identifiable {
@@ -238,6 +276,8 @@ enum Backup {
         s["imgMig"] = .bool(true)
         SessionModel.shared.clear()
         Library.shared.change { $0 = AppState(s) }
+        // what the backup's novels have on this phone (downloads are not in a backup) and where their readers are
+        NovelShelf.refreshAll()
         home()
         ToastCenter.shared.show("تمت الاستعادة")
         Reminder.sync()

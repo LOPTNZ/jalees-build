@@ -279,45 +279,16 @@ struct NovelPageView: View {
     @ObservedObject private var downloads = Downloads.shared
     @State private var jump = ""
     @State private var wide = false
+    /// the page's three parts (design-2.5.md 3.1): its chapters, its notebook, about it; the last one chosen is kept
+    @AppStorage("nv.pagePart") private var part = "chapters"
 
     private var L: JLook { model.look }
+    private var inLibrary: Bool { !model.bookID.isEmpty }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 22) {
-                    // one design with a book's page: the same top (a novel only being looked at has no book yet)
-                    if let bk = Library.shared.state.book(model.bookID) {
-                        // the page's close at the moment of the tap (it is set once the page has appeared)
-                        BookHero(book: bk, extra: novelChips, close: { model.close() })
-                            .padding(.horizontal, -16)
-                    } else {
-                        topBar
-                        hero
-                    }
-                    if !model.novel.summary.isEmpty { summary }
-                    if model.bookID.isEmpty {
-                        previewActions
-                    } else {
-                        statusAndProgress
-                        NovelReview(bookID: model.bookID)
-                        ListsRow(bookID: model.bookID)
-                        if downloads.active { downloadsCard }
-                        highlights
-                        notebook
-                        sessions
-                        about
-                        if model.novel.source != "epub" && model.novel.source != "sample" { sourcesSection }
-                    }
-                    chaptersHeader(proxy)
-                    chapterRows
-                    Color.clear.frame(height: model.selecting ? 120 : 24)
-                }
-                .padding(.horizontal, 16)
-                .readableColumn()
-                .background(PullToClose(bookID: model.bookID))
-            }
-            .scrollIndicators(.hidden)
+        // a wide page (the iPad's page opened wide): the details on one side, the chapters always beside them
+        GeometryReader { g in
+            if g.size.width >= 860 && inLibrary { twoColumns(g.size.width) } else { oneColumn }
         }
         .background(Color(L.bg).ignoresSafeArea())
         .overlay(alignment: .bottom) { if model.selecting { selectionBar } }
@@ -341,9 +312,110 @@ struct NovelPageView: View {
             EpubExportSheet(novel: model.novel).environment(\.look, L).environment(\.layoutDirection, Lang.direction)
                 .presentationDetents([.medium, .large])
         }
+        // 2.5: «حذف من المكتبة» (NovelShelfViews), and a session's length or its deletion (as on a book's page)
+        .sheet(isPresented: $askRemove) {
+            NovelRemoveSheet(bookID: model.bookID, novel: model.novel) {
+                if BookLayer.shared.isOpen { BookLayer.shared.dismissNow() } else { model.close() }
+            }
+            .environment(\.look, L).environment(\.layoutDirection, Lang.direction)
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: Binding(get: { editSession.map { IDBox(id: $0) } }, set: { editSession = $0?.id }), onDismiss: { model.reload() }) { x in
+            SessionEditSheet(sessionID: x.id).presentationDetents([.medium]).environment(\.look, L).environment(\.layoutDirection, Lang.direction)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .novelRemoveAsk)) { _ in if !model.bookID.isEmpty { askRemove = true } }
     }
 
+    @State private var askRemove = false
+    @State private var editSession: String?
+
+    // MARK: the two layouts
+
+    private var oneColumn: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    top
+                    if !inLibrary {
+                        // only being looked at: what it is, add it or read it, and its chapters
+                        if !model.novel.summary.isEmpty { summary }
+                        previewActions
+                        chaptersHeader(proxy)
+                        chapterRows
+                    } else {
+                        statusCard
+                        actions
+                        extras
+                        JSeg(options: partOptions, value: $part)
+                            .accessibilityIdentifier("novel-parts")
+                        switch part {
+                        case "notes": notesPart
+                        case "about": aboutPart
+                        default: chaptersPart(proxy)
+                        }
+                    }
+                    Color.clear.frame(height: model.selecting ? 120 : 24)
+                }
+                .padding(.horizontal, 16)
+                .readableColumn()
+                .background(PullToClose(bookID: model.bookID))
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func twoColumns(_ width: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    top
+                    statusCard
+                    actions
+                    extras
+                    JSeg(options: [("notes", "دفتري"), ("about", aboutTitle)],
+                         value: Binding(get: { part == "about" ? "about" : "notes" }, set: { part = $0 }))
+                    if part == "about" { aboutPart } else { notesPart }
+                    Color.clear.frame(height: 24)
+                }
+                .padding(.horizontal, 16)
+                .background(PullToClose(bookID: model.bookID))
+            }
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity)
+            Rectangle().fill(Color(L.line)).frame(width: 1).ignoresSafeArea()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        chaptersPart(proxy)
+                        Color.clear.frame(height: model.selecting ? 120 : 24)
+                    }
+                    .padding(.horizontal, 16).padding(.top, 16)
+                }
+                .scrollIndicators(.hidden)
+            }
+            .frame(width: min(520, width * 0.46))
+        }
+    }
+
+    private var partOptions: [(String, String)] {
+        [("chapters", model.isBook ? "الأقسام" : "الفصول"), ("notes", "دفتري"), ("about", aboutTitle)]
+    }
+
+    private var aboutTitle: String { model.isBook ? "عن الكتاب" : "عن الرواية" }
+
     // MARK: top
+
+    /// one design with a book's page: the same top (a novel only being looked at has no book yet)
+    @ViewBuilder private var top: some View {
+        if let bk = Library.shared.state.book(model.bookID) {
+            // the page's close at the moment of the tap (it is set once the page has appeared)
+            BookHero(book: bk, extra: novelChips, close: { model.close() })
+                .padding(.horizontal, -16)
+        } else {
+            topBar
+            hero
+        }
+    }
 
     private var topBar: some View {
         // as the book page: back to the tab it opened over, by name
@@ -413,62 +485,102 @@ struct NovelPageView: View {
         }
     }
 
-    private var statusAndProgress: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 0) {
-                ForEach([("want", "أريد"), ("reading", "أقرأه"), ("paused", "وقفت"), ("done", "أنهيته"), ("dnf", "تركته")], id: \.0) { k, t in
-                    let on = model.status == k
-                    Button { model.setStatus(k) } label: {
-                        Text(t).font(JFont.body(14.5, on ? .medium : .regular)).lineLimit(1).minimumScaleFactor(0.8)
-                            .foregroundStyle(Color(on ? L.onPrimary : L.ink))
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(on ? Color(L.primary) : Color.clear)
-                    }
-                    .buttonStyle(.plain)
-                    if k != "dnf" { Rectangle().fill(Color(L.line)).frame(width: 1, height: 42) }
-                }
-            }
-            .background(Color(L.surface))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+    // MARK: «حالتك»: the status, where the reader is, the one main button
 
-            let total = model.chapters.count, read = model.readCount
-            HStack {
-                Text("ف \(read) / \(total)").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
-                Spacer()
-                if total > 0 { Text("\(Int((Double(read) / Double(total) * 100).rounded()))%").font(JFont.body(13)).foregroundStyle(Color(L.ink2)).monospacedDigit() }
-            }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color(L.surface2))
-                    Capsule().fill(Color(L.primary)).frame(width: total > 0 ? g.size.width * CGFloat(read) / CGFloat(total) : 0)
-                }
-            }
-            .frame(height: 6)
-            .environment(\.layoutDirection, Lang.direction)
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // the same five as a book's page, in the shared control (it was drawn by hand)
+            JSeg(options: [("want", "أريد"), ("reading", "أقرأه"), ("paused", "وقفت"), ("done", "أنهيته"), ("dnf", "تركته")],
+                 value: Binding(get: { model.status }, set: { model.setStatus($0) }))
 
-            HStack(spacing: 10) {
-                Button { model.read(nil) } label: {
-                    Text(model.currentIndex.map { "تابع القراءة · \(model.chapters[$0].label)" } ?? "ابدأ القراءة").frame(maxWidth: .infinity)
+            // 2.5: where the reader is, as its pill says it (ChapterPlace), not the count of chapters marked read: the
+            // two differed whenever a chapter was jumped to; before the first chapter, the chapters marked read
+            let total = model.chapters.count
+            let here = model.currentIndex.flatMap { ChapterPlace.of(model.chapters, at: $0) }
+            let at = model.status == "done" ? total : (here.map { $0.index + 1 } ?? model.readCount)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(here.map { "الفصل " + $0.pill } ?? "ف \(at) / \(total)").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
+                        .accessibilityIdentifier("novel-place")
+                    Spacer()
+                    if total > 0 { Text("\(Int((Double(at) / Double(total) * 100).rounded()))%").font(JFont.body(13)).foregroundStyle(Color(L.ink2)).monospacedDigit() }
                 }
-                .buttonStyle(JButtonStyle(look: L, primary: true))
-                .disabled(model.chapters.isEmpty)
-                if !model.isBook {
-                    Button { model.check() } label: {
-                        if model.checking { ProgressView().frame(width: 60) } else { Text("الجديد") }
-                    }
-                    .buttonStyle(JButtonStyle(look: L))
-                    .accessibilityLabel("تحقق من فصول جديدة")
-                    alertMenu
+                JBar(value: total > 0 ? Double(min(at, total)) / Double(total) : 0)
+                    .environment(\.layoutDirection, Lang.direction)
+            }
+
+            // the chapters being downloaded (they were a card of their own in the middle of the page)
+            if downloads.active { downloadsLine }
+
+            Button { model.read(nil) } label: {
+                Text(model.currentIndex.map { "تابع القراءة · \(model.chapters[$0].label)" } ?? "ابدأ القراءة").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(JButtonStyle(look: L, primary: true))
+            .disabled(model.chapters.isEmpty)
+        }
+        .jCard()
+    }
+
+    private var downloadsLine: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("يحمّل الفصول · باقي \(downloads.waiting.count)").font(JFont.body(14)).foregroundStyle(Color(L.ink))
+                // ServerFirst: how many came from your server instead of the site
+                if downloads.fromServer > 0 {
+                    Text("من سيرفرك: {}".tr.replacingOccurrences(of: "{}", with: "\(downloads.fromServer)")).font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
                 }
             }
+            Spacer()
+            Button("إيقاف") { downloads.cancel() }.font(JFont.body(14, .medium)).foregroundStyle(Color(L.primary))
+        }
+    }
+
+    // MARK: everything it can do, in one place
+
+    @State private var exportEpub = false
+    @State private var askMirror = false
+    @State private var askMove = false
+    @State private var linkText = ""
+
+    /// The page's actions as one grid of the same tiles (they were in five places, in four sizes): checking for new
+    /// chapters, the alert, the replacement rules, editing, the card, the PDF summary, the rest in «المزيد», and taking
+    /// it out of the library.
+    private var actions: some View {
+        JActionGrid {
+            if !model.isBook {
+                JActionTile(icon: "arrow.clockwise", title: "افحص الجديد", busy: model.checking) { model.check() }
+                alertTile
+                JActionTile(icon: "textformat.alt", title: "قواعد الاستبدال") { model.rules = true }
+            }
+            JActionTile(icon: "pencil", title: "تعديل الاسم والغلاف") { model.edit() }
+            JActionTile(icon: "rectangle.portrait", title: "بطاقة الكتاب") { Flows.bookCard(model.bookID) }
+            JActionTile(icon: "doc", title: "ملخص PDF") { Flows.pdf(model.bookID) }
+            if model.isBook {
+                JActionTile(icon: "square.and.arrow.up.on.square", title: "تصدير EPUB") { exportEpub = true }
+            } else {
+                Menu {
+                    Button { exportEpub = true } label: { Label("تصدير EPUB لكيندل", systemImage: "square.and.arrow.up.on.square") }
+                    Button { NovelBridge.openSite(model.novel.url) } label: { Label("صفحة الرواية في \(model.novel.siteName)", systemImage: "safari") }
+                    // معلومات NovelUpdates (س50): its page for this novel (ratings, tags, related novels, the original's
+                    // status), searched by the novel's name inside Jalees; NovelUpdates turns apps away, so it opens as a page
+                    Button {
+                        let q = model.novel.title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+                        NovelBridge.openSite("https://www.novelupdates.com/series-finder/?sf=1&sh=" + q + "&sort=sread&order=desc")
+                    } label: { Label("الرواية في NovelUpdates", systemImage: "info.circle") }
+                } label: {
+                    JActionTileLabel(icon: "ellipsis", title: "المزيد")
+                }
+                .accessibilityLabel("المزيد من خيارات الرواية")
+            }
+            JActionTile(icon: "trash", title: "حذف من المكتبة", danger: true) { askRemove = true }
         }
     }
 
     /// «نبهني»: a notification for this novel once this many new chapters have gathered (س45.1، س60).
     @State private var alertN = -1
 
-    private var alertMenu: some View {
+    private var alertTile: some View {
         let id = model.novel.id
         let n = alertN >= 0 ? alertN : NewChapters.threshold(id)
         return Menu {
@@ -479,48 +591,97 @@ struct NovelPageView: View {
                 }
             }
         } label: {
-            Image(systemName: n > 0 ? "bell.fill" : "bell").font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color(n > 0 ? L.primary : L.ink))
-                .frame(width: 48, height: 46)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(L.surface)))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+            JActionTileLabel(icon: n > 0 ? "bell.fill" : "bell", title: n > 0 ? "التنبيه شغال" : "التنبيه", on: n > 0)
         }
         .accessibilityLabel(n > 0 ? "التنبيه شغال" : "نبهني بالفصول الجديدة")
     }
 
-    @State private var exportEpub = false
-    @State private var askMirror = false
-    @State private var askMove = false
-    @State private var linkText = ""
+    /// the date to finish by, the stars and review, the lists, keeping it from friends (as on a book's page)
+    @ViewBuilder private var extras: some View {
+        // 2.5 (NovelShelfViews): as a book's page has it, a date to finish by while it is read
+        NovelGoalRow(bookID: model.bookID, look: L, feminine: !model.isBook)
+        NovelReview(bookID: model.bookID)
+        ListsRow(bookID: model.bookID)
+        // 2.5: as a book's page, keep it from friends (shows only when signed in, Wird/Social)
+        SocialBookRow(bookID: model.bookID)
+    }
+
+    // MARK: the three parts
+
+    @ViewBuilder private func chaptersPart(_ proxy: ScrollViewProxy) -> some View {
+        // 2.5: what of it is on the phone («على جوالك»); an EPUB is a file on the phone already
+        if model.novel.source != "epub" { NovelStorageCard(model: model).jCard() }
+        chaptersHeader(proxy)
+        chapterRows
+    }
+
+    @ViewBuilder private var notesPart: some View {
+        notebook
+        highlights
+        sessions
+    }
+
+    @ViewBuilder private var aboutPart: some View {
+        if !model.novel.summary.isEmpty { summary }
+        details
+        if model.novel.source != "epub" && model.novel.source != "sample" { sourcesSection }
+    }
+
+    /// what it is: its kind, its state and site, its genres, who wrote and translated it
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            JHeading(look: L, title: "التفاصيل")
+            Flow(spacing: 6) {
+                if model.isBook {
+                    JMeta(look: L, text: "كتاب EPUB", symbol: "doc.richtext")
+                } else {
+                    JMeta(look: L, text: "رواية ويب", symbol: "globe")
+                    JMeta(look: L, text: model.novel.complete ? "مكتملة" : "مستمرة")
+                    JMeta(look: L, text: model.novel.siteName)
+                }
+                ForEach(model.novel.genres, id: \.self) { g in JMeta(look: L, text: g) }
+            }
+            if !model.novel.translator.isEmpty {
+                Text("ترجمة \(model.novel.translator)").font(JFont.body(14)).foregroundStyle(Color(L.ink2))
+            }
+        }
+    }
 
     /// «المصادر»: the main site, backup sources, and moving the novel (س29).
     private var sourcesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            JHeading(look: L, title: "المصادر")
-            HStack {
-                Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Color(L.primary))
-                Text(model.novel.siteName).font(JFont.body(14.5, .semibold)).foregroundStyle(Color(L.ink))
-                Text("الأساسي").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
-                Spacer()
-            }
-            ForEach(model.mirrors, id: \.url) { m in
-                HStack {
-                    Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 12)).foregroundStyle(Color(L.ink2))
-                    Text(URL(string: m.url)?.host ?? m.source).font(JFont.body(14)).foregroundStyle(Color(L.ink))
-                    Text("احتياطي").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
-                    Spacer()
-                    Button { Novels.shared.removeMirror(model.novel.id, url: m.url); model.loadMirrors() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(L.ink2)) }
-                        .buttonStyle(.plain).accessibilityLabel("شيل المصدر")
+        VStack(alignment: .leading, spacing: JSpace.s) {
+            JSectionTitle(text: "المصادر")
+            JGroup {
+                JCell {
+                    HStack(spacing: 8) {
+                        Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Color(L.primary))
+                        Text(model.novel.siteName).font(JFont.body(15, .semibold)).foregroundStyle(Color(L.ink))
+                        Text("الأساسي").font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                        Spacer()
+                    }
                 }
+                ForEach(model.mirrors, id: \.url) { m in
+                    JCell {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 12)).foregroundStyle(Color(L.ink2))
+                            Text(URL(string: m.url)?.host ?? m.source).font(JFont.body(15)).foregroundStyle(Color(L.ink))
+                            Text("احتياطي").font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                            Spacer()
+                            Button { Novels.shared.removeMirror(model.novel.id, url: m.url); model.loadMirrors() } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(Color(L.ink2)).frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("شيل المصدر")
+                        }
+                    }
+                }
+                if let b = model.mirrorBusy {
+                    JCell { HStack(spacing: 8) { ProgressView(); Text(b).font(JFont.body(13)).foregroundStyle(Color(L.ink2)) } }
+                }
+                JButtonRow(icon: "plus", hue: .blue, title: "أضف مصدر احتياطي") { linkText = ""; askMirror = true }
+                JButtonRow(icon: "arrow.right.arrow.left", hue: .blue, title: "انقلها لموقع ثاني") { linkText = ""; askMove = true }
             }
-            if let b = model.mirrorBusy {
-                HStack(spacing: 8) { ProgressView(); Text(b).font(JFont.body(13)).foregroundStyle(Color(L.ink2)) }
-            }
-            HStack(spacing: 8) {
-                Button { linkText = ""; askMirror = true } label: { Label("أضف مصدر احتياطي", systemImage: "plus") }.buttonStyle(JButtonStyle(look: L, small: true))
-                Button { linkText = ""; askMove = true } label: { Label("انقلها لموقع ثاني", systemImage: "arrow.right.arrow.left") }.buttonStyle(JButtonStyle(look: L, small: true))
-            }
-            Text("الاحتياطي يجيب الفصل لو ما انفتح من الأساسي، أو لما تختار «الفصل من مصدر ثاني» في القارئ.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
+            Text("الاحتياطي يجيب الفصل لو ما انفتح من الأساسي، أو لما تختار «الفصل من مصدر ثاني» في القارئ.")
+                .font(JFont.body(13)).foregroundStyle(Color(L.ink2)).padding(.horizontal, JSpace.xxs)
             if SiteTranslation.has(model.novel.source) { translationRow.padding(.top, 6) }
         }
         .onAppear { model.loadMirrors() }
@@ -545,16 +706,14 @@ struct NovelPageView: View {
         let src = model.novel.source, id = model.novel.id
         let list = SiteTranslation.choices[src] ?? []
         let cur = trPick ?? SiteTranslation.get(id, source: src)
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("ترجمة الموقع").font(JFont.body(14.5, .semibold)).foregroundStyle(Color(L.ink))
-            Picker("ترجمة الموقع", selection: Binding(get: { cur }, set: { v in
-                guard v != cur else { return }
-                SiteTranslation.set(id, v); trPick = v; Haptics.play("sel"); askRefetch = true
-            })) {
-                ForEach(list.map { $0.id }, id: \.self) { k in Text(list.first { $0.id == k }?.label ?? k).tag(k) }
-            }
-            .pickerStyle(.segmented)
-            Text("الموقع نفسه يترجم كل فصل ترجمتين آليتين، اختر اللي ترتاح لها. الفصول تجي بها من الحين.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
+        // the shared control in a card (it was the system's segmented control)
+        return JGroup {
+            JChoiceRow(title: "ترجمة الموقع", sub: "الموقع نفسه يترجم كل فصل ترجمتين آليتين، اختر اللي ترتاح لها. الفصول تجي بها من الحين.",
+                       options: list.map { ($0.id, $0.label) },
+                       value: Binding(get: { cur }, set: { v in
+                           guard v != cur else { return }
+                           SiteTranslation.set(id, v); trPick = v; Haptics.play("sel"); askRefetch = true
+                       }))
         }
         .confirmationDialog("الفصول المحفوظة بالترجمة الثانية", isPresented: $askRefetch, titleVisibility: .visible) {
             Button("نزّلها من جديد بالترجمة الجديدة") { Novels.shared.undownloadAll(id) }
@@ -562,21 +721,10 @@ struct NovelPageView: View {
         } message: { Text("المحفوظ يبقى مثل ما هو، أو تحذفه ويجي من الموقع بالترجمة الجديدة لما تفتح الفصل.") }
     }
 
-    private var downloadsCard: some View {
-        HStack(spacing: 12) {
-            ProgressView()
-            Text("يحمّل الفصول · باقي \(downloads.waiting.count)").font(JFont.body(14)).foregroundStyle(Color(L.ink))
-            Spacer()
-            Button("إيقاف") { downloads.cancel() }.font(JFont.body(14, .medium)).foregroundStyle(Color(L.primary))
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(L.surface)))
-    }
-
     // MARK: highlights
 
     private var highlights: some View {
-        // a quote's (thought's, word's) highlight is counted in the notebook below, not twice
+        // a quote's (thought's, word's) highlight is counted in the notebook, not twice
         let linked = Set((model.book["linked"] as? [String]) ?? [])
         let all = model.marks.filter { !linked.contains(($0["id"] as? String) ?? "") }
         let counts = Dictionary(grouping: all, by: { ($0["color"] as? String) ?? "yellow" }).mapValues(\.count)
@@ -614,7 +762,7 @@ struct NovelPageView: View {
         }
     }
 
-    // MARK: notebook, sessions, about
+    // MARK: notebook, sessions
 
     /// A novel only being looked at: add it, or start reading (which adds it too).
     private var previewActions: some View {
@@ -651,11 +799,10 @@ struct NovelPageView: View {
                             Text(first ?? "ما فيه شي بعد").font(JFont.body(13)).foregroundStyle(Color(L.ink2)).lineLimit(2)
                                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
                         }
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(L.surface)))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                        .jCard(padding: 12)
                     }
                     .buttonStyle(.plain)
+                    .hoverEffect(.lift)
                 }
             }
             if !model.bookID.isEmpty {
@@ -669,7 +816,6 @@ struct NovelPageView: View {
                 }
                 .buttonStyle(JButtonStyle(look: L))
             }
-            Text("تضيف من القارئ: حدد النص واختر «للدفتر».").font(JFont.body(13)).foregroundStyle(Color(L.ink2))
         }
     }
 
@@ -683,41 +829,25 @@ struct NovelPageView: View {
                 Text("الجلسة تبدأ لحالها لما تفتح فصل، وتنحسب هنا وفي أهدافك.").font(JFont.body(14)).foregroundStyle(Color(L.ink2))
             } else {
                 Text("\(minutesText(mins)) في \(count) جلسة").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink))
-                ForEach(Array(last.prefix(3).enumerated()), id: \.offset) { _, x in
-                    HStack {
-                        Text(dateText(NovelBridge.num(x["start"]))).font(JFont.body(14)).foregroundStyle(Color(L.ink))
-                        Spacer()
-                        Text(minutesText(Int((x["minutes"] as? Double) ?? Double(NovelBridge.num(x["minutes"]))))).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
-                        let u = NovelBridge.num(x["units"])
-                        if u > 0 { Text("· \(u) فصل").font(JFont.body(14)).foregroundStyle(Color(L.ink2)) }
+                JGroup {
+                    ForEach(Array(last.prefix(3).enumerated()), id: \.offset) { _, x in
+                        // 2.5: a tap edits its length or deletes it, as on a book's page (SessionEditSheet)
+                        Button { editSession = x["id"] as? String } label: {
+                            JCell {
+                                HStack {
+                                    Text(dateText(NovelBridge.num(x["start"]))).font(JFont.body(15)).foregroundStyle(Color(L.ink))
+                                    Spacer()
+                                    Text(minutesText(Int((x["minutes"] as? Double) ?? Double(NovelBridge.num(x["minutes"]))))).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
+                                    let u = NovelBridge.num(x["units"])
+                                    if u > 0 { Text("· \(u) فصل").font(JFont.body(14)).foregroundStyle(Color(L.ink2)) }
+                                }
+                                .monospacedDigit()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(JRowPress())
                     }
-                    .monospacedDigit()
                 }
-            }
-        }
-    }
-
-    private var about: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            JHeading(look: L, title: "عن الرواية")
-            if !model.isBook {
-                HStack(spacing: 8) {
-                Button { model.edit() } label: { Label("تعديل الاسم والغلاف", systemImage: "pencil") }.buttonStyle(JButtonStyle(look: L, small: true))
-                Button { model.rules = true } label: { Label("قواعد الاستبدال", systemImage: "textformat.alt") }.buttonStyle(JButtonStyle(look: L, small: true))
-            }
-            Button { exportEpub = true } label: { Label("تصدير EPUB لكيندل", systemImage: "square.and.arrow.up.on.square") }
-                .buttonStyle(JButtonStyle(look: L, small: true))
-            Button { NovelBridge.openSite(model.novel.url) } label: {
-                    Label("صفحة الرواية في \(model.novel.siteName)", systemImage: "safari")
-                }
-                .buttonStyle(JButtonStyle(look: L, small: true))
-            // معلومات NovelUpdates (س50): its page for this novel (ratings, tags, related novels, the original's
-            // status), searched by the novel's name inside Jalees; NovelUpdates turns apps away, so it opens as a page
-            Button {
-                let q = model.novel.title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-                NovelBridge.openSite("https://www.novelupdates.com/series-finder/?sf=1&sh=" + q + "&sort=sread&order=desc")
-            } label: { Label("الرواية في NovelUpdates", systemImage: "info.circle") }
-                .buttonStyle(JButtonStyle(look: L, small: true))
             }
         }
     }
@@ -742,9 +872,8 @@ struct NovelPageView: View {
                 }
                 Menu {
                     Toggle("أخفِ عناوين الفصول الجاية", isOn: $model.hideNext)
+                    // (downloading all, and deleting what was read, are in «على جوالك» above)
                     Button { model.act("download", nextIDs(10)) } label: { Label("حمّل العشرة الجاية", systemImage: "arrow.down.circle") }
-                    Button { model.act("download", model.chapters.filter { !$0.saved }.map(\.id)) } label: { Label("حمّل كل الفصول", systemImage: "arrow.down.circle.fill") }
-                    Button(role: .destructive) { model.act("undownload", model.chapters.filter { $0.read && $0.saved }.map(\.id)) } label: { Label("احذف تحميل المقروء", systemImage: "trash") }
                     if let i = model.currentIndex {
                         Button { model.act("read", model.chapters[..<i].filter { !$0.read }.map(\.id)) } label: { Label("علّم كل اللي قبل الحالي مقروء", systemImage: "checkmark") }
                     }
@@ -764,11 +893,8 @@ struct NovelPageView: View {
             HStack(spacing: 8) {
                 TextField("روح لفصل رقم…", text: $jump)
                     .keyboardType(.numberPad)
-                    .font(JFont.body(15))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 42)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.surface)))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                    .submitLabel(.go).onSubmit { go(proxy) }
+                    .jField(height: 42)
                 Button("اذهب") { go(proxy) }.buttonStyle(JButtonStyle(look: L, small: true)).disabled(jump.isEmpty)
             }
             if model.selecting {
@@ -818,8 +944,8 @@ struct NovelPageView: View {
                                 .rotationEffect(.degrees(open ? 0 : 90))
                         }
                         .padding(.horizontal, 12).frame(minHeight: 46)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.surface)))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: JRadius.control, style: .continuous).fill(Color(L.surface)))
+                        .overlay(RoundedRectangle(cornerRadius: JRadius.control, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 10).padding(.bottom, 4)
@@ -830,6 +956,7 @@ struct NovelPageView: View {
                                picked: range?.contains(c.idx) ?? false)
                     .id(c.id)
                     .contentShape(Rectangle())
+                    .hoverEffect(.highlight)
                     .onTapGesture { if model.selecting { model.pick(c.idx) } else { model.read(c.idx) } }
                     .contextMenu {
                         Button { model.read(c.idx) } label: { Label("افتح", systemImage: "book") }
@@ -852,10 +979,10 @@ struct NovelPageView: View {
         let ids = model.picked.map { r in model.chapters.filter { r.contains($0.idx) }.map(\.id) } ?? []
         return VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Button { model.act("download", ids) } label: { Label("تحميل", systemImage: "arrow.down.circle") }.buttonStyle(JButtonStyle(look: L, primary: true, small: true))
-                Button { model.act("undownload", ids) } label: { Label("حذف", systemImage: "trash") }.buttonStyle(JButtonStyle(look: L, small: true))
-                Button { model.act("read", ids) } label: { Text("مقروءة") }.buttonStyle(JButtonStyle(look: L, small: true))
-                Button { model.act("unread", ids) } label: { Text("غير مقروءة") }.buttonStyle(JButtonStyle(look: L, small: true))
+                Button { model.act("download", ids) } label: { Label("تحميل", systemImage: "arrow.down.circle").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, primary: true, small: true))
+                Button { model.act("undownload", ids) } label: { Label("حذف", systemImage: "trash").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
+                Button { model.act("read", ids) } label: { Text("مقروءة").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
+                Button { model.act("unread", ids) } label: { Text("غير مقروءة").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
             }
             .disabled(ids.isEmpty)
             Button("إلغاء التحديد") { model.selecting = false; model.selA = nil; model.selB = nil }
@@ -865,6 +992,7 @@ struct NovelPageView: View {
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(L.surface)).shadow(color: .black.opacity(0.35), radius: 16, y: 6))
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
+        .readableColumn()
     }
 
     private func minutesText(_ m: Int) -> String {
@@ -882,7 +1010,7 @@ struct NovelPageView: View {
     }
 }
 
-// MARK: - pieces
+/ MARK: - pieces
 
 struct ChapterRowView: View {
     let look: JLook
@@ -983,32 +1111,26 @@ struct ColorNames: View {
 
     var body: some View {
         let L = model.look
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(model.labels.indices, id: \.self) { i in
-                        let l = model.labels[i]
-                        let c = l["c"] as? String ?? ""
+        // Jalees's sheet (its close, its title, «حفظ»), as every sheet outside the reader (it had the system's bar)
+        JSheet(title: "أسماء ألوان التظليل", action: ("حفظ", { model.saveNames(names); dismiss() })) {
+            JFormSection(note: "سمّ كل لون باللي يعنيه لك. الاسم يطلع وأنت تظلّل، وهنا، وفي دفتري.") {
+                ForEach(model.labels.indices, id: \.self) { i in
+                    let l = model.labels[i]
+                    let c = l["c"] as? String ?? ""
+                    JCell(inset: 48) {
                         HStack(spacing: 12) {
-                            Circle().fill(Color(UIColor.css(l["hex"] as? String ?? "") ?? .systemYellow)).frame(width: 18, height: 18)
+                            Circle().fill(Color(UIColor.css(l["hex"] as? String ?? "") ?? .systemYellow)).frame(width: 22, height: 22)
                             TextField((l["plain"] as? String) ?? c, text: Binding(get: { names[c] ?? "" }, set: { names[c] = $0 }))
-                                .font(JFont.body(16))
+                                .font(JFont.body(16)).foregroundStyle(Color(L.ink))
                         }
                     }
-                } footer: {
-                    Text("سمّ كل لون باللي يعنيه لك. الاسم يطلع وأنت تظلّل، وهنا، وفي دفتري.").font(JFont.body(13))
                 }
             }
-            .navigationTitle("أسماء ألوان التظليل")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("حفظ") { model.saveNames(names); dismiss() } }
-            }
-            .onAppear {
-                for l in model.labels { if let c = l["c"] as? String { names[c] = (l["name"] as? String) ?? "" } }
-            }
         }
+        .onAppear {
+            for l in model.labels { if let c = l["c"] as? String { names[c] = (l["name"] as? String) ?? "" } }
+        }
+        .environment(\.look, L)
         .environment(\.layoutDirection, Lang.direction)
         .preferredColorScheme(L.dark ? .dark : .light)
         .tint(Color(L.primary))

@@ -83,6 +83,9 @@ enum NovelBridge {
         var s = Novels.shared.stats(novel)
         guard let b = s["book"] as? String, !b.isEmpty else { return }
         if opened { s["opened"] = true }
+        // 2.5: the reader's own chapter number and what is on the phone (NovelShelf.facts), so every place outside the
+        // reader says what the reader says
+        s.merge(NovelShelf.facts(novel)) { _, new in new }
         NovelLibrary.sync(s)
     }
 
@@ -180,6 +183,8 @@ final class Downloads: ObservableObject {
     @Published private(set) var waiting: [Int] = []
     @Published private(set) var done = 0
     @Published private(set) var failed = 0
+    /// how many of `done` came from your server (ServerFirst), shown in the progress line
+    @Published private(set) var fromServer = 0
     private var running = false
 
     var active: Bool { !waiting.isEmpty }
@@ -187,7 +192,7 @@ final class Downloads: ObservableObject {
     func add(_ ids: [Int], source: String) {
         let fresh = ids.filter { !waiting.contains($0) }
         guard !fresh.isEmpty else { return }
-        if waiting.isEmpty { done = 0; failed = 0 }
+        if waiting.isEmpty { done = 0; failed = 0; fromServer = 0; ServerFirst.newRun() }
         waiting.append(contentsOf: fresh)
         guard !running else { return }
         running = true
@@ -199,13 +204,23 @@ final class Downloads: ObservableObject {
     private func run(source: String) async {
         var lastReload = 0
         while let id = waiting.first {
+            // the server first: this novel's next chapters it holds come in one request (60 at a time), the rest from the site
+            if let ch = Novels.shared.chapter(id), !ch.saved, ServerFirst.usable, !ServerFirst.skip(id) {
+                let got = await ServerFirst.fill(startingAt: ch, queue: waiting)
+                if !got.isEmpty {
+                    done += got.count; fromServer += got.count
+                    waiting.removeAll { got.contains($0) }
+                    if done >= lastReload + 10 { lastReload = done; NovelBridge.pageNeedsReload() }
+                    continue
+                }
+            }
             if let ch = Novels.shared.chapter(id), !ch.saved {
                 // each chapter's own novel decides the site (the queue can hold chapters of several novels)
                 let source = Novels.shared.novel(ch.novel)?.source ?? source
                 do {
                     _ = try await Novels.shared.text(ch, source: source)
                     done += 1
-                    if source == "kolnovel" && ReaderSettings.shared.prefs.comments {
+                    if source == "kolnovel" && ReaderSettings.shared.prefs.comments, Comments.saved(ch.id) == nil {
                         await Comments.keepAll(chapterURL: ch.url, chapter: ch.id, novel: ch.novel)
                     }
                 } catch NovelError.blocked {
@@ -225,6 +240,8 @@ final class Downloads: ObservableObject {
         }
         running = false
         NovelBridge.pageNeedsReload()
+        // 2.5: the books in the library hear what is on the phone now (their «المحمّلة» mark and filter)
+        NovelShelf.refreshAll()
     }
 }
 

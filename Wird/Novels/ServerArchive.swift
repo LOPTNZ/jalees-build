@@ -269,6 +269,8 @@ extension ServerLink {
                     }
                     guard let ch = row else { continue }
                     Novels.shared.keep(ch, ChapterText(title: (c["title"] as? String) ?? "", paras: paras, removed: 0))
+                    // the chapter's comments came with it (names given by the server)
+                    if let cm = c["comments"] as? [String: Any] { Comments.keepFromServer(ch.id, cm) }
                     if have.insert(url).inserted { progressed = true }
                     // a changed chapter counts as progress too (it is already in \`have\`)
                     if (c["changed"] as? Bool) == true, taken.insert(url).inserted { progressed = true }
@@ -404,6 +406,7 @@ struct ServerArchiveSection: View {
     @Environment(\.look) private var L
     @State private var siteSheet = false
     @State private var chooseSheet = false
+    @State private var catalogSheet = false
 
     var body: some View {
         SettingsSection(title: "الأرشيف") {
@@ -418,6 +421,10 @@ struct ServerArchiveSection: View {
             }
             .buttonStyle(JButtonStyle(look: L, small: true))
             .disabled(model.busy)
+            // ServerFirst: browse what the server keeps and take a novel into the library from it
+            Button("من أرشيف السيرفر") { catalogSheet = true }
+                .buttonStyle(JButtonStyle(look: L, small: true))
+                .disabled(model.busy)
             if model.jobs.isEmpty {
                 SettingsNote("ما فيه مهام أرشفة الحين.")
             } else {
@@ -430,6 +437,7 @@ struct ServerArchiveSection: View {
         }
         .sheet(isPresented: $siteSheet) { ArchiveSiteSheet(model: model) }
         .sheet(isPresented: $chooseSheet) { ChooseNovelsSheet(model: model) }
+        .sheet(isPresented: $catalogSheet) { ServerCatalogSheet() }
     }
 }
 
@@ -705,6 +713,16 @@ struct ServerFollowSection: View {
             }
             SettingsField(label: "سرعة الطلبات على المواقع") {
                 JSeg(options: [(1500.0, "أسرع"), (2500.0, "عادي"), (5000.0, "هادئ")], value: model.setting("paceMs"))
+            }
+            // the comments of each chapter are saved with it (ملوك الروايات): off, or up to this many comments a chapter
+            SettingsField(label: "تعليقات الفصول (يحفظها السيرفر مع الفصل)") {
+                JSeg(options: [(0.0, "بدون"), (100.0, "100"), (300.0, "300"), (600.0, "600")], value: Binding(
+                    get: { (model.settings["comments"] ?? 1) == 0 ? 0 : (model.settings["commentsMax"] ?? 300) },
+                    set: { v in
+                        Task { @MainActor in
+                            if let s = try? await ServerLink.saveSettings(v == 0 ? ["comments": 0] : ["comments": 1, "commentsMax": v]) { model.settings = s }
+                        }
+                    }))
             }
             Button("افحص الكل الحين") { model.act("بدأ الفحص") { try await ServerLink.checkAllNow(); return nil } }
                 .buttonStyle(JButtonStyle(look: L, small: true)).disabled(model.busy)

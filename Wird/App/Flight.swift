@@ -74,6 +74,9 @@ final class BookLayer: ObservableObject {
     @Published private(set) var travelling = false
     /// the page is open and still: the tab underneath can stop being drawn (RootView)
     @Published private(set) var covering = false
+    /// the iPad's side column holds the page (RootView's PadShell): nothing travels, and the library's cover stays
+    /// where it is beside the open page
+    @Published var docked = false
     /// where the cover starts in the tab underneath; nil: nothing travels, the page fades in place
     private(set) var source: CGRect?
     private var progress: LayerProgress { .shared }
@@ -94,7 +97,7 @@ final class BookLayer: ObservableObject {
         if let cur = item, cur != it { dismissNow() }
         stopFollow()
         let id = it.bookID
-        source = id.isEmpty ? nil : CoverFrames.shared.visible(id)
+        source = id.isEmpty || docked ? nil : CoverFrames.shared.visible(id)
         if item == nil {
             stop()
             setP(0)
@@ -243,7 +246,7 @@ final class BookLayer: ObservableObject {
         whenReady = nil
         covering = false
         // the cover goes home only if its place is still on screen
-        if let id = bookID, !id.isEmpty, let src = CoverFrames.shared.visible(id) { source = src } else { source = nil }
+        if !docked, let id = bookID, !id.isEmpty, let src = CoverFrames.shared.visible(id) { source = src } else { source = nil }
         travelling = source != nil
         run(to: 0, duration: 0.5, curve: Self.closeCurve) { self.landed(open: false) }
     }
@@ -539,7 +542,7 @@ private struct LayerHidden: ViewModifier {
     @ObservedObject private var layer = BookLayer.shared
     func body(content: Content) -> some View {
         // the library's cover gives way to the travelling copy while the layer is up; the page's cover while it travels
-        let hidden = layer.bookID == id && (hero ? layer.travelling : true)
+        let hidden = !layer.docked && layer.bookID == id && (hero ? layer.travelling : true)
         return content.opacity(hidden ? 0 : 1)
     }
 }

@@ -122,20 +122,27 @@ extension Font.Weight {
 
 // MARK: - pieces that look like the web app's
 
-/// .btn / .btn.primary
+/// .btn / .btn.primary: the only button (design-2.5.md 2.3): regular 48 high, small 36; `danger` for deleting only.
 struct JButtonStyle: ButtonStyle {
     let look: JLook
     var primary = false
     var small = false
+    var danger = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let shape = RoundedRectangle(cornerRadius: small ? 10 : 14, style: .continuous)
+        let ink: UIColor = danger ? look.danger : (primary ? look.onPrimary : look.ink)
+        let fill: Color = danger ? Color(look.danger).opacity(0.1) : Color(primary ? look.primary : look.surface)
+        let edge: Color = danger ? Color(look.danger).opacity(0.45) : Color(primary ? look.primary : look.line)
+        return configuration.label
             .font(JFont.body(small ? 14 : 16, .medium))
-            .foregroundStyle(Color(primary ? look.onPrimary : look.ink))
+            .foregroundStyle(Color(ink))
             .padding(.horizontal, small ? 12 : 16)
             .frame(minHeight: small ? 36 : 48)
-            .background(RoundedRectangle(cornerRadius: small ? 10 : 14, style: .continuous).fill(Color(primary ? look.primary : look.surface)))
-            .overlay(RoundedRectangle(cornerRadius: small ? 10 : 14, style: .continuous).strokeBorder(Color(primary ? look.primary : look.line), lineWidth: 1))
+            .background(shape.fill(fill))
+            .overlay(shape.strokeBorder(edge, lineWidth: 1))
+            .contentShape(shape)
+            .hoverEffect(.highlight)
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
