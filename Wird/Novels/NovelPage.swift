@@ -1010,7 +1010,7 @@ struct NovelPageView: View {
     }
 }
 
-/ MARK: - pieces
+// MARK: - pieces
 
 struct ChapterRowView: View {
     let look: JLook
