@@ -204,7 +204,7 @@ final class FlowTests: XCTestCase {
         tab("دفتري")
         // adding is the floating + (its menu), the one way in the notebook
         if tap(button("إضافة للدفتر"), "notebook +") { sleep(1) }
-        tap(button("اقتباس"), "new quote")
+        tap(button("اقتباس"), "new quote", timeout: 15)   // (the iPad simulator can be slow to show the menu)
         sleep(1)
         // from the notebook the form asks which book (it no longer guesses the last one read)
         // SwiftUI's Menu is not always a «button» to the test: found by its words among everything on screen

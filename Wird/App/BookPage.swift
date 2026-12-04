@@ -112,7 +112,12 @@ struct BookPage: View {
         }
         // in the book layer: once the page has landed (BookLayer.covering); anywhere else: straight away
         .onAppear { if !inLayer { full = true } }
-        .onReceive(BookLayer.shared.$covering) { c in if c && !full { full = true } }
+        // a moment after it lands, not in the landing frame: building the lower part as the flight ended was a hitch
+        // in its last frames (QA 2.5 #38, his note 12)
+        .onReceive(BookLayer.shared.$covering) { c in
+            guard c, !full else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !full { full = true } }
+        }
         .statusBarBackdrop(Color(L.bg))
         .background(Color(L.bg).ignoresSafeArea())
     }

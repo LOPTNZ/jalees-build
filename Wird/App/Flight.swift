@@ -338,6 +338,7 @@ final class BookLayer: ObservableObject {
         elapsed = 0
         last = nil
         done = f
+        frames = 0; longest = 0; startedAt = CACurrentMediaTime()
         if abs(target - from) < 0.001 { setP(target); done = nil; f(); return }
         let l = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick(_:)))
         l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
@@ -345,14 +346,21 @@ final class BookLayer: ObservableObject {
         link = l
     }
 
+    /// how the last flight went, for the log (frames drawn and the longest gap between two): a measure of its smoothness
+    private var frames = 0, longest: Double = 0, startedAt: CFTimeInterval = 0
+
     fileprivate func tick(_ l: CADisplayLink) {
         let now = l.targetTimestamp
         let step = last.map { now - $0 } ?? (now - l.timestamp)
+        frames += 1
+        if last != nil { longest = max(longest, step) }
         last = now
         elapsed += min(1.0 / 30, max(0, step))
         let t = min(1, elapsed / duration)
         setP(from + (to - from) * CGFloat(curve.y(t)))
         if t >= 1 {
+            NSLog("jalees flight: %@ in %.2f s, %d frames, longest gap %.0f ms", to > from ? "open" : "close",
+                  CACurrentMediaTime() - startedAt, frames, longest * 1000)
             let f = done
             stop()
             f?()

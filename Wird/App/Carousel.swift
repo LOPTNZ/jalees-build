@@ -31,6 +31,7 @@ final class CarouselState: NSObject, ObservableObject {
         guard list != ids else { return }
         let keep = pending.flatMap { list.firstIndex(of: $0) } ?? centerID.flatMap { list.firstIndex(of: $0) }
             ?? start.flatMap { list.firstIndex(of: $0) } ?? 0
+        if let p = pending { NSLog("jalees carousel: books %d, waiting for %@: %@", list.count, p, list.contains(p) ? "here" : "not yet") }
         if let p = pending, list.contains(p) { pending = nil }
         ids = list
         pos = Double(keep); target = pos; vel = 0
@@ -41,6 +42,7 @@ final class CarouselState: NSObject, ObservableObject {
     /// Setting the words alone (as adding a book did) left another book's cover in the middle over the new book's name.
     private var pending: String?
     func focus(_ id: String) {
+        NSLog("jalees carousel: focus %@ (%@)", id, ids.contains(id) ? "in the list" : "waits for the list")
         if let i = ids.firstIndex(of: id) {
             pending = nil
             go(index: i)
