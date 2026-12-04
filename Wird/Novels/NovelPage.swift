@@ -292,6 +292,7 @@ struct NovelPageView: View {
             if PadLayout.on && g.size.width >= 860 && inLibrary { twoColumns(g.size.width) } else { oneColumn }
         }
         .background(Color(L.bg).ignoresSafeArea())
+        .statusBarBackdrop(Color(L.bg))
         .overlay(alignment: .bottom) { if model.selecting { selectionBar } }
         .environment(\.layoutDirection, Lang.direction)
         .environment(\.locale, Lang.locale)
@@ -347,6 +348,7 @@ struct NovelPageView: View {
                         statusCard
                         actions
                         extras
+                        removeRow
                         JSeg(options: partOptions, value: $part)
                             .accessibilityIdentifier("novel-parts")
                         switch part {
@@ -501,10 +503,10 @@ struct NovelPageView: View {
             let at = model.status == "done" ? total : (here.map { $0.index + 1 } ?? model.readCount)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(here.map { "الفصل " + $0.pill } ?? "ف \(at) / \(total)").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
+                    Text(here.map { "الفصل " + $0.pill } ?? "الفصل \(at) من \(total)").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
                         .accessibilityIdentifier("novel-place")
                     Spacer()
-                    if total > 0 { Text("\(Int((Double(at) / Double(total) * 100).rounded()))%").font(JFont.body(13)).foregroundStyle(Color(L.ink2)).monospacedDigit() }
+                    if total > 0 { Text(verbatim: Words.pct(Double(at) / Double(total))).font(JFont.body(13)).foregroundStyle(Color(L.ink2)).monospacedDigit() }
                 }
                 JBar(value: total > 0 ? Double(min(at, total)) / Double(total) : 0)
                     .environment(\.layoutDirection, Lang.direction)
@@ -574,8 +576,15 @@ struct NovelPageView: View {
                 }
                 .accessibilityLabel("المزيد من خيارات الرواية")
             }
-            JActionTile(icon: "trash", title: "حذف من المكتبة", danger: true) { askRemove = true }
         }
+    }
+
+    /// Taking it out of the library, apart from the everyday actions: under them, before the page's parts (QA 2.5 #22;
+    /// at the very end it would sit under every chapter)
+    private var removeRow: some View {
+        Button { askRemove = true } label: { Label("حذف من المكتبة", systemImage: "trash").frame(maxWidth: .infinity) }
+            .buttonStyle(JButtonStyle(look: L, danger: true))
+            .padding(.top, 8)
     }
 
     /// «نبهني»: a notification for this novel once this many new chapters have gathered (س45.1، س60).
@@ -897,7 +906,7 @@ struct NovelPageView: View {
             }
             HStack(spacing: 8) {
                 TextField("روح لفصل رقم…", text: $jump)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.asciiCapableNumberPad)
                     .submitLabel(.go).onSubmit { go(proxy) }
                     .jField(height: 42)
                 Button("اذهب") { go(proxy) }.buttonStyle(JButtonStyle(look: L, small: true)).disabled(jump.isEmpty)

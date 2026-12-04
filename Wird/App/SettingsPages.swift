@@ -47,9 +47,9 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// the root's groups, in order (the first has no title)
+    /// the root's groups, in order (each with its title: the first had none, QA #5)
     static let groups: [(title: String?, topics: [SettingsTopic])] = [
-        (nil, [.look, .library]),
+        ("جليس", [.look, .library]),
         ("القراءة", [.reading, .novels, .voice]),
         ("بياناتك", [.data, .server])
     ]

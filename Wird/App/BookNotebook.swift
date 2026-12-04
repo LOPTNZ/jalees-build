@@ -111,7 +111,7 @@ struct BookNotebookBody: View {
                 else if y - lastY > 4 || y > -40 { if fabDim { withAnimation(.easeOut(duration: 0.2)) { fabDim = false } } }
                 lastY = y
             }
-            .overlay { if fabOpen { Color(red: 6 / 255, green: 14 / 255, blue: 12 / 255).opacity(0.42).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
+            .overlay { if fabOpen { Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
             .overlay(alignment: .bottomLeading) {
                 if picked == nil {
                     NBFabGate { NotebookFab(open: $fabOpen, dim: fabDim, current: fabKind) { k in fabPick(k) } }
@@ -695,7 +695,7 @@ struct NBCharacters: View {
                         Label("الترتيب", systemImage: "arrow.up.arrow.down").font(JFont.body(13.5, .medium)).foregroundStyle(Color(L.primary))
                     }
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10, alignment: .top)], spacing: 10) {
                     ForEach(sorted) { e in CharacterTile(e: e, act: act) }
                 }
                 let map = RelationMap.of(book)

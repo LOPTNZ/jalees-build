@@ -399,7 +399,7 @@ struct ToastView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(.move(edge: .top).combined(with: .opacity))
             .id(t.id)
             .onAppear {
                 progress = 1
@@ -412,8 +412,25 @@ struct ToastView: View {
 extension View {
     /// Pages without a navigation bar: the status bar area takes the page colour, so lines scrolling under the clock
     /// don't show through it.
+    ///
+    /// The strip is pinned to the screen's top whatever the page's own position: a zero-height strip stretched into the
+    /// safe area (as before) only reached the clock when the page started exactly under it, so a page whose top already
+    /// runs under the clock (a book's page and its header) or a scroll view drawing under it got nothing, and its lines
+    /// ran over the clock and the battery. A page that starts lower (a sheet) never reaches the clock and gets none.
     func statusBarBackdrop(_ c: Color) -> some View {
-        overlay(alignment: .top) { c.opacity(0.96).frame(height: 0).ignoresSafeArea(edges: .top) }
+        let top = Screen.topInset
+        return overlay(alignment: .top) {
+            GeometryReader { g in
+                let y = g.frame(in: .global).minY
+                if y < top + 2 {
+                    c.opacity(0.96)
+                        .frame(width: g.size.width, height: top)
+                        .offset(y: -y)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -506,4 +523,9 @@ extension View {
 @MainActor
 enum Screen {
     static var wide: Bool { UIScreen.main.bounds.width > 700 }
+    /// the status bar's height (the key window's top safe area)
+    static var topInset: CGFloat {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first { $0.isKeyWindow }?.safeAreaInsets.top ?? 47
+    }
 }

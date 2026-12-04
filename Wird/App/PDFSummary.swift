@@ -214,7 +214,7 @@ enum PDFSummary {
         if let a = b.start, a > 0, let z = b.finish, z > 0 {
             fa.append((Words.cnt(Swift.max(1, jsRound((z - a) / DAY)), Words.days), "مدة القراءة"))
         } else if b.status == .reading, let p = p {
-            fa.append(("\(Int(jsRound(p * 100)))٪", "وصلت"))
+            fa.append((Words.pctOf(Int(jsRound(p * 100))), "وصلت"))
         }
         if tot != 0 { fa.append(u.time ? (Words.fmtMin(tot), "مدة الكتاب") : (Words.n0(tot), u.plu)) }
         if min != 0 { fa.append((Words.fmtMin(min), v.time)) }

@@ -37,7 +37,19 @@ struct ChapterPlace: Equatable {
     /// From the whole list, as the reader holds it.
     static func of(_ chapters: [ChapterRow], at index: Int) -> ChapterPlace? {
         guard chapters.indices.contains(index) else { return nil }
-        return make(cur: chapters[index], index: index, count: chapters.count, lastNumbered: chapters.last(where: { $0.numbered })?.num)
+        let tail = chapters.filter(\.numbered).suffix(4).map(\.num)
+        return make(cur: chapters[index], index: index, count: chapters.count, lastNumbered: lastNumber(Array(tail)))
+    }
+
+    /// The last chapter's number, from the last few numbered chapters in reading order. A placeholder far past the one
+    /// before it (a site's «الفصل 99999» notice after chapter 1300) is not the novel's last chapter: the library said
+    /// «300/99999» (QA 2.5 #63). A true next number (3358 after 3357) is kept.
+    static func lastNumber(_ tail: [String]) -> String? {
+        var t = tail.filter { !$0.isEmpty }
+        while t.count >= 2, let a = Double(t[t.count - 1]), let b = Double(t[t.count - 2]), b > 0, a > b * 2 + 100 {
+            t.removeLast()
+        }
+        return t.last
     }
 }
 
@@ -142,9 +154,10 @@ enum NovelShelf {
             """, [cur, novel]).first {
             let ch = ChapterRow(row: row)
             let count = db.query("SELECT COUNT(*) AS n FROM chapters WHERE novel=?", [novel]).first?.int("n") ?? 0
-            let last = db.query("SELECT num FROM chapters WHERE novel=? AND num IS NOT NULL AND num != '' AND num != '0' ORDER BY idx DESC LIMIT 1",
-                                [novel]).first?.str("num")
-            let p = ChapterPlace.make(cur: ch, index: row.int("before"), count: count, lastNumbered: last)
+            // the same last number as the reader's (ChapterPlace.of): the last few numbered chapters, a placeholder left out
+            let tail = db.query("SELECT num FROM chapters WHERE novel=? AND num IS NOT NULL AND num != '' AND num != '0' ORDER BY idx DESC LIMIT 4",
+                                [novel]).map { $0.str("num") }.reversed()
+            let p = ChapterPlace.make(cur: ch, index: row.int("before"), count: count, lastNumbered: ChapterPlace.lastNumber(Array(tail)))
             out["cur"] = ch.idx
             out["curLabel"] = p.label
             out["curNum"] = p.num

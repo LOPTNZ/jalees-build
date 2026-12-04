@@ -505,6 +505,9 @@ final class ReaderMenuView: UIView {
         guard let r = reader else { return }
         frame = host.bounds
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // the page dims behind the menu, as Apple Books' does: the chapter's words showed through and between the rows
+        // and the round buttons (QA 2.5 #36)
+        backgroundColor = UIColor(white: 0, alpha: 0.45)
         host.addSubview(self)
 
         panel.axis = .vertical
@@ -557,6 +560,27 @@ final class ReaderMenuView: UIView {
             knob.backgroundColor = UIColor.white.withAlphaComponent(0.92)
             knob.layer.cornerRadius = 3
             scrub.contentView.addSubview(knob)
+            // its ends say what it moves through: the first chapter's number at the top, the last's at the bottom, as the
+            // pill numbers them (an empty bar said nothing: QA 2.5 #54)
+            if let p0 = ChapterPlace.of(r.chapters, at: 0) {
+                for (text, top) in [(p0.num, true), (p0.last, false)] {
+                    let l = UILabel()
+                    l.text = text
+                    l.font = .monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+                    l.textColor = UIColor.white.withAlphaComponent(0.6)
+                    l.textAlignment = .center
+                    l.adjustsFontSizeToFitWidth = true
+                    l.minimumScaleFactor = 0.7
+                    l.translatesAutoresizingMaskIntoConstraints = false
+                    scrub.contentView.addSubview(l)
+                    NSLayoutConstraint.activate([
+                        l.leftAnchor.constraint(equalTo: scrub.contentView.leftAnchor, constant: 2),
+                        l.rightAnchor.constraint(equalTo: scrub.contentView.rightAnchor, constant: -2),
+                        top ? l.topAnchor.constraint(equalTo: scrub.contentView.topAnchor, constant: 1)
+                            : l.bottomAnchor.constraint(equalTo: scrub.contentView.bottomAnchor, constant: -1)
+                    ])
+                }
+            }
             scrub.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(scrubbed(_:))))
             scrub.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(scrubTapped(_:))))
             scrub.isAccessibilityElement = true

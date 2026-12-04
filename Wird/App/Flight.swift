@@ -106,7 +106,36 @@ final class BookLayer: ObservableObject {
             stageReady = false
         }
         travelling = source != nil
+        // drawn a turn later: the frame the finger or the tap started is not held up by it (the live cover stands in
+        // for that frame, and looks the same)
+        if travelling { DispatchQueue.main.async { if self.bookID == id { self.prepareArt(id) } } }
         return true
+    }
+
+    // MARK: the travelling cover as pictures
+
+    /// The cover that travels, drawn once per flight as two pictures (with its marks for the first half, without for the
+    /// second): each frame then only places and scales a picture. Drawn live, the cover was laid out again at every size
+    /// on every frame (a drawn cover's words shaped again each time), and the frames of the opening took 110–260 ms on
+    /// the simulator's recordings: the page seemed to jump instead of travel (QA 2.5 #38, his note 12).
+    private(set) var art: (marks: UIImage?, plain: UIImage?, id: String) = (nil, nil, "")
+
+    private func prepareArt(_ id: String) {
+        guard let b = Library.shared.state.book(id), let src = source else { art = (nil, nil, ""); return }
+        let hero = CoverFrames.shared.spots["hero:" + id]?.rect.size ?? CGSize(width: 116, height: 116 / CGFloat(b.coverAspect))
+        // the larger of the two places, so the picture is sharp all the way
+        let w = max(src.width, hero.width), h = w / CGFloat(b.coverAspect)
+        guard w > 8, h > 8 else { art = (nil, nil, ""); return }
+        let dir = CoverFrames.shared.spots[id]?.dir ?? Lang.direction
+        func draw(_ marks: Bool) -> UIImage? {
+            let r = ImageRenderer(content: BookCover(book: b, radius: 0, marks: marks)
+                .environment(\.layoutDirection, dir)
+                .frame(width: w, height: h))
+            r.scale = UIScreen.main.scale
+            r.isOpaque = true
+            return r.uiImage
+        }
+        art = (draw(true), draw(false), id)
     }
 
     /// Once the page is open: it becomes the last book opened. Written a moment after it lands, not while it moves and
@@ -260,6 +289,7 @@ final class BookLayer: ObservableObject {
         // the cover goes home only if its place is still on screen
         if !docked, let id = bookID, !id.isEmpty, let src = CoverFrames.shared.visible(id) { source = src } else { source = nil }
         travelling = source != nil
+        if travelling, let id = bookID, art.id != id || art.plain == nil { DispatchQueue.main.async { self.prepareArt(id) } }
         run(to: 0, duration: 0.5, curve: Self.closeCurve) { self.landed(open: false) }
     }
 
@@ -437,12 +467,20 @@ private struct LayerStage: View {
                     // straight with the progress: the finger's own pace, or the animation's curve (no second easing)
                     let r = lerp(src, hero, p)
                     let radius = 6 + 5 * (1 - p)
+                    let art = BookLayer.shared.art
+                    let pic = art.id == b.id ? (p < 0.5 ? art.marks : art.plain) : nil
                     ZStack {
                         // the shadow from a plate with its own outline (a path the GPU draws as is), not from the
                         // cover's pixels: SwiftUI's shadow on the cover drew it off screen again on every frame
                         ShadowPlate(radius: radius, opacity: Float(0.45 * Double(1 - content * 0.4)))
-                        BookCover(book: b, radius: radius, marks: p < 0.5)
-                            .environment(\.layoutDirection, CoverFrames.shared.spots[b.id]?.dir ?? Lang.direction)
+                        if let img = pic {
+                            // the cover as a picture drawn once for this flight (BookLayer.prepareArt)
+                            Image(uiImage: img).resizable()
+                                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                        } else {
+                            BookCover(book: b, radius: radius, marks: p < 0.5)
+                                .environment(\.layoutDirection, CoverFrames.shared.spots[b.id]?.dir ?? Lang.direction)
+                        }
                     }
                     .frame(width: r.width, height: r.height)
                     .position(x: r.midX - o.x, y: r.midY - o.y)

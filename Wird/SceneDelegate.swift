@@ -101,7 +101,7 @@ enum DeepLink {
         if let b = q["book"], Library.shared.state.book(b) != nil {
             r.paths[.library] = []
             if r.tab != .library { r.select(.library) }
-            CarouselCenter.shared.id = b
+            CarouselState.shared.focus(b)
             return
         }
         if q["quote"] != nil || q["tab"] == "notebook" {

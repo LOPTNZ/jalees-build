@@ -122,12 +122,13 @@ private struct BookCardArt: View {
         let sp = st.speed(ss, book.unit)
         let days: Int? = book.start.map { s in max(1, Int(((book.finish ?? Millis.now) - s) / DAY)) }
         let cells: [(String, String)] = [
-            (days.map { "\($0)" } ?? "—", book.finish != nil ? "أيام القراءة" : "منذ البداية"),
+            // tiles: a number over a label, so the labels are the kinds themselves («1 أفكار» read wrong: QA #28)
+            (days.map { "\($0)" } ?? "—", book.finish != nil ? "أيام القراءة" : "الأيام منذ البداية"),
             (mins > 0 ? Words.fmtMin(mins) : "—", book.verbs.time),
             (sp.map { Words.n0($0) } ?? "—", book.unit.pl + " في الساعة"),
-            ("\(book.items(.quote).count)", "اقتباسات"),
-            ("\(book.items(.thought).count)", "أفكار"),
-            book.chars.isEmpty ? ("\(book.items(.word).count)", "كلمات") : ("\(book.chars.count)", "شخصيات"),
+            ("\(book.items(.quote).count)", "الاقتباسات"),
+            ("\(book.items(.thought).count)", "الأفكار"),
+            book.chars.isEmpty ? ("\(book.items(.word).count)", "الكلمات") : ("\(book.chars.count)", "الشخصيات"),
         ]
         let titleLines = Array(Cards.wrap(book.title, Cards.reem(64), 940).prefix(2))
         let ch: CGFloat = 480, cw = ch * CGFloat(book.coverAspect)

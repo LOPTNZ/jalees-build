@@ -233,7 +233,7 @@ final class BookFormModel: ObservableObject {
             }
         } else {
             Library.shared.change { $0.books.append(book) }
-            CarouselCenter.shared.id = book.id
+            CarouselState.shared.focus(book.id)
         }
         saved = true
         Achievements.check()
@@ -314,6 +314,9 @@ struct BookFormView: View {
             .background(Color(L.surface).ignoresSafeArea())
             .navigationTitle(m.editing ? "تعديل الكتاب" : "إضافة كتاب")
             .navigationBarTitleDisplayMode(.inline)
+            // a solid bar: the system's glass let the form's words show through it as they scrolled under it (QA #17, #43)
+            .toolbarBackground(Color(L.surface), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { close() } label: { Image(systemName: "xmark") }.accessibilityLabel("إغلاق")
@@ -657,7 +660,7 @@ struct BookFormView: View {
     }
 
     private func numberField(_ placeholder: String, _ v: Binding<Double?>) -> some View {
-        TextField(placeholder, value: v, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))).keyboardType(.numberPad).font(JFont.body(16)).monospacedDigit()
+        TextField(placeholder, value: v, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))).keyboardType(.asciiCapableNumberPad).font(JFont.body(16)).monospacedDigit()
             .multilineTextAlignment(.center)
             .accessibilityLabel(placeholder)
             .padding(.horizontal, 10).frame(height: 48)
@@ -690,7 +693,7 @@ struct DurationField: View {
 
     private func box(_ v: Binding<Double>, _ unit: String) -> some View {
         HStack(spacing: 6) {
-            TextField("0", value: v, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))).keyboardType(.numberPad).multilineTextAlignment(.center).font(JFont.body(17)).monospacedDigit()
+            TextField("0", value: v, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))).keyboardType(.asciiCapableNumberPad).multilineTextAlignment(.center).font(JFont.body(17)).monospacedDigit()
             Text(unit).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
         }
         .padding(.horizontal, 10).frame(height: 48)

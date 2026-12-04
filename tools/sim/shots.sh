@@ -55,5 +55,5 @@ done < tools/sim/routes.txt
 mkdir -p "$OUT/crash"
 find "$HOME/Library/Logs/DiagnosticReports" -name "Wird*" -mmin -40 -exec cp {} "$OUT/crash/" \; 2>/dev/null || true
 ls "$OUT/crash"
-xcrun simctl spawn "$DEV" log show --last 15m --predicate 'process == "Wird"' --style compact 2>/dev/null | grep -iE "jalees" | tail -60 > "$OUT/app.log" || true
+xcrun simctl spawn "$DEV" log show --last 120m --predicate 'process == "Wird"' --style compact 2>/dev/null | grep -iE "jalees" | tail -500 > "$OUT/app.log" || true
 ls -la "$OUT"

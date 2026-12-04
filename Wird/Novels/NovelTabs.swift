@@ -58,6 +58,14 @@ struct BrowseTab: View {
                 }
 
                 let groups = siteGroups
+                if groups.isEmpty && results.isEmpty {
+                    // the very first time (nothing seen yet): say the sites are on their way
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("يجهّز المواقع…").font(JFont.body(14)).foregroundStyle(Color(look.ink2))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                }
                 ForEach(groups.indices, id: \.self) { gi in
                     HStack(alignment: .firstTextBaseline) {
                         JHeading(look: look, title: groups[gi].title)
@@ -178,10 +186,26 @@ struct BrowseTab: View {
 
     private func siteName(_ id: String) -> String { sources.first { ($0["id"] as? String) == id }.map(shortName) ?? id }
 
+    /// The sites as last seen, shown at once (the sites' engine takes a few seconds to start, and the page stood empty
+    /// with no sign of anything coming: QA 2.5 #8); the fresh list replaces them when it comes.
+    private static let cacheKey = "browse.sources.cache"
+    private static var cachedSources: [[String: Any]] {
+        guard let d = UserDefaults.standard.data(forKey: cacheKey),
+              let a = (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]] else { return [] }
+        return a
+    }
+
     private func loadSources() async {
+        if sources.isEmpty { sources = Self.cachedSources }
         for _ in 0..<3 {
-            sources = await SourceEngine.shared.list()
-            if !sources.isEmpty { return }
+            let fresh = await SourceEngine.shared.list()
+            if !fresh.isEmpty {
+                sources = fresh
+                if JSONSerialization.isValidJSONObject(fresh), let d = try? JSONSerialization.data(withJSONObject: fresh) {
+                    UserDefaults.standard.set(d, forKey: Self.cacheKey)
+                }
+                return
+            }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
     }
@@ -663,9 +687,9 @@ struct BrowseFilterSheet: View {
                 }
                 Section("عدد الفصول") {
                     HStack {
-                        TextField("من", text: $filter.minCh).keyboardType(.numberPad)
+                        TextField("من", text: $filter.minCh).keyboardType(.asciiCapableNumberPad)
                         Text("إلى").foregroundStyle(.secondary)
-                        TextField("إلى", text: $filter.maxCh).keyboardType(.numberPad)
+                        TextField("إلى", text: $filter.maxCh).keyboardType(.asciiCapableNumberPad)
                     }
                 }
                 Section {
@@ -728,9 +752,21 @@ private struct NovelCell: View {
     let item: [String: Any]
     let tap: () -> Void
 
+    /// An English site's line in Jalees's words: «Ongoing · 87 chapters» → «مستمرة · 87 فصل» (it showed in English, and
+    /// cut: QA 2.5 #15)
+    static func inJalees(_ meta: String) -> String {
+        guard !Lang.english, !meta.isEmpty else { return meta }
+        var m = meta
+        for (en, ar) in [("Ongoing", "مستمرة"), ("Completed", "مكتملة"), ("Hiatus", "متوقفة"), ("Dropped", "متروكة")] {
+            m = m.replacingOccurrences(of: en, with: ar, options: .caseInsensitive)
+        }
+        m = m.replacingOccurrences(of: #"(\d[\d,]*)\s+chapters?"#, with: "$1 فصل", options: [.regularExpression, .caseInsensitive])
+        return m
+    }
+
     var body: some View {
         let title = item["title"] as? String ?? ""
-        let meta = item["meta"] as? String ?? ""
+        let meta = Self.inJalees(item["meta"] as? String ?? "")
         Button(action: tap) {
             VStack(alignment: .leading, spacing: 7) {
                 Color(look.surface2)
@@ -785,8 +821,10 @@ struct DownloadsTab: View {
     @State private var rows: [[String: Any]] = []
 
     var body: some View {
+        VStack(spacing: 0) {
+            // the title above the list, where every other tab has it (inside the list it sat 60 points lower: QA #9)
+            NovelTabHeader(title: "التحميلات", look: look).padding(.horizontal, 20).padding(.top, 8)
         List {
-            NovelTabHeader(title: "التحميلات", look: look)
             if downloads.active {
                 Section {
                     HStack(spacing: 12) {
@@ -806,7 +844,7 @@ struct DownloadsTab: View {
             }
             Section {
                 if rows.isEmpty {
-                    Text("ما فيه فصول محفوظة بعد. من صفحة أي رواية: «حمّل العشرة الجاية» أو حدد مجموعة فصول.").font(JFont.body(14)).foregroundStyle(Color(look.ink2)).listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
+                    Text("ما فيه فصول محفوظة بعد. من صفحة أي رواية في مكتبتك: «على جوالك ← حمّل الكل» أو «حمّل الجديد».").font(JFont.body(14)).foregroundStyle(Color(look.ink2)).listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
                 }
                 ForEach(rows.indices, id: \.self) { i in
                     let r = rows[i]
@@ -849,6 +887,7 @@ struct DownloadsTab: View {
                 let all = rows.reduce(0) { $0 + $1.int("bytes") }
                 Text(rows.isEmpty ? "المحفوظ على جوالك" : "المحفوظ على جوالك · " + NovelOffline.size(all))
             }
+        }
         }
         .scrollContentBackground(.hidden)
         // room for the floating tab bar under the last row
@@ -893,10 +932,16 @@ struct HistoryTab: View {
     @State private var rows: [[String: Any]] = []
 
     var body: some View {
-        List {
+        VStack(spacing: 0) {
+            // the title above the list, where every other tab has it (inside the list it sat 60 points lower: QA #9)
             NovelTabHeader(title: "السجل", look: look, action: rows.isEmpty ? nil : ("مسح", { DB.shared.run("DELETE FROM history"); load() }))
+                .padding(.horizontal, 20).padding(.top, 8)
+        List {
             if rows.isEmpty {
-                Text("كل فصل تفتحه ينحفظ هنا، عشان ترجع له بضغطة.").font(JFont.body(14)).foregroundStyle(Color(look.ink2)).listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
+                // its own card (it was glued to the title: QA #12)
+                Section {
+                    Text("كل فصل تفتحه ينحفظ هنا، عشان ترجع له بضغطة.").font(JFont.body(14)).foregroundStyle(Color(look.ink2)).listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
+                }
             }
             let gs = groups
             ForEach(gs.indices, id: \.self) { g in
@@ -917,6 +962,7 @@ struct HistoryTab: View {
                     }
                 }
             }
+        }
         }
         .scrollContentBackground(.hidden)
         // room for the floating tab bar under the last row
@@ -984,8 +1030,10 @@ struct UpdatesTab: View {
     @State private var status = ""
 
     var body: some View {
+        VStack(spacing: 0) {
+            // the title above the list, where every other tab has it (inside the list it sat 60 points lower: QA #9)
+            NovelTabHeader(title: "التحديثات", look: look).padding(.horizontal, 20).padding(.top, 8)
         List {
-            NovelTabHeader(title: "التحديثات", look: look)
             Section {
                 HStack(spacing: 10) {
                     if checking { ProgressView() }
@@ -1013,6 +1061,7 @@ struct UpdatesTab: View {
                     }
                 }
             }
+        }
         }
         .scrollContentBackground(.hidden)
         // room for the floating tab bar under the last row
@@ -1069,9 +1118,13 @@ struct UpdatesTab: View {
 
     private var lastCheck: String {
         guard let t = Double(DB.shared.get("updates.checked") ?? ""), t > 0 else { return "ما فحصت بعد" }
+        // a check this very minute said «خلال 0 ثانية» (in 0 seconds) and, in English, «Last checked1 second ago»: QA #10, #60
+        let now = Date(), at = Date(timeIntervalSince1970: min(t, now.timeIntervalSince1970))
+        if now.timeIntervalSince(at) < 60 { return "آخر فحص: " + "قبل لحظات".tr }
         let f = RelativeDateTimeFormatter()
         f.locale = Lang.locale
-        return "آخر فحص " + f.localizedString(for: Date(timeIntervalSince1970: t), relativeTo: Date())
+        f.unitsStyle = .full
+        return "آخر فحص: " + f.localizedString(for: at, relativeTo: now)
     }
 
     private func check() async {

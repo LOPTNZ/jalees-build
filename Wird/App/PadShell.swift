@@ -373,7 +373,7 @@ private struct PadSidebar: View {
                         if let p = b.pct {
                             HStack(spacing: 6) {
                                 JBar(value: p, height: 4)
-                                Text("\(Int((p * 100).rounded()))%").font(JFont.body(11.5)).monospacedDigit().foregroundStyle(Color(L.ink2))
+                                Text(verbatim: Words.pct(p)).font(JFont.body(11.5)).monospacedDigit().foregroundStyle(Color(L.ink2))
                             }
                         }
                     }

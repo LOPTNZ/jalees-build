@@ -208,10 +208,10 @@ struct CustomizeSheet: View {
                     }
                     .pickerStyle(.segmented)
                     SliderRow(title: "تباعد الأسطر", text: String(format: "%.2f", settings.current.line), value: value({ $0.line }, { $0.line = $1 }), range: 1...2.6, step: 0.05)
-                    SliderRow(title: "تباعد الأحرف", text: "\(Int(settings.current.letter))٪", value: value({ $0.letter }, { $0.letter = $1 }), range: -5...20, step: 1)
+                    SliderRow(title: "تباعد الأحرف", text: Words.pctOf(Int(settings.current.letter)), value: value({ $0.letter }, { $0.letter = $1 }), range: -5...20, step: 1)
                     Toggle("التباعد بالعربي بالكشيدة (عــيـن)", isOn: flag({ $0.kashida }, { $0.kashida = $1 }))
-                    SliderRow(title: "تباعد الكلمات", text: "\(Int(settings.current.word))٪", value: value({ $0.word }, { $0.word = $1 }), range: -20...80, step: 5)
-                    SliderRow(title: "الهوامش", text: "\(Int(settings.current.margin))٪", value: value({ $0.margin }, { $0.margin = $1 }), range: -18...40, step: 1)
+                    SliderRow(title: "تباعد الكلمات", text: Words.pctOf(Int(settings.current.word)), value: value({ $0.word }, { $0.word = $1 }), range: -20...80, step: 5)
+                    SliderRow(title: "الهوامش", text: Words.pctOf(Int(settings.current.margin)), value: value({ $0.margin }, { $0.margin = $1 }), range: -18...40, step: 1)
                 }
                 Section {
                     Button("إعادة تعيين السمة", role: .destructive) { settings.resetCurrent() }

@@ -29,6 +29,8 @@ struct NotebookView: View {
     @State private var lastY: CGFloat = 0
 
     /// the home, then one list for each kind (the highlights next to the quotes: both are passages kept from books)
+    private static let searchHints = ["quote": "ابحث في الاقتباسات", "mark": "ابحث في التظليلات", "thought": "ابحث في الأفكار",
+                                      "word": "ابحث في الكلمات", "char": "ابحث في الشخصيات"]
     private static let tabs: [(String, String)] = [("home", "الرئيسية"), ("quote", "اقتباسات"), ("mark", "تظليلات"), ("thought", "أفكار"),
                                                   ("word", "كلمات"), ("char", "شخصيات")]
 
@@ -62,7 +64,7 @@ struct NotebookView: View {
             else if y - lastY > 4 || y > -40 { if fabDim { withAnimation(.easeOut(duration: 0.2)) { fabDim = false } } }
             lastY = y
         }
-        .overlay { if fabOpen { Color(red: 6 / 255, green: 14 / 255, blue: 12 / 255).opacity(0.42).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
+        .overlay { if fabOpen { Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
         .overlay(alignment: .bottomLeading) {
             if picked == nil {
                 NBFabGate { NotebookFab(open: $fabOpen, dim: fabDim, current: tab == "home" || tab == "mark" ? "quote" : tab) { k in fabPick(k) } }
@@ -122,7 +124,9 @@ struct NotebookView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Self.tabs, id: \.0) { t in
-                        NBChip(text: t.1, count: t.0 == "home" ? nil : store.ix.n(NBEntry.Kind(rawValue: t.0) ?? .quote),
+                        // an empty kind shows no «0» (QA #3)
+                        let n = t.0 == "home" ? 0 : store.ix.n(NBEntry.Kind(rawValue: t.0) ?? .quote)
+                        NBChip(text: t.1, count: n > 0 ? n : nil,
                                symbol: t.0 == "home" ? "sparkles" : nil, on: tab == t.0) { pickTab(t.0) }
                             .id("kind-" + t.0)
                     }
@@ -139,7 +143,8 @@ struct NotebookView: View {
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color(L.ink2))
-            TextField(tab == "home" ? "ابحث في دفترك" : "بحث", text: $query).font(JFont.body(15)).autocorrectionDisabled()
+            // one wording: «ابحث في …» (the lists said only «بحث»: QA #26)
+            TextField((Self.searchHints[tab] ?? "ابحث في دفترك").tr, text: $query).font(JFont.body(15)).autocorrectionDisabled()
                 .clearButton($query, Color(L.ink2))
         }
         .padding(.horizontal, 12).frame(height: 44)
@@ -168,7 +173,7 @@ struct NotebookView: View {
         } else {
             today
             if ix.n(.word) > 0 {
-                NBReviewPanel(stats: ix.words(), review: { sheet = .review(nil) })
+                NBReviewPanel(stats: ix.words(), review: { sheet = .review(nil) }, fabRoom: true)
             }
             shelf
             recent
@@ -298,7 +303,7 @@ struct NotebookView: View {
                         anki: { NotebookExport.anki(bookFilter.isEmpty ? nil : bookFilter) },
                         add: { fabPick("word") }, books: bookMap, showBook: bookFilter.isEmpty, picked: picked)
             case .char:
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10, alignment: .top)], spacing: 10) {
                     ForEach(shown) { e in CharacterTile(e: e, act: act, book: lib(e.book), showBook: bookFilter.isEmpty, picked: pickState(e)) }
                 }
             default:

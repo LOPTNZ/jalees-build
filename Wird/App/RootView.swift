@@ -63,7 +63,10 @@ struct RootView: View {
         .id(lang.english)
         // the bar goes under the keyboard, as the system's does (it rode up on top of it); the iPad has its sidebar
         .safeAreaInset(edge: .bottom, spacing: 0) { if !pad && !keyboard.up { TabBar().id(lang.english) } }
-        .overlay(alignment: .bottom) { VStack(spacing: 10) { ToastView(); if router.group == .novels { SessionChip() } }.padding(.bottom, pad ? 24 : 92) }
+        // the messages come down from the top, as the system's own do: at the bottom they sat on the library's
+        // «تابع القراءة» (QA 2.5 #23)
+        .overlay(alignment: .top) { ToastView().padding(.top, 6) }
+        .overlay(alignment: .bottom) { if router.group == .novels { SessionChip().padding(.bottom, pad ? 24 : 92) } }
         .overlay { if splash { SplashView { splash = false }.environment(\.look, L) } }
         .modifier(SessionCover(look: L))
         .sheet(item: $present.modal, onDismiss: { present.dismissed() }) { m in
@@ -86,6 +89,7 @@ struct RootView: View {
             .environment(\.look, L)
             .environment(\.layoutDirection, Lang.direction)
             .environment(\.locale, Lang.locale).environment(\.calendar, Calendar.greg)
+            .toggleStyle(JSwitchStyle())
         }
         .environment(\.look, L)
         .environment(\.layoutDirection, Lang.direction)
@@ -278,7 +282,8 @@ extension UINavigationController: UIGestureRecognizerDelegate {
 /// The app's root: the SwiftUI app inside a UIKit controller (the reader and the site are presented from it).
 final class RootController: UIHostingController<AnyView> {
     init() {
-        super.init(rootView: AnyView(RootView()))
+        // Jalees's switch everywhere (sheets take it from here too): QA 2.5 #30
+        super.init(rootView: AnyView(RootView().toggleStyle(JSwitchStyle())))
         view.backgroundColor = .black
     }
 

@@ -1,4 +1,7 @@
 # name  seconds  launch arguments
+# the first reader after a fresh install starts everything cold (its web page, fonts): its time is in the log
+# («jalees reader ready»); the picture after it is the warm reader
+reader-cold 16 -JaleesRoute reader
 reader-tts 14 -JaleesRoute reader-tts -JaleesSilent
 reader-menu 10 -JaleesRoute reader-menu
 # the menu is his (reader 2.4): «خصّص القائمة», and every kind of item at once (quick rows, pairs, the scrubber)

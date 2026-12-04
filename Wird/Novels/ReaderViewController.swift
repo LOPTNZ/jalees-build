@@ -145,6 +145,10 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         view = root
     }
 
+    /// when the reader began, for the log line saying how long its page took to be ready (QA 2.5 #53: the first reader
+    /// after a fresh install showed nothing for 14 s on the simulator)
+    private let bornAt = CACurrentMediaTime()
+
     override func viewDidLoad() {
         super.viewDidLoad()
         // the reader's own menus and sheets follow the app's language, whatever the phone's is
@@ -368,6 +372,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         guard let o = message.body as? [String: Any], let t = o["t"] as? String else { return }
         switch t {
         case "ready":
+            if !pageReady { NSLog("jalees reader ready: %.2f s", CACurrentMediaTime() - bornAt) }
             pageReady = true
             if Lang.english {
                 // the page's own words in English (reader.js T())
@@ -1178,8 +1183,10 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     }
 
     func sheetHost<V: View>(_ v: V, large: Bool = false) -> UIViewController {
-        let host = UIHostingController(rootView: v.environment(\.layoutDirection, Lang.direction).environment(\.locale, Lang.locale))
+        let host = UIHostingController(rootView: v.environment(\.layoutDirection, Lang.direction).environment(\.locale, Lang.locale)
+            .toggleStyle(JSwitchStyle(tint: Color(UIColor.systemGreen))))
         host.overrideUserInterfaceStyle = .dark
+        host.view.backgroundColor = Self.sheetBackground
         // UIKit's pieces in the sheet (its lists, menus) go the same way as its SwiftUI: when the two disagreed,
         // the lists were drawn mirrored (the owner's iPad)
         if #available(iOS 17.0, *) { host.traitOverrides.layoutDirection = Lang.english ? .leftToRight : .rightToLeft }
@@ -1446,8 +1453,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             let now = Double(brightness).isFinite ? Double(brightness) : 1
             let levels: [Double] = [1, 0.75, 0.5, 0.3, 0.15, 0.05]
             let near = levels.min { abs($0 - now) < abs($1 - now) } ?? 1
-            return UIMenu(title: title, subtitle: "\(Int((now * 100).rounded()))٪".tr, image: image, options: .singleSelection, children: levels.map { l in
-                UIAction(title: "\(Int((l * 100).rounded()))٪".tr, state: l == near ? .on : .off) { [weak self] _ in self?.brightness = CGFloat(l) }
+            return UIMenu(title: title, subtitle: Words.pct(now), image: image, options: .singleSelection, children: levels.map { l in
+                UIAction(title: Words.pct(l), state: l == near ? .on : .off) { [weak self] _ in self?.brightness = CGFloat(l) }
             })
         case .fontSize:
             let now = Int(settings.current.size)
@@ -1511,7 +1518,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 self?.openMenu()
             }
         })
-        let host = UIHostingController(rootView: editor)
+        let host = UIHostingController(rootView: editor.toggleStyle(JSwitchStyle(tint: Color(UIColor.systemGreen))))
         // its list (UIKit underneath) goes the app's way, whatever the phone's language is
         if #available(iOS 17.0, *) { host.traitOverrides.layoutDirection = Lang.english ? .leftToRight : .rightToLeft }
         presentPanel(host, height: 640, tall: true)
@@ -1528,7 +1535,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         let first = chapters.first(where: { $0.numbered })?.num ?? "1"
         let a = UIAlertController(title: "اذهب لفصل".tr, message: "رقم الفصل، من \(first) إلى \(last)".tr, preferredStyle: .alert)
         a.addTextField { f in
-            f.keyboardType = .numberPad
+            f.keyboardType = .asciiCapableNumberPad
             f.textAlignment = .center
             f.placeholder = self.chapters.indices.contains(self.index) ? self.chapters[self.index].num : ""
         }
@@ -1574,7 +1581,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         closeOverlays()
         setChrome(false)
         let sheet = RulesSheet(novelID: novel.id, seed: seed, close: { [weak self] in self?.dismiss(animated: true) })
-        presentPanel(UIHostingController(rootView: sheet), height: 440, tall: true)
+        presentPanel(UIHostingController(rootView: sheet.toggleStyle(JSwitchStyle(tint: Color(UIColor.systemGreen)))), height: 440, tall: true)
     }
 
     var autoScrolling: Bool { autoPill != nil }
@@ -1614,23 +1621,28 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             guard let s = hostRef?.sheetPresentationController else { return }
             s.animateChanges { s.selectedDetentIdentifier = .large }
         })
-        let host = UIHostingController(rootView: panel)
+        let host = UIHostingController(rootView: panel.toggleStyle(JSwitchStyle(tint: Color(UIColor.systemGreen))))
         hostRef = host
         presentPanel(host, height: 480, tall: true)
     }
 
     func openReading() {
         let panel = ReadingSheet(settings: settings, novelID: novel.id, close: { [weak self] in self?.dismiss(animated: true) })
-        presentPanel(UIHostingController(rootView: panel), height: 440, tall: true)
+        presentPanel(UIHostingController(rootView: panel.toggleStyle(JSwitchStyle(tint: Color(UIColor.systemGreen)))), height: 440, tall: true)
     }
 
     func openCustomize() {
         let panel = CustomizeSheet(settings: settings, close: { [weak self] in self?.dismiss(animated: true) })
-        presentPanel(UIHostingController(rootView: panel), height: 440, tall: true)
+        presentPanel(UIHostingController(rootView: panel.toggleStyle(JSwitchStyle(tint: Color(UIColor.systemGreen)))), height: 440, tall: true)
     }
+
+    /// the reader's sheets: solid, the system's dark sheet colour (the system's glass let the chapter's words show
+    /// through them, grey on grey: QA #50)
+    static let sheetBackground = UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1)
 
     private func presentPanel(_ host: UIViewController, height: CGFloat, tall: Bool) {
         host.overrideUserInterfaceStyle = .dark
+        host.view.backgroundColor = Self.sheetBackground
         host.modalPresentationStyle = .pageSheet
         if let s = host.sheetPresentationController {
             let id = UISheetPresentationController.Detent.Identifier("jalees.half")
@@ -1867,7 +1879,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     }
 
     var progressText: String {
-        chapters.count > 1 ? "\(Int((Double(index) / Double(chapters.count - 1) * 100).rounded()))٪" : "0٪"
+        chapters.count > 1 ? Words.pct(Double(index) / Double(chapters.count - 1)) : Words.pctOf(0)
     }
 
     var markCount: Int { marksHere.count + bookmarks.count }

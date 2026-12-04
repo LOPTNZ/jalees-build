@@ -578,6 +578,9 @@ final class Novels: ObservableObject {
             let c = ChapterRow(row: row)
             out["cur"] = c.idx
             out["curLabel"] = c.label
+            // what you haven't read is what is still ahead of you, from the chapter you are in: the chapters before it
+            // that you skipped are behind you (the library said «40 فصلًا ما قرأته» beside «3/40»: QA 2.5 #39)
+            out["unread"] = db.query("SELECT COUNT(*) AS n FROM chapters WHERE novel=? AND idx >= ? AND read=0", [novel, c.idx]).first?.int("n") ?? 0
         }
         return out
     }

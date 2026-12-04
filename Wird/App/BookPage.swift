@@ -99,6 +99,7 @@ struct BookPage: View {
                         // lazy: only the sections on screen are built (the rest as they scroll in)
                         LazyVStack(alignment: .leading, spacing: 24) {
                             upper(b)
+                            deleteRow(b)
                             lower(b)
                         }
                         .padding(.horizontal, 16)
@@ -155,12 +156,15 @@ struct BookPage: View {
             JActionTile(icon: "square.and.pencil", title: "أضف للدفتر") { sheet = .note }
             JActionTile(icon: "rectangle.portrait", title: "بطاقة الكتاب") { Flows.bookCard(b.id) }
             JActionTile(icon: "doc", title: "ملخص PDF") { Flows.pdf(b.id) }
-            if b.status != .done {
-                JActionTile(icon: "flag", title: "موعد الانتهاء", on: !b.target.isEmpty) { sheet = .target }
-            }
-            JActionTile(icon: "trash", title: "حذف", danger: true) { askDelete = true }
-                .accessibilityLabel("حذف الكتاب")
         }
+    }
+
+    /// Taking the book out, apart from the everyday actions: under them, before the page's parts (a red tile among them,
+    /// and a 4 + 2 grid with two holes: QA 2.5 #22)
+    private func deleteRow(_ b: Book) -> some View {
+        Button { askDelete = true } label: { Label("حذف الكتاب", systemImage: "trash").frame(maxWidth: .infinity) }
+            .buttonStyle(JButtonStyle(look: L, danger: true))
+            .padding(.top, 8)
     }
 
     // MARK: hero
@@ -181,7 +185,7 @@ struct BookPage: View {
                 HStack {
                     Text(b.posLabel).font(JFont.body(14, .medium)).foregroundStyle(Color(L.ink2))
                     Spacer()
-                    if let p = b.pct { Text("\(Int((p * 100).rounded()))%").font(JFont.body(14, .medium)).foregroundStyle(Color(L.ink2)).monospacedDigit() }
+                    if let p = b.pct { Text(verbatim: Words.pct(p)).font(JFont.body(14, .medium)).foregroundStyle(Color(L.ink2)).monospacedDigit() }
                 }
                 if let p = b.pct { bar(p) }
             }
@@ -264,7 +268,11 @@ struct BookPage: View {
                         .buttonStyle(.plain).accessibilityLabel("تعديل الموعد")
                 }
             }
-            // (setting a date is the «موعد الانتهاء» tile under this card)
+            // no date yet: set one here (it was a tile under this card)
+            if Words.fromIso(b.target) == nil {
+                Button { sheet = .target } label: { Label("حدد موعد تبي تنهيه قبله", systemImage: "flag").font(JFont.body(14.5)) }
+                    .buttonStyle(.plain).foregroundStyle(Color(L.ink))
+            }
         }
     }
 
@@ -671,7 +679,7 @@ struct SessionEditSheet: View {
             let b = lib.state.book(s.bookId)
             JSheet(title: "جلسة " + Words.date(s.start), subtitle: b?.title) {
                 JLabel(text: "المدة بالدقائق")
-                TextField("المدة", value: $minutes, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))).keyboardType(.numberPad).font(JFont.body(18))
+                TextField("المدة", value: $minutes, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))).keyboardType(.asciiCapableNumberPad).font(JFont.body(18))
                     .multilineTextAlignment(.center).frame(height: 48)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.bg)))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))

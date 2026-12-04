@@ -436,7 +436,7 @@ private struct YearWrap: View {
                 Text("حتى اليوم").font(JFont.body(15 * 0.87)).foregroundStyle(ink.opacity(0.75))
             }
             Facts(items: [("\(reads.count)", "كتاب أنهيته"), (mins > 0 ? Words.fmtMin(mins) : "0 د", "قراءة واستماع"),
-                          (Words.n0(pages), "صفحة"), (Words.n0(chs), "فصل")], light: true)
+                          (Words.n0(pages), "الصفحات"), (Words.n0(chs), "الفصول")], light: true)   // tiles: the kinds («464 page»: QA #49)
             let kv = rows(reads, ss)
             if !kv.isEmpty {
                 VStack(spacing: 8) {

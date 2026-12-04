@@ -233,6 +233,9 @@ struct ItemForm: View {
             .background(Color(L.surface).ignoresSafeArea())
             .navigationTitle((m.editing ? "تعديل " : "إضافة ") + m.kind.name)
             .navigationBarTitleDisplayMode(.inline)
+            // a solid bar: the system's glass let the form's words show through it as they scrolled under it (QA #17, #43)
+            .toolbarBackground(Color(L.surface), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button { close() } label: { Image(systemName: "xmark") }.accessibilityLabel("إغلاق") }
                 ToolbarItem(placement: .confirmationAction) { Button { afterEditing { if m.save() { dismiss() } } } label: { Image(systemName: "checkmark") }.accessibilityLabel("حفظ") }
@@ -503,7 +506,7 @@ struct NumberBox: View {
 
     var body: some View {
         TextField("", text: $text)
-            .keyboardType(.numberPad)
+            .keyboardType(.asciiCapableNumberPad)
             .accessibilityIdentifier(id.isEmpty ? "number" : "num-" + id)
             .font(JFont.body(16)).foregroundStyle(Color(L.ink))
             .padding(.horizontal, 12).frame(height: 46)

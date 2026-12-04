@@ -25,13 +25,28 @@ final class CarouselState: NSObject, ObservableObject {
     var count: Int { ids.count }
     var wraps: Bool { count >= 3 }
 
-    /// The books shown; keeps the one in the middle if it is still there, else starts at the last one read.
+    /// The books shown; keeps the one in the middle if it is still there, else starts at the last one read. A book asked
+    /// for with `focus` (just added) comes to the middle as soon as it is in the list.
     func setBooks(_ list: [String], start: String?) {
         guard list != ids else { return }
-        let keep = centerID.flatMap { list.firstIndex(of: $0) } ?? start.flatMap { list.firstIndex(of: $0) } ?? 0
+        let keep = pending.flatMap { list.firstIndex(of: $0) } ?? centerID.flatMap { list.firstIndex(of: $0) }
+            ?? start.flatMap { list.firstIndex(of: $0) } ?? 0
+        if let p = pending, list.contains(p) { pending = nil }
         ids = list
         pos = Double(keep); target = pos; vel = 0
         updateCenter(haptic: false)
+    }
+
+    /// This book in the middle (a book just added, a link to it): the covers go to it and the words under them follow.
+    /// Setting the words alone (as adding a book did) left another book's cover in the middle over the new book's name.
+    private var pending: String?
+    func focus(_ id: String) {
+        if let i = ids.firstIndex(of: id) {
+            pending = nil
+            go(index: i)
+        } else {
+            pending = id
+        }
     }
 
     func index(_ p: Double) -> Int {
@@ -295,8 +310,9 @@ struct CarouselView: View {
                 }
             }
             Text(b.title).font(JFont.display(26, .bold)).foregroundStyle(Color(L.ink)).lineLimit(2).minimumScaleFactor(0.8)
-            Text(b.author.isEmpty ? " " : "بقلم " + b.author).font(JFont.body(14.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
-            Text(metaLine(b)).font(JFont.body(13)).foregroundStyle(Color(L.ink2)).lineLimit(1)
+            // the interface's word translated alone: with someone's name in it the sentence is left as it is (QA #46)
+            Text(verbatim: b.author.isEmpty ? " " : "بقلم ".tr + b.author).font(JFont.body(14.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
+            Text(verbatim: metaLine(b)).font(JFont.body(13)).foregroundStyle(Color(L.ink2)).lineLimit(1)
             HStack(spacing: 10) {
                 Button { Actions.read(b) } label: {
                     Text(st.readLabel(b)).frame(maxWidth: .infinity)
@@ -311,7 +327,7 @@ struct CarouselView: View {
     }
 
     private func metaLine(_ b: Book) -> String {
-        var parts = [b.format.label + (b.series ? " · " + Words.cnt(Double(b.volumes.count), Words.vols) : "")]
+        var parts = [b.format.label.tr + (b.series ? " · " + Words.cnt(Double(b.volumes.count), Words.vols) : "")]
         let g = b.genres.prefix(2).joined(separator: "، ")
         if !g.isEmpty { parts.append(g) }
         return parts.joined(separator: " · ")

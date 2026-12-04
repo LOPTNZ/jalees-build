@@ -638,8 +638,9 @@ struct CharacterTile: View {
                 Avatar(name: e.text, photo: e.photo, size: 62)
                     .overlay(Circle().strokeBorder(e.role == "main" ? Color(L.primary) : Color.clear, lineWidth: 2.5))
                 Text(verbatim: e.text).font(JFont.body(14, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
-                if !e.sub.isEmpty { Text(verbatim: e.sub).font(JFont.body(12)).foregroundStyle(Color(L.ink2)).lineLimit(1) }
-                if !e.place.isEmpty { Text("أول ظهور: \(e.place)").font(JFont.body(11.5, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1) }
+                // every line keeps its place, empty or not: the tiles of a row are one height (QA #25)
+                Text(verbatim: e.sub.isEmpty ? " " : e.sub).font(JFont.body(12)).foregroundStyle(Color(L.ink2)).lineLimit(1)
+                Text(e.place.isEmpty ? " " : "أول ظهور: \(e.place)").font(JFont.body(11.5, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1)
                 if showBook, let b = book { Text(verbatim: b.title).font(JFont.body(11.5)).foregroundStyle(Color(L.ink2)).lineLimit(1) }
             }
             .padding(.vertical, 14).padding(.horizontal, 8)
@@ -785,6 +786,8 @@ struct NBReviewPanel: View {
     let stats: NBIndex.WordStats
     let review: () -> Void
     var anki: (() -> Void)? = nil
+    /// on دفتري's home the round «+» sits at the bottom corner, over this card's button: the button leaves its side free
+    var fabRoom = false
     @Environment(\.look) private var L
 
     var body: some View {
@@ -812,6 +815,7 @@ struct NBReviewPanel: View {
                     Button(action: a) { Text("تصدير لـ Anki") }.buttonStyle(JButtonStyle(look: L))
                 }
             }
+            .padding(.leading, fabRoom ? 64 : 0)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(L.surface)))

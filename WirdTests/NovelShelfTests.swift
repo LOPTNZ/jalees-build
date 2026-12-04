@@ -19,6 +19,14 @@ final class NovelShelfTests: XCTestCase {
     // MARK: the chapter number
 
     /// The reader's pill: the site's number of the chapter «من» the last numbered one.
+    /// a site's placeholder far past the chapter before it is not the novel's last chapter (QA 2.5 #63: «300/99999»)
+    func testLastNumberLeavesOutAPlaceholder() {
+        XCTAssertEqual(ChapterPlace.lastNumber(["1298", "1299", "1300", "99999"]), "1300")
+        XCTAssertEqual(ChapterPlace.lastNumber(["3356", "3357", "3358"]), "3358")
+        XCTAssertEqual(ChapterPlace.lastNumber(["40"]), "40")
+        XCTAssertNil(ChapterPlace.lastNumber([]))
+    }
+
     func testPillIsTheSitesNumber() {
         let p = ChapterPlace.of(list, at: 5)
         XCTAssertEqual(p?.pill, "690 من 690")

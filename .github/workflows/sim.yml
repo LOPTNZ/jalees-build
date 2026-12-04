@@ -69,6 +69,8 @@ jobs:
           swift tools/sim/frames.swift walk.mp4 out-sim/rec-start out-sim/ui/marks.txt out-sim/frames || true
           # what the sites' lists asked for during the walk (a list must not keep loading by itself)
           xcrun simctl spawn Jalees13 log show --last 60m --predicate 'process == "Wird"' --style compact 2>/dev/null | grep -i "jalees browse" | tail -300 > out-sim/ui/browse.log || true
+          # a failed walk fails the run (it used to end green whatever the tests said)
+          if grep -qE "Test Case .*failed|\*\* TEST FAILED \*\*" test.log; then grep -E "error: -\[" test.log | head -20; echo "::error::the iPhone walks failed"; exit 1; fi
       - name: Walk through on an iPad
         if: always() && !contains(github.event.head_commit.message, 'quick')
         timeout-minutes: 45
@@ -83,6 +85,7 @@ jobs:
           SAMPLER=$!
           TEST_RUNNER_SHOTS="$PWD/out-sim/ipad" xcodebuild test -project Wird.xcodeproj -scheme Wird             -destination 'platform=iOS Simulator,name=JaleesPad' -derivedDataPath build             -only-testing:WirdUITests/FlowTests/test01Tabs -only-testing:WirdUITests/FlowTests/test03BookPage             -only-testing:WirdUITests/FlowTests/test05NotebookQuote -only-testing:WirdUITests/FlowTests/test10ReaderChapters             -only-testing:WirdUITests/FlowTests/test14BrowseSites -only-testing:WirdUITests/FlowTests/test20EnglishDevice -only-testing:WirdUITests/FlowTests/test23RulesBack -only-testing:WirdUITests/FlowTests/test24PadShell -only-testing:WirdUITests/FlowTests/test19ReaderNotebook             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=""             2>&1 | tee test-ipad.log | grep -E "error:|Test Case .*(passed|failed)|: error|XCTAssert|not found|TEST (SUCCEEDED|FAILED)" || true
           kill $SAMPLER 2>/dev/null || true
+          if grep -qE "Test Case .*failed|\*\* TEST FAILED \*\*" test-ipad.log; then grep -E "error: -\[" test-ipad.log | head -20; echo "::error::the iPad walks failed"; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

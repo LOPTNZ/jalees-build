@@ -11,7 +11,7 @@ func safeInt(_ x: Double) -> Int {
 
 enum Unit: String {
     case page, chapter, min
-    var abbr: String { (Lang.english ? ["page": "p", "chapter": "ch", "min": ""] : ["page": "ص", "chapter": "ف", "min": ""])[rawValue]! }
+    var abbr: String { (Lang.english ? ["page": "p", "chapter": "ch", "min": ""] : ["page": "ص", "chapter": "الفصل", "min": ""])[rawValue]! }
     var name: String { (Lang.english ? ["page": "page", "chapter": "chapter", "min": "minute"] : ["page": "الصفحة", "chapter": "الفصل", "min": "الدقيقة"])[rawValue]! }
     var pl: String { (Lang.english ? ["page": "pages", "chapter": "chapters", "min": "minutes"] : ["page": "صفحة", "chapter": "فصل", "min": "دقيقة"])[rawValue]! }
     var plu: String { (Lang.english ? ["page": "pages", "chapter": "chapters", "min": "time"] : ["page": "الصفحات", "chapter": "الفصول", "min": "الوقت"])[rawValue]! }
@@ -42,6 +42,10 @@ struct Verbs {
 }
 
 enum Words {
+    /// A percentage, the same everywhere: «30%», kept as one piece inside Arabic words (alone it read «30%», after Arabic
+    /// words «%30», and the PDF and the reader wrote «30٪»: QA 2.5 #2)
+    static func pct(_ fraction: Double) -> String { pctOf(Int((fraction * 100).rounded())) }
+    static func pctOf(_ n: Int) -> String { Lang.english ? "\(n)%" : "\u{2066}\(n)%\u{2069}" }
     static let months = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
     static let ordinals = ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة"]
     static let books = ["كتاب واحد", "كتابان", "كتب", "كتابًا"]
@@ -344,9 +348,9 @@ extension AppState {
         case .want: return "لم تبدأ بعد"
         case .done: return "أنهيته" + (b.rating > 0 ? " · " + Words.stars(b.rating) : "")
         case .dnf: return "تركته"
-        case .paused: return "وقفت مؤقتًا" + (b.pct.map { " · \(Int(($0 * 100).rounded()))%" } ?? "")
+        case .paused: return "وقفت مؤقتًا".tr + (b.pct.map { " · " + Words.pct($0) } ?? "")
         case .reading:
-            return (b.isAudio ? "تستمع له" : "تقرأه") + (b.pct.map { " · \(Int(($0 * 100).rounded()))%" } ?? "") + (b.readNo > 1 ? " · " + "القراءة \(Words.ord(b.readNo))".tr : "")
+            return (b.isAudio ? "تستمع له" : "تقرأه").tr + (b.pct.map { " · " + Words.pct($0) } ?? "") + (b.readNo > 1 ? " · " + "القراءة \(Words.ord(b.readNo))".tr : "")
         }
     }
 

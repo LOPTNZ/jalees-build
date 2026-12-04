@@ -235,6 +235,52 @@ struct JButtonRow: View {
     }
 }
 
+/// Jalees's switch, for every switch in the app (the reader's sheets too, in the system's green). The system's switch,
+/// in an Arabic phone with Jalees's direction set on its windows, drew an off switch with its knob on the same side as
+/// an on one: only the colour told them apart (QA 2.5 #30). Here the colour and the knob's side both follow the state:
+/// on is the tint with the knob at the trailing end (the left in Arabic), off is grey with the knob at the leading end.
+/// VoiceOver and the walks read it as the system's switch (its value 0 / 1).
+struct JSwitchStyle: ToggleStyle {
+    var tint: Color? = nil
+    func makeBody(configuration: Configuration) -> some View { JSwitchRow(configuration: configuration, tint: tint) }
+}
+
+private struct JSwitchRow: View {
+    let configuration: ToggleStyleConfiguration
+    let tint: Color?
+    @Environment(\.look) private var L
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let on = configuration.isOn
+        HStack(spacing: 12) {
+            configuration.label
+            Spacer(minLength: 8)
+            ZStack(alignment: on ? .trailing : .leading) {
+                Capsule()
+                    .fill(on ? (tint ?? Color(L.primary)) : Color(white: scheme == .dark ? 0.30 : 0.80))
+                Circle()
+                    .fill(Color.white)
+                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                    .padding(2)
+            }
+            .frame(width: 51, height: 31)
+            .opacity(enabled ? 1 : 0.45)
+            .animation(.spring(response: 0.26, dampingFraction: 0.82), value: on)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard enabled else { return }
+            configuration.isOn.toggle()
+            Haptics.play("sel")
+        }
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
+    }
+}
+
 /// A row with a switch.
 struct JToggleRow: View {
     var icon: String? = nil

@@ -54,7 +54,7 @@ enum PDFBooks {
             let img = page.thumbnail(of: CGSize(width: 700, height: 1000), for: .mediaBox)
             NovelLibrary.setCover(b.id, img)
         }
-        CarouselCenter.shared.id = b.id
+        CarouselState.shared.focus(b.id)
         Toaster.show("انضاف «\(title)»: \(doc.pageCount) صفحة")
         open(b.id)
     }
@@ -246,7 +246,7 @@ final class PDFReaderViewController: UIViewController, UIGestureRecognizerDelega
     private func goToPage() {
         guard let d = pdf.document else { return }
         let a = UIAlertController(title: "روح لصفحة".tr, message: "من 1 إلى \(d.pageCount)".tr, preferredStyle: .alert)
-        a.addTextField { $0.keyboardType = .numberPad }
+        a.addTextField { $0.keyboardType = .asciiCapableNumberPad }
         a.addAction(UIAlertAction(title: "إلغاء".tr, style: .cancel))
         a.addAction(UIAlertAction(title: "روح".tr, style: .default) { [weak self] _ in
             guard let self = self, let t = a.textFields?.first?.text, let n = Int(t.filter(\.isNumber)), n >= 1, let p = d.page(at: min(n, d.pageCount) - 1) else { return }
