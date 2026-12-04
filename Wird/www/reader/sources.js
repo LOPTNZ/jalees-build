@@ -159,6 +159,22 @@
       if ((rm = /(?:^|&)jto=([^&]*)/.exec(range))) { try { toId = decodeURIComponent(rm[1]); } catch (e) { toId = rm[1]; } }
       var fromEl = fromId ? doc.getElementById(fromId) : null, toEl = toId ? doc.getElementById(toId) : null;
       var started = !fromEl, stopped = false, headTitle = '';
+      /* 2.5.1, the book's own look (like Apple Books): when the page was drawn with the book's stylesheets (SourceRunRendered),
+         each paragraph's size, alignment, weight and slant as the book sets them; a page parsed without them has none */
+      var view = doc.defaultView && doc.defaultView.getComputedStyle ? doc.defaultView : null, sized = [], looks = {};
+      var rtlDoc = true;
+      try { if (view) rtlDoc = view.getComputedStyle(body).direction !== 'ltr'; } catch (e0) { view = null; }
+      var capture = function (el, at, t) {
+        if (!view) return;
+        var cs; try { cs = view.getComputedStyle(el); } catch (e) { return; }
+        var o = {}, a = cs.textAlign;
+        if (a === 'center' || a === '-webkit-center') o.a = 'c';
+        else if (a === 'end' || (a === 'left' && rtlDoc) || (a === 'right' && !rtlDoc)) o.a = 'e';
+        if ((parseInt(cs.fontWeight, 10) || 400) >= 600) o.b = 1;
+        if (cs.fontStyle === 'italic' || cs.fontStyle === 'oblique') o.i = 1;
+        sized.push({ at: at, px: parseFloat(cs.fontSize) || 16, n: t.length });
+        looks[at] = o;
+      };
       var local = function (href) { var base = abs(href, url).split('#')[0]; return base === here || href.charAt(0) === '#'; };
       var idOf = function (href) { var i = href.indexOf('#'); var s = i < 0 ? '' : href.slice(i + 1); try { return decodeURIComponent(s); } catch (e) { return s; } };
       /* a note's words, without the link back to where it came from */
@@ -217,21 +233,40 @@
           }
           if (/^(p|h1|h2|h3|h4|h5|h6|li|blockquote|pre|dt|dd|figcaption)$/.test(tag) && !n.querySelector('p, div, img, image')) {
             var t = withMarks(n);
-            if (t) { if (!out.length && /^h[1-3]$/.test(tag)) headTitle = t; out.push(t); }
+            if (t) { if (!out.length && /^h[1-3]$/.test(tag)) headTitle = t; capture(n, out.length, t); out.push(t); }
             continue;
           }
           if (n.querySelector('img, image')) { walk(n); continue; }
-          if (tag === 'div' && !n.querySelector('p, div, li, h1, h2, h3, h4, h5, h6, blockquote')) { var d = withMarks(n); if (d) out.push(d); continue; }
+          if (tag === 'div' && !n.querySelector('p, div, li, h1, h2, h3, h4, h5, h6, blockquote')) { var d = withMarks(n); if (d) { capture(n, out.length, d); out.push(d); } continue; }
           walk(n);
         }
       };
       walk(body);
       var h = doc.querySelector('h1, h2, h3'), title = (fromEl || toEl) ? headTitle : (h ? txt(h) : (doc.title || ''));
-      if (out.length && title && out[0] === title) out.shift();
+      var shifted = false;
+      if (out.length && title && out[0] === title) { out.shift(); shifted = true; }
+      /* the look: sizes against the book's usual paragraph (the size most of its words have), so the reader's own size
+         setting still sets the text; the title (when it was the first paragraph) keeps its look apart */
+      var look = null;
+      if (view) {
+        var weight = {}, best = 16, most = -1;
+        sized.forEach(function (s) { var k = Math.round(s.px * 10) / 10; weight[k] = (weight[k] || 0) + s.n; if (weight[k] > most) { most = weight[k]; best = k; } });
+        var styleAt = function (i) {
+          var o = looks[i]; if (!o) return null;
+          var r = {}, s = null; for (var j = 0; j < sized.length; j++) if (sized[j].at === i) { s = sized[j]; break; }
+          /* a size the engine could not work out (none, or far off) is left to the reader */
+          if (s && s.px > 0 && best > 0) { var z = s.px / best; if (z >= 0.5 && z <= 3 && Math.abs(z - 1) >= 0.06) r.z = Math.round(z * 100) / 100; }
+          if (o.a) r.a = o.a; if (o.b) r.b = 1; if (o.i) r.i = 1;
+          return Object.keys(r).length ? r : null;
+        };
+        var p = {}, total = out.length + (shifted ? 1 : 0);
+        for (var k = shifted ? 1 : 0; k < total; k++) { var st = styleAt(k); if (st) p[String(shifted ? k - 1 : k)] = st; }
+        look = { p: p, t: shifted ? (styleAt(0) || {}) : null };
+      }
       /* only the notes still to be found in other files go back to the app */
       var open = [];
       for (var ri = 0; ri < refs.length; ri++) if (!notes[refs[ri].k] && !local(refs[ri].href)) open.push(refs[ri]);
-      return { title: title, paras: out, removed: 0, next: '', prev: '', notes: notes, refs: open };
+      return { title: title, paras: out, removed: 0, next: '', prev: '', notes: notes, refs: open, look: look };
     },
     /* the notes of a file the app opened for the references of a section: the url's #fragment lists the ids, comma
        separated; the answer is {id: text} */
@@ -265,6 +300,40 @@
     var out = [];
     for (var k in S) if (S[k].needsBrowser && S[k].hosts) out = out.concat(S[k].hosts);
     return out;
+  };
+  /* The same, on a page drawn with its own stylesheets (an EPUB section: its CSS files are inside the book, served at the
+     section's address), so a definition can read the look the book gives each paragraph. The HTML is written into a hidden
+     frame (parsed as HTML, the same as SourceRun's), with the section's address as its base; scripts never run. Waits for
+     the stylesheets (at most four seconds), then calls the definition with the drawn document. */
+  window.SourceRunRendered = function (site, fn, html, url) {
+    return new Promise(function (resolve) {
+      var s = S[site]; if (!s || typeof s[fn] !== 'function') { resolve({ error: 'unknown-source' }); return; }
+      var f = document.createElement('iframe'), done = false;
+      f.setAttribute('sandbox', 'allow-same-origin');
+      f.style.cssText = 'position:absolute;left:-10000px;top:0;width:390px;height:844px;border:0;visibility:hidden';
+      var finish = function (v) { if (done) return; done = true; setTimeout(function () { try { f.remove(); } catch (e) { /* gone */ } }, 0); resolve(v); };
+      var run = function () {
+        if (done) return;
+        try {
+          var d = f.contentDocument;
+          if (!d || !d.body) { finish({ error: 'empty' }); return; }
+          finish(s[fn](d, url));
+        } catch (e) { finish({ error: 'parse', detail: String(e && e.message || e) }); }
+      };
+      document.body.appendChild(f);
+      var d0 = f.contentDocument;
+      if (!d0) { finish({ error: 'empty' }); return; }
+      var base = '<base href="' + String(url).split('#')[0].replace(/"/g, '&quot;') + '">';
+      var page = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + base; }) : base + html;
+      d0.open(); d0.write(page); d0.close();
+      var started = Date.now();
+      (function wait() {
+        if (done) return;
+        var links = d0.querySelectorAll('link[rel~="stylesheet"]'), ready = true;
+        for (var i = 0; i < links.length; i++) if (!links[i].sheet) { ready = false; break; }
+        if (ready || Date.now() - started > 4000) run(); else setTimeout(wait, 40);
+      })();
+    });
   };
   window.SourceRun = function (site, fn, html, url) {
     var s = S[site]; if (!s || typeof s[fn] !== 'function') return { error: 'unknown-source' };

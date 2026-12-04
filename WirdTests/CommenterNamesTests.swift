@@ -7,11 +7,35 @@ import XCTest
 final class CommenterNamesTests: XCTestCase {
     func testHashAndCandidatesMatchTheServer() {
         XCTAssertEqual(CommenterNames.fnv("kolnovel|abc123"), 33684791)
-        XCTAssertEqual(CommenterNames.candidate(lang: "ar", key: "kolnovel|abc123", k: 0), "هيفاء")
-        XCTAssertEqual(CommenterNames.candidate(lang: "ar", key: "kolnovel|abc123", k: 1), "هيا الأبيض")
-        XCTAssertEqual(CommenterNames.candidate(lang: "ar", key: "kolnovel|abc123", k: 7), "ياسمين الطحان")
-        XCTAssertEqual(CommenterNames.candidate(lang: "ar", key: "kolnovel|abc123", k: 45), "ناصر الأنصاري 6")
-        XCTAssertEqual(CommenterNames.candidate(lang: "en", key: "wtrlab|x9", k: 2), "Debra Campbell")
+        XCTAssertEqual(CommenterNames.candidate(lang: "ar", key: "kolnovel|abc123", k: 0), "نصر")
+        XCTAssertEqual(CommenterNames.candidate(lang: "ar", key: "kolnovel|abc123", k: 1), "عوض الأبيض")
+        XCTAssertEqual(CommenterNames.candidate(lang: "ar", key: "kolnovel|abc123", k: 7), "بهزاد الطحان")
+        XCTAssertEqual(CommenterNames.candidate(lang: "ar", key: "kolnovel|abc123", k: 45), "صهيب الأنصاري 6")
+        XCTAssertEqual(CommenterNames.candidate(lang: "en", key: "wtrlab|x9", k: 2), "Mark Campbell")
+    }
+
+    /// 2.5.1: no woman's first name in either pool, thousands of writers in a row get men's names, and a name given before
+    /// from a retired first name is given again once and kept.
+    func testOnlyMensFirstNamesAndOldWomensNamesAreRenamed() {
+        XCTAssertTrue(CommenterNamePools.arFirst.allSatisfy { !CommenterNamePools.retired.contains($0) })
+        XCTAssertTrue(CommenterNamePools.enFirst.allSatisfy { !CommenterNamePools.retired.contains($0) })
+        for w in ["سعاد", "وجدان", "هيفاء", "نورة", "Mary", "Emma"] { XCTAssertTrue(CommenterNames.isRetired(w + " العتيبي"), w) }
+        var used = Set<String>()
+        for i in 0..<3000 {
+            let n = CommenterNames.pick(lang: "ar", key: "kolnovel|w\(i)", used: used)
+            used.insert(n)
+            XCTAssertFalse(CommenterNames.isRetired(n), n)
+        }
+        let scope = "test-\(UUID().uuidString)"
+        DB.shared.run("CREATE TABLE IF NOT EXISTS commenter_names(scope TEXT NOT NULL, author TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(scope, author))")
+        _ = CommenterNames.name(scope: scope, author: "first")      // the tables exist
+        DB.shared.run("INSERT OR REPLACE INTO commenter_names(scope, author, name) VALUES(?,?,?)", [scope, "old", "سعاد العتيبي"])
+        let fresh = CommenterNames.name(scope: scope, author: "old")
+        XCTAssertFalse(CommenterNames.isRetired(fresh))
+        XCTAssertEqual(CommenterNames.name(scope: scope, author: "old"), fresh)
+        // a stored comment that still says the old name reads with the new one, and one this phone never gave reads as a man
+        XCTAssertEqual(CommenterNames.current("سعاد العتيبي", scopes: [scope]), fresh)
+        XCTAssertFalse(CommenterNames.isRetired(CommenterNames.current("وجدان", scopes: [scope])))
     }
 
     func testATakenNameMovesOnAndNamesStayDistinctForThousands() {
@@ -19,7 +43,7 @@ final class CommenterNamesTests: XCTestCase {
         var used = Set<String>()
         var out: [String] = []
         for _ in 0..<3 { let n = CommenterNames.pick(lang: "ar", key: "s|u", used: used); used.insert(n); out.append(n) }
-        XCTAssertEqual(out, ["فؤاد", "غسان الوفي", "مرتضى المطيري"])
+        XCTAssertEqual(out, ["أسامة", "مختار الوفي", "ثابت المطيري"])
         // thousands of ids: no name twice, and none carries a number
         var seen = Set<String>()
         for i in 0..<4000 {
@@ -63,10 +87,11 @@ final class CommenterNamesTests: XCTestCase {
         XCTAssertFalse(ServerFirst.shouldAsk(isOn: true, offlineUntil: now.addingTimeInterval(30), now: now))
         XCTAssertTrue(ServerFirst.shouldAsk(isOn: true, offlineUntil: now.addingTimeInterval(-1), now: now))
         // the server's file goes as it is only for the whole novel, when the reader did not ask for the Jalees look and the server is complete
-        XCTAssertTrue(ServerFirst.serverEpubFits(scope: "all", wantsJaleesLook: false, serverComplete: true))
-        XCTAssertFalse(ServerFirst.serverEpubFits(scope: "saved", wantsJaleesLook: false, serverComplete: true))
-        XCTAssertFalse(ServerFirst.serverEpubFits(scope: "all", wantsJaleesLook: true, serverComplete: true))
-        XCTAssertFalse(ServerFirst.serverEpubFits(scope: "all", wantsJaleesLook: false, serverComplete: false))
+        // the export's server requests: 1,234 chapters in three (500, 500, 234), none lost or repeated
+        let b = ServerFirst.exportBatches(Array(1...1234))
+        XCTAssertEqual(b.map(\.count), [500, 500, 234])
+        XCTAssertEqual(b.flatMap { $0 }, Array(1...1234))
+        XCTAssertEqual(ServerFirst.exportBatches([Int]()).count, 0)
     }
 
     func testCommentsFromTheServerAreKeptOnceWithTheirNames() {

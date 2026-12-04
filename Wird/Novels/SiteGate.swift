@@ -24,7 +24,9 @@ enum SiteGate {
         guard UIApplication.shared.applicationState == .active, open == nil, !isBlocked(url), let h = NovelBridge.host else { return false }
         return await withCheckedContinuation { cont in
             let g = GateController(url: url, mode: .check) { ok in
-                if !ok, let host = url.host?.lowercased() { cancelled[host] = Date().addingTimeInterval(300) }
+                // closed while the page was still the check: the site rests for two minutes (a long download does not
+                // throw the sheet up for every chapter). Closed after the check was answered counts as passed.
+                if !ok, let host = url.host?.lowercased() { cancelled[host] = Date().addingTimeInterval(120) }
                 cont.resume(returning: ok)
             }
             open = g
@@ -119,15 +121,24 @@ private final class GateController: UIViewController, WKNavigationDelegate, UIAd
         web.load(URLRequest(url: url))
     }
 
-    private func look() {
-        // ready, titled, not the check's title or markup, and with a body: two looks in a row (the first look can land
-        // on the empty page before the check draws itself, which closed the sheet before it was answered)
-        web.evaluateJavaScript("JSON.stringify([document.readyState, document.title, (document.querySelector('#challenge-form, #cf-challenge-running, .cf-turnstile, #challenge-stage, iframe[src*=\"challenges.cloudflare.com\"], #cf-chl-widget') ? 'challenge' : 'ok'), (document.body ? document.body.innerText.length : 0)])") { [weak self] v, _ in
-            guard let self = self, let s = v as? String else { return }
-            guard let d = s.data(using: .utf8), let p = try? JSONSerialization.jsonObject(with: d) as? [Any], p.count == 4,
-                  let state = p[0] as? String, let title = p[1] as? String, let mark = p[2] as? String else { return }
+    /// Is the page in the sheet the site itself (not its check)? Read as it is drawn: its document parsed (a site full of
+    /// ads may never reach "complete": Ranobes stayed "interactive" after its check was answered, and the sheet waited
+    /// for good), titled, not the check's title or markup, and with a body.
+    private func pageIsClear(_ done: @escaping (Bool) -> Void) {
+        web.evaluateJavaScript("JSON.stringify([document.readyState, document.title, (document.querySelector('#challenge-form, #cf-challenge-running, .cf-turnstile, #challenge-stage, iframe[src*=\"challenges.cloudflare.com\"], #cf-chl-widget') ? 'challenge' : 'ok'), (document.body ? document.body.innerText.length : 0)])") { v, _ in
+            guard let s = v as? String, let d = s.data(using: .utf8), let p = try? JSONSerialization.jsonObject(with: d) as? [Any], p.count == 4,
+                  let state = p[0] as? String, let title = p[1] as? String, let mark = p[2] as? String else { done(false); return }
             let isCheck = Fetcher.isCheckTitle(title) || mark == "challenge"
-            if state == "complete", !title.isEmpty, !isCheck, ((p[3] as? NSNumber)?.intValue ?? 0) > 80 {
+            done(state != "loading" && !title.isEmpty && !isCheck && ((p[3] as? NSNumber)?.intValue ?? 0) > 80)
+        }
+    }
+
+    private func look() {
+        // two looks in a row (the first look can land on the empty page before the check draws itself, which closed
+        // the sheet before it was answered)
+        pageIsClear { [weak self] ok in
+            guard let self = self else { return }
+            if ok {
                 self.clear += 1
                 if self.clear >= 2 { self.finish(true) }
             } else {
@@ -136,12 +147,17 @@ private final class GateController: UIViewController, WKNavigationDelegate, UIAd
         }
     }
 
-    @objc private func close() { finish(mode == .signIn) }
+    /// «إلغاء» after the check was answered (the site's own page is showing) counts as passed: the owner answered it and
+    /// closed the sheet himself, which once ended in «the check is not complete» and a blocked site.
+    @objc private func close() {
+        guard mode == .check else { finish(true); return }
+        pageIsClear { [weak self] ok in self?.finish(ok) }
+    }
 
-    /// Swiping the sheet down closes it too: it counts as the same as the cancel button, so the waiting download
-    /// is answered and the next check can open.
+    /// Swiping the sheet down closes it too, the same as the button.
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        finish(mode == .signIn, dismissed: true)
+        guard mode == .check else { finish(true, dismissed: true); return }
+        pageIsClear { [weak self] ok in self?.finish(ok, dismissed: true) }
     }
 
     deinit { poll?.invalidate() }

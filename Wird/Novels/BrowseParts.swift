@@ -241,8 +241,12 @@ final class RemoteImages {
             r.setValue("image/webp,image/jpeg,image/png,*/*;q=0.5", forHTTPHeaderField: "Accept")
             if let host = u.host { r.setValue("https://" + host.split(separator: ".").suffix(2).joined(separator: ".") + "/", forHTTPHeaderField: "Referer") }
             guard let (d, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200, !d.isEmpty else { continue }
+            // a site's check answers with its own page (status 200 on some): that is no picture
+            if let t = resp.mimeType, !t.hasPrefix("image/"), t != "application/octet-stream" { break }
             return d
         }
+        // sites asked for through the browser (their check covers pictures too): the picture from the site's own page
+        if await WebFetcher.wants(u) { return await WebFetcher.shared.picture(u) }
         return nil
     }
 

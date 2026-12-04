@@ -13,7 +13,6 @@ enum EpubExport {
         var from = 1
         var to = 1
         var groupBy = "volumes"    // volumes · hundreds · none
-        var serverFile = false     // the whole novel as the server's finished file (ServerFirst): faster, but without the Jalees look (font, volumes), so off unless chosen; the chapters still come from the server
     }
 
     /// Builds the file; `progress` gets a short line now and then. Returns its address in the temporary folder.
@@ -27,17 +26,23 @@ enum EpubExport {
         default: break
         }
         guard !list.isEmpty else { throw NovelError.message("ما فيه فصول تنصدّر") }
-        // the server first: the chapters its archive holds come in batches of 60 before the site is asked for the rest
-        if ServerFirst.usable {
-            progress("آخذ الفصول من سيرفرك")
-            _ = await ServerFirst.fillMany(list, novel: novel) { _ in progress("آخذ الفصول من سيرفرك") }
-        }
 
-        // the text of each chapter: saved ones at once, the rest from the site, four at a time
+        // the text of each chapter: what is on the phone at once, then the server's archive in a few large batches, then
+        // the site for what is left (four at a time). The phone builds the file either way, so it always has the Jalees
+        // look (Thmanyah, volumes, your replacement rules); the server only makes the chapters arrive fast (2.5.1: the
+        // server's own file had none of that, and the server's chapters came 60 at a time and were all saved on the phone).
         var texts: [Int: ChapterText] = [:]
-        // 2.5: what is on the phone is taken at once, in one pass, without waiting in line with the chapters that must
-        // come from the site (the built-in sample is made each time)
         if novel.source != "sample" { for ch in list { if let t = Novels.shared.stored(ch.id) { texts[ch.id] = t } } }
+        if ServerFirst.usable {
+            let lacking = list.filter { texts[$0.id] == nil && !$0.locked }
+            if !lacking.isEmpty {
+                progress("آخذ الفصول من سيرفرك")
+                let got = await ServerFirst.texts(lacking, novel: novel) { n in progress("آخذ الفصول من سيرفرك: \(n) من \(lacking.count)") }
+                for (k, v) in got { texts[k] = v }
+                NSLog("jalees export: %d of %d chapters from the server", got.count, lacking.count)
+            }
+        }
+        if Task.isCancelled { throw CancellationError() }
         let todo = list.filter { texts[$0.id] == nil }
         var done = texts.count
         var failed = 0     // chapters that would not download: counted, and told to the user at the end
@@ -390,16 +395,13 @@ struct EpubExportSheet: View {
                 }
             }
             if o.scope == "all" && saved < all.count {
-                Text("الفصول غير المحمّلة (\(all.count - saved)) تنجاب من الموقع أول، وتبقى محفوظة بعدها.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
+                Text(ServerLink.isOn
+                     ? "الفصول اللي مو على جوالك (\(all.count - saved)) تجي من سيرفرك دفعة وحدة، واللي ما عنده من الموقع."
+                     : "الفصول غير المحمّلة (\(all.count - saved)) تنجاب من الموقع أول، وتبقى محفوظة بعدها.")
+                    .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
             }
             JLabel(text: "المحتويات")
             JSeg(options: [("volumes", "مثل المجلدات"), ("hundreds", "كل 100 فصل"), ("none", "قائمة وحدة")], value: $o.groupBy)
-            // ServerFirst: the whole novel can come as the server's finished file
-            if ServerLink.isOn && o.scope == "all" {
-                Toggle("خذ الملف جاهز من سيرفرك", isOn: $o.serverFile).tint(Color(L.primary)).font(JFont.body(15))
-                Text(o.serverFile ? "أسرع، بس شكله أبسط (بدون خط ثمانية وتجميع المجلدات). لو السيرفر ما عنده الرواية كاملة، جليس يبني الملف بشكله هو." : "جليس يبني الملف بشكله، وياخذ الفصول من السيرفر لو عنده.")
-                    .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
-            }
             if busy {
                 HStack(spacing: 8) { ProgressView(); Text(status).font(JFont.body(14)).foregroundStyle(Color(L.ink2)) }
                 Button("إيقاف") { job?.cancel(); busy = false }.buttonStyle(JButtonStyle(look: L, small: true))
@@ -418,13 +420,6 @@ struct EpubExportSheet: View {
         missing = ""
         job = Task { @MainActor in
             do {
-                // the server's own file, when it holds the whole novel (ServerFirst.serverEpubFits: the whole novel, not the Jalees look)
-                if ServerFirst.serverEpubFits(scope: o.scope, wantsJaleesLook: !o.serverFile, serverComplete: true),
-                   let file = await ServerFirst.epub(for: novel, progress: { s in status = s }) {
-                    busy = false
-                    Share.files([file])
-                    return
-                }
                 var failed = 0
                 let url = try await EpubExport.build(novel, options: o, progress: { s in status = s }, skipped: { failed = $0 })
                 busy = false

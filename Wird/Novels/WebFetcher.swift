@@ -110,20 +110,49 @@ final class WebFetcher: NSObject, WKNavigationDelegate {
 
     struct Answer { let code: Int; let body: String }
 
-    /// The page's status and text, made from inside a page of the same site.
-    func fetch(_ url: URL, method: String, json: Any?, headers: [String: String]) async throws -> Answer {
-        await acquire()
-        defer { release() }
-        guard let host = url.host, let scheme = url.scheme else { throw NovelError.network("رابط غير صالح") }
+    /// A page of the address's site open in the web view (its home page, once), so requests go out from it.
+    private func standOn(_ url: URL) async -> WKWebView? {
+        guard let host = url.host, let scheme = url.scheme else { return nil }
         let w = ensure()
         let here = "\(scheme)://\(host)"
         if origin != here || w.url == nil {
-            guard let home = URL(string: here + "/") else { throw NovelError.network("رابط غير صالح") }
+            guard let home = URL(string: here + "/") else { return nil }
             await load(home, in: w)
             // the site may have sent us to another host (ranobes.top to ranobes.net): requests are made from where we are
             origin = w.url.flatMap { u in u.host.map { (u.scheme ?? "https") + "://" + $0 } } ?? here
             NSLog("jalees ranobes: browser page %@ opened (host %@)", url.host ?? "", origin == here ? "same" : "moved")
         }
+        return w
+    }
+
+    /// A picture of the site (a cover), asked for from the site's own page, for the sites whose check covers their
+    /// pictures too: on the owner's network Ranobes answered every cover with its check, and the lists stood without
+    /// covers. Only a picture comes back (anything else, the check's page, is nil).
+    func picture(_ url: URL) async -> Data? {
+        await acquire()
+        defer { release() }
+        guard let w = await standOn(url) else { return nil }
+        let script = """
+        const c = new AbortController(); const t = setTimeout(() => c.abort(), 20000);
+        try {
+          const r = await fetch(u, { credentials: 'include', signal: c.signal });
+          const ty = r.headers.get('content-type') || '';
+          if (r.status !== 200 || !ty.startsWith('image/')) return '';
+          const b = new Uint8Array(await r.arrayBuffer()); let s = '';
+          for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+          return btoa(s);
+        } finally { clearTimeout(t); }
+        """
+        guard let v = try? await w.callAsyncJavaScript(script, arguments: ["u": url.absoluteString], in: nil, contentWorld: .page),
+              let s = v as? String, !s.isEmpty else { return nil }
+        return Data(base64Encoded: s)
+    }
+
+    /// The page's status and text, made from inside a page of the same site.
+    func fetch(_ url: URL, method: String, json: Any?, headers: [String: String]) async throws -> Answer {
+        await acquire()
+        defer { release() }
+        guard let w = await standOn(url) else { throw NovelError.network("رابط غير صالح") }
         var body: Any = NSNull()
         if method.uppercased() == "POST", let j = json, let d = try? JSONSerialization.data(withJSONObject: j), let s = String(data: d, encoding: .utf8) { body = s }
         var hs = headers

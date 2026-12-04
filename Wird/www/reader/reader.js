@@ -132,14 +132,17 @@
     var label = ch.label;
     var latin = label && /^الفصل\s+/.test(label) && !/[؀-ۿ]/.test((ch.title || '') + ' ' + (ch.paras[0] || '') + ' ' + (ch.paras[1] || ''));
     if (latin) label = label.replace(/^الفصل\s+/, 'Chapter ');
-    if (!P.hideHead) h += '<header class="ch' + (latin ? ' lt' : '') + '">' + (label ? '<div class="n">' + esc(label) + '</div>' : '') + (ch.title ? '<div class="t">' + esc(ch.title) + '</div>' : '') + '</header>';
+    /* a book with its own look (an EPUB): no heading of Jalees's (its contents' name is not in the book's text); its own
+       first heading where it was, as the book draws it, like Apple Books */
+    if (ch.look) h += ch.look.t && ch.title ? '<header class="ch bk"><div class="bt" style="' + lookCSS(ch.look.t) + '">' + esc(ch.title) + '</div></header>' : '<div class="ch-gap"></div>';
+    else if (!P.hideHead) h += '<header class="ch' + (latin ? ' lt' : '') + '">' + (label ? '<div class="n">' + esc(label) + '</div>' : '') + (ch.title ? '<div class="t">' + esc(ch.title) + '</div>' : '') + '</header>';
     else h += '<div class="ch-gap"></div>';
     h += '<article class="body">';
     for (var i = 0; i < ch.paras.length; i++) {
       var t = ch.paras[i];
       if (t.indexOf('￼img:') === 0) { h += '<p data-i="' + i + '" class="pic"><img src="' + esc(t.slice(5)) + '" alt="" loading="lazy"></p>'; continue; }
-      var k = kind(t), ar = /[؀-ۿ]/.test(t);
-      h += '<p data-i="' + i + '" class="' + [k, ar ? 'ar' : 'lt'].join(' ').trim() + '"></p>';
+      var k = kind(t), ar = /[؀-ۿ]/.test(t), lk = ch.look && ch.look.p ? ch.look.p[String(i)] : null;
+      h += '<p data-i="' + i + '" class="' + [k, ar ? 'ar' : 'lt', lk ? 'bk' : ''].join(' ').trim() + '"' + (lk ? ' style="' + lookCSS(lk) + '"' : '') + '></p>';
     }
     h += '</article><footer class="end"><div class="rule"></div>';
     var meta = [];
@@ -156,12 +159,28 @@
     h += '</footer>';
     return h;
   }
+  /* a paragraph's look from its book: size against the reader's own (kept between 0.8 and 1.8 of it), alignment, weight, slant */
+  function lookCSS(o) {
+    if (!o) return '';
+    var s = '';
+    if (o.z) s += 'font-size:' + Math.max(0.8, Math.min(1.8, +o.z || 1)) + 'em;';
+    if (o.a === 'c') s += 'text-align:center;text-align-last:center;text-indent:0;';
+    else if (o.a === 'e') s += 'text-align:end;text-align-last:end;text-indent:0;';
+    if (o.b) s += 'font-weight:700;';
+    if (o.i) s += 'font-style:italic;';
+    return s;
+  }
   function makeSec(ch) {
     /* an EPUB section brings its footnotes as a last paragraph «￼notes:{json}» (Epub.swift): they are not text to read */
     var lastP = ch.paras.length ? ch.paras[ch.paras.length - 1] : '';
     if (typeof lastP === 'string' && lastP.indexOf('￼notes:') === 0) {
       try { ch.notes = JSON.parse(lastP.slice(7)); } catch (e) { ch.notes = ch.notes || {}; }
       ch.paras = ch.paras.slice(0, -1);
+    }
+    /* 2.5.1: an EPUB section's own look (sizes, alignment, weight as the book sets them), riding with its notes */
+    if (ch.notes && typeof ch.notes._look === 'string') {
+      try { ch.look = JSON.parse(ch.notes._look); } catch (e) { ch.look = null; }
+      delete ch.notes._look;
     }
     var el = document.createElement('section');
     el.className = 'chap'; el.setAttribute('data-id', ch.id); el.innerHTML = secHTML(ch);

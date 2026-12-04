@@ -412,6 +412,14 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
     }
 
     /// Runs one function of a site definition over a downloaded page.
+    /// The same, on the page drawn with its own stylesheets (SourceRunRendered): an EPUB section's look.
+    func runRendered(_ site: String, _ fn: String, html: String, url: String) async throws -> Any {
+        let v = try await call("return await SourceRunRendered(site, fn, html, url)", ["site": site, "fn": fn, "html": html, "url": url])
+        if let d = v as? [String: Any], let e = d["error"] as? String { throw NovelError.parse((d["detail"] as? String) ?? e) }
+        guard let out = v else { throw NovelError.parse("empty") }
+        return out
+    }
+
     func run(_ site: String, _ fn: String, html: String, url: String) async throws -> Any {
         let v = try await call("return SourceRun(site, fn, html, url)", ["site": site, "fn": fn, "html": html, "url": url])
         if let d = v as? [String: Any], let e = d["error"] as? String {
@@ -832,7 +840,8 @@ final class Novels: ObservableObject {
     /// The chapter's text: the saved copy when there is one, otherwise from the site (and then saved).
     func text(_ ch: ChapterRow, source: String, refresh: Bool = false) async throws -> ChapterText {
         // (the built-in sample is made fresh each time: its English copy for the simulator's English-book checks)
-        if !refresh, source != "sample", let t = stored(ch.id) { return t }
+        // (an EPUB section kept before 2.5.1 is read once more from its book, for the book's own look)
+        if !refresh, source != "sample", let t = stored(ch.id), source != "epub" || EpubStore.hasLook(t) { return t }
         if let running = loading[ch.id] { return try await running.value }
         let task = Task<ChapterText, Error> { [db] in
             let t: ChapterText

@@ -110,6 +110,8 @@ struct RootView: View {
             Reminder.sync()
             WidgetFeed.update()
             Task { await ServerLink.backupIfDue() }
+            // commenters the server renamed (women's first names left the pools): once a run
+            Task { await CommenterNames.syncRenames() }
             // new chapters: at most once an hour when Jalees comes up
             Task { await NewChapters.checkIfDue() }
             // links shared from Safari while Jalees was closed

@@ -29,6 +29,10 @@ body{margin:0;background:var(--bg);color:var(--fg);
 header.ch{text-align:center;margin:7vh 0 2.4em;letter-spacing:0;word-spacing:0}
 header.ch .n{font-family:var(--head),var(--font),serif;font-weight:700;font-size:1.95em;line-height:1.3}
 header.ch .t{font-family:var(--head),var(--font),serif;font-weight:700;font-size:1.02em;line-height:1.5;margin-top:.5em}
+/* 2.5.1: an EPUB section draws its own first heading as the book does (lookCSS sets its size, alignment and weight) */
+header.ch.bk{text-align:start;margin:calc(var(--top) * .4) 0 1em}
+header.ch.bk .bt{font-family:var(--font),serif;font-weight:400;font-size:1em;line-height:inherit}
+html.paged header.ch.bk{margin-top:calc(var(--top) * .4)}
 #body p{margin:0 0 var(--gap)}
 #body p.sys{border:1px solid var(--line);background:var(--tint);border-radius:14px;padding:.55em .85em;text-align:start}
 #body p.sep{text-align:center;color:var(--soft);letter-spacing:.3em;margin:1.4em 0}

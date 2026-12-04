@@ -45,13 +45,62 @@ enum CommenterNames {
         ready = true
         DB.shared.run("CREATE TABLE IF NOT EXISTS commenter_names(scope TEXT NOT NULL, author TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(scope, author))")
         DB.shared.run("CREATE UNIQUE INDEX IF NOT EXISTS commenter_names_unique ON commenter_names(scope, name)")
+        DB.shared.run("CREATE TABLE IF NOT EXISTS commenter_renames(scope TEXT NOT NULL, old TEXT NOT NULL, new TEXT NOT NULL, PRIMARY KEY(scope, old))")
+    }
+
+    // MARK: retired first names (2.5.1)
+
+    /// A name whose first word left the pools: women's names (a man the app called Suad was wrong) and a few used for both.
+    static func isRetired(_ name: String) -> Bool {
+        CommenterNamePools.retired.contains(String(name.split(separator: " ").first ?? ""))
+    }
+
+    /// A stored name as it reads now (server/names.js currentIn does the same): one this phone gave from a retired first name
+    /// is given again, once, and kept; one that came from the server takes the server's new name (syncRenames); else its
+    /// first name is swapped for a man's chosen by the old name, so a retired name never shows.
+    static func current(_ who: String, scopes: [String], lang: String = "ar") -> String {
+        guard isRetired(who) else { return who }
+        ensure()
+        let db = DB.shared
+        for scope in scopes {
+            if let n = db.query("SELECT new FROM commenter_renames WHERE scope=? AND old=?", [scope, who]).first?.str("new"), !n.isEmpty { return n }
+            if let a = db.query("SELECT author FROM commenter_names WHERE scope=? AND name=?", [scope, who]).first?.str("author"), !a.isEmpty {
+                let used = Set(db.query("SELECT name FROM commenter_names WHERE scope=?", [scope]).map { $0.str("name") })
+                let n = pick(lang: lang, key: scope + "|" + a, used: used)
+                db.run("UPDATE commenter_names SET name=? WHERE scope=? AND author=?", [n, scope, a])
+                db.run("INSERT OR REPLACE INTO commenter_renames(scope, old, new) VALUES(?,?,?)", [scope, who, n])
+                usedCache[scope] = nil
+                return n
+            }
+        }
+        let p = pools(lang)
+        var parts = who.split(separator: " ").map(String.init)
+        parts[0] = p.first[Int(fnv("renamed|" + who) % UInt32(p.first.count))]
+        return parts.joined(separator: " ")
+    }
+
+    private static var renamesAsked = false
+
+    /// The server's renamed commenters (once a run, when a server is set): the comments that came from it show the same new
+    /// names the server now sends.
+    static func syncRenames() async {
+        guard !renamesAsked, ServerLink.isOn else { return }
+        renamesAsked = true
+        guard let d = try? await ServerLink.request("/names/renamed", timeout: 20),
+              let all = (try? JSONSerialization.jsonObject(with: d)) as? [String: [String: String]] else { renamesAsked = false; return }
+        ensure()
+        DB.shared.transaction {
+            for (scope, map) in all { for (old, new) in map { DB.shared.run("INSERT OR REPLACE INTO commenter_renames(scope, old, new) VALUES(?,?,?)", [scope, old, new]) } }
+        }
     }
 
     /// The writer's name on this scope: given once, kept for good.
     static func name(scope: String, author: String, lang: String = "ar") -> String {
         ensure()
         let db = DB.shared
-        if let n = db.query("SELECT name FROM commenter_names WHERE scope=? AND author=?", [scope, author]).first?.str("name"), !n.isEmpty { return n }
+        if let n = db.query("SELECT name FROM commenter_names WHERE scope=? AND author=?", [scope, author]).first?.str("name"), !n.isEmpty {
+            return isRetired(n) ? current(n, scopes: [scope], lang: lang) : n
+        }
         var used = usedCache[scope] ?? Set(db.query("SELECT name FROM commenter_names WHERE scope=?", [scope]).map { $0.str("name") })
         let n = pick(lang: lang, key: scope + "|" + author, used: used)
         db.run("INSERT OR IGNORE INTO commenter_names(scope, author, name) VALUES(?,?,?)", [scope, author, n])

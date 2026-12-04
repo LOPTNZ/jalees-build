@@ -125,4 +125,29 @@ final class EpubStructureTests: XCTestCase {
         XCTAssertTrue(pics[1].hasSuffix("/OEBPS/Images/tiny.png"))
         XCTAssertTrue(paras.contains("Text"))
     }
+
+    /// 2.5.1: a section drawn with its book's stylesheet gives each paragraph the book's look (a centred line, a big bold
+    /// one, a heading the book keeps as small as its text and at the start), sizes against the book's usual paragraph
+    func testTheBooksOwnLookComesWithTheParagraphs() async throws {
+        let html = """
+        <html dir="rtl"><head><style>
+        body { font-size: 14px } p { font-size: 1em } .c { text-align: center } h3 { font-size: 1em; font-weight: normal; text-align: right }
+        .big { font-size: 1.5em; font-weight: bold }
+        </style></head><body><h3>(كلمة موجهة من المؤلف)</h3><p>نص أول طويل نوعًا ما ليكون هو الحجم الغالب في الصفحة.</p>
+        <p class="c">١</p><p class="big">سطر كبير</p><p>نص ثانٍ طويل أيضًا حتى يغلب حجمه.</p></body></html>
+        """
+        let (title, paras, look) = try await EpubStore.paragraphsWithLook(html: html, url: page) { _ in nil }
+        XCTAssertEqual(title, "(كلمة موجهة من المؤلف)")
+        XCTAssertEqual(paras.count, 4)
+        XCTAssertEqual(paras.first, "نص أول طويل نوعًا ما ليكون هو الحجم الغالب في الصفحة.")
+        let p = (look?["p"] as? [String: Any]) ?? [:]
+        func at(_ i: Int) -> [String: Any]? { p[String(i)] as? [String: Any] }
+        XCTAssertNil(at(0), "the usual paragraph has no look of its own")
+        XCTAssertEqual(at(1)?["a"] as? String, "c", "«١» centred, as the book does")
+        XCTAssertEqual((at(2)?["z"] as? NSNumber)?.doubleValue ?? 0, 1.5, accuracy: 0.01)
+        XCTAssertEqual((at(2)?["b"] as? NSNumber)?.intValue, 1)
+        let t = look?["t"] as? [String: Any]
+        XCTAssertNotNil(t, "the title was the first paragraph: its look comes apart")
+        XCTAssertNil(t?["z"]); XCTAssertNil(t?["b"]); XCTAssertNil(t?["a"])
+    }
 }

@@ -819,75 +819,35 @@ struct DownloadsTab: View {
     var visit = 0
     @ObservedObject private var downloads = Downloads.shared
     @State private var rows: [[String: Any]] = []
+    /// chapters waiting in the download queue, per novel (the novel downloading now shows its own progress)
+    @State private var queued: [Int: Int] = [:]
 
     var body: some View {
         VStack(spacing: 0) {
             // the title above the list, where every other tab has it (inside the list it sat 60 points lower: QA #9)
             NovelTabHeader(title: "التحميلات", look: look).padding(.horizontal, 20).padding(.top, 8)
-        List {
-            if downloads.active {
-                Section {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("يحمّل الحين · باقي \(downloads.waiting.count)").font(JFont.body(15))
-                            // ServerFirst: how many came from your server instead of the site
-                            if downloads.fromServer > 0 {
-                                Text("من سيرفرك: {}".tr.replacingOccurrences(of: "{}", with: "\(downloads.fromServer)")).font(JFont.body(12.5)).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        Button("إيقاف") { downloads.cancel() }.foregroundStyle(Color(look.primary))
-                    }
-                    .listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
-                }
-            }
-            Section {
+            List {
+                // 2.5.1: what is on the phone at a glance, and the download running now (the tab was a bare list of names)
+                Section { summary }
                 if rows.isEmpty {
-                    Text("ما فيه فصول محفوظة بعد. من صفحة أي رواية في مكتبتك: «على جوالك ← حمّل الكل» أو «حمّل الجديد».").font(JFont.body(14)).foregroundStyle(Color(look.ink2)).listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
-                }
-                ForEach(rows.indices, id: \.self) { i in
-                    let r = rows[i]
-                    // 2.5: a novel taken out of the library keeps its downloads here (NovelShelf.remove)
-                    let inLibrary = !r.str("book").isEmpty && Library.shared.state.book(r.str("book")) != nil
-                    Button { NovelBridge.showPage(novel: r.int("id"), book: inLibrary ? r.str("book") : "", openIndex: nil) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(r.str("title")).font(JFont.body(16, .semibold)).foregroundStyle(Color(look.ink))
-                                Text("\(r.int("saved")) فصل محفوظ من \(r.int("total"))").font(JFont.body(13)).foregroundStyle(Color(look.ink2))
-                                // 2.5: what is left to read without a connection, and one that is no longer a library book
-                                if r.int("unread") > 0 || !inLibrary {
-                                    HStack(spacing: 6) {
-                                        if r.int("unread") > 0 { Text("تقدر تقرأ \(r.int("unread")) بدون نت").foregroundStyle(Color(look.primary)) }
-                                        if !inLibrary { Text("مو في مكتبتك").foregroundStyle(Color(look.ink2)) }
-                                    }
-                                    .font(JFont.body(12.5))
-                                }
-                            }
-                            Spacer()
-                            Text(NovelOffline.size(r.int("bytes"))).font(JFont.body(13)).foregroundStyle(Color(look.ink2)).monospacedDigit()
+                    Section {
+                        VStack(spacing: 10) {
+                            Image(systemName: "arrow.down.circle").font(.system(size: 34, weight: .light)).foregroundStyle(Color(look.primary))
+                            Text("ما فيه روايات محمّلة بعد").font(JFont.body(16, .semibold)).foregroundStyle(Color(look.ink))
+                            Text("من صفحة أي رواية في مكتبتك: «على جوالك ← حمّل الكل» أو «حمّل الجديد»، وتقرأها بعدها بدون نت.")
+                                .font(JFont.body(13.5)).foregroundStyle(Color(look.ink2)).multilineTextAlignment(.center)
                         }
+                        .frame(maxWidth: .infinity).padding(.vertical, 18)
+                        .listRowBackground(Color(look.surface))
                     }
-                    .accessibilityIdentifier("downloaded-novel")
-                    .listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
-                    .swipeActions {
-                        Button("احذف المحفوظ", role: .destructive) { drop(r.int("id"), readOnly: false) }
-                    }
-                    // 2.5: read it straight away (what is saved opens without a connection), or take off what was read
-                    .contextMenu {
-                        Button { NovelBridge.openReader(novel: r.int("id"), book: inLibrary ? r.str("book") : nil, index: nil, chapter: nil, paragraph: nil) } label: {
-                            Label("اقرأ", systemImage: "book")
-                        }
-                        Button(role: .destructive) { drop(r.int("id"), readOnly: true) } label: { Label("احذف تحميل المقروء", systemImage: "checkmark.circle") }
-                        Button(role: .destructive) { drop(r.int("id"), readOnly: false) } label: { Label("احذف المحفوظ", systemImage: "trash") }
+                } else {
+                    Section {
+                        ForEach(rows.indices, id: \.self) { i in card(rows[i]) }
+                    } header: {
+                        Text("الروايات").font(JFont.body(13, .semibold)).foregroundStyle(Color(look.ink2))
                     }
                 }
-            } header: {
-                // 2.5: how much the downloads take on the phone, all together
-                let all = rows.reduce(0) { $0 + $1.int("bytes") }
-                Text(rows.isEmpty ? "المحفوظ على جوالك" : "المحفوظ على جوالك · " + NovelOffline.size(all))
             }
-        }
         }
         .scrollContentBackground(.hidden)
         // room for the floating tab bar under the last row
@@ -905,15 +865,162 @@ struct DownloadsTab: View {
         .onReceive(downloads.$waiting) { w in if w.isEmpty || w.count % 10 == 0 { load() } }
     }
 
+    // MARK: the top card
+
+    private var summary: some View {
+        let bytes = rows.reduce(0) { $0 + $1.int("bytes") }
+        let offline = rows.reduce(0) { $0 + $1.int("unread") }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 0) {
+                stat(NovelOffline.size(bytes), "على جوالك")
+                divider
+                stat("\(rows.count)", rows.count == 1 ? "رواية" : "روايات")
+                divider
+                stat("\(offline)", "فصل تقرأه بدون نت")
+            }
+            if downloads.active {
+                let total = downloads.done + downloads.waiting.count
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("يحمّل الحين · باقي \(downloads.waiting.count)").font(JFont.body(14, .medium)).foregroundStyle(Color(look.ink))
+                        Spacer(minLength: 0)
+                        Button("إيقاف") { downloads.cancel() }.font(JFont.body(14, .medium)).foregroundStyle(Color(look.primary)).buttonStyle(.plain)
+                    }
+                    ProgressView(value: Double(downloads.done), total: Double(max(1, total))).tint(Color(look.primary))
+                    // ServerFirst: how many came from your server instead of the site
+                    if downloads.fromServer > 0 {
+                        Text("من سيرفرك: {}".tr.replacingOccurrences(of: "{}", with: "\(downloads.fromServer)")).font(JFont.body(12.5)).foregroundStyle(Color(look.ink2))
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(.vertical, 8)
+        .listRowBackground(Color(look.surface))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("downloads-summary")
+    }
+
+    private var divider: some View { Rectangle().fill(Color(look.line)).frame(width: 1, height: 34) }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value).font(JFont.display(20, .bold)).foregroundStyle(Color(look.ink)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(JFont.body(12)).foregroundStyle(Color(look.ink2)).lineLimit(2).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: one novel
+
+    private func card(_ r: [String: Any]) -> some View {
+        // 2.5: a novel taken out of the library keeps its downloads here (NovelShelf.remove)
+        let book = r.str("book").isEmpty ? nil : Library.shared.state.book(r.str("book"))
+        let saved = r.int("saved"), total = max(r.int("total"), saved), waitingHere = queued[r.int("id")] ?? 0
+        return Button { NovelBridge.showPage(novel: r.int("id"), book: book == nil ? "" : r.str("book"), openIndex: nil) } label: {
+            HStack(alignment: .top, spacing: 14) {
+                cover(r, book: book)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(r.str("title")).font(JFont.body(16, .semibold)).foregroundStyle(Color(look.ink)).lineLimit(2).multilineTextAlignment(.leading)
+                    bar(saved, total)
+                    Text("\(saved) فصل محفوظ من \(total)")
+                        .font(JFont.body(12.5)).foregroundStyle(Color(look.ink2)).monospacedDigit()
+                    HStack(spacing: 6) {
+                        if waitingHere > 0 {
+                            Label("يحمّل · باقي \(waitingHere)", systemImage: "arrow.down.circle").foregroundStyle(Color(look.primary))
+                        } else if r.int("unread") > 0 {
+                            Text("تقدر تقرأ \(r.int("unread")) بدون نت").foregroundStyle(Color(look.primary))
+                        } else {
+                            Text("قريت كل المحفوظ").foregroundStyle(Color(look.ink2))
+                        }
+                        Text("·").foregroundStyle(Color(look.ink2))
+                        Text(NovelOffline.size(r.int("bytes"))).foregroundStyle(Color(look.ink2)).monospacedDigit()
+                    }
+                    .font(JFont.body(12.5)).lineLimit(1)
+                    if book == nil {
+                        Text("مو في مكتبتك").font(JFont.body(11.5, .medium)).foregroundStyle(Color(look.ink2))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Capsule().fill(Color(look.line).opacity(0.6)))
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("downloaded-novel")
+        .listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
+        .swipeActions {
+            Button("احذف المحفوظ", role: .destructive) { drop(r.int("id"), readOnly: false) }
+            Button("اقرأ") { read(r, book: book) }.tint(Color(look.primary))
+        }
+        // read it straight away (what is saved opens without a connection), or take off what was read
+        .contextMenu {
+            Button { read(r, book: book) } label: { Label("اقرأ", systemImage: "book") }
+            Button(role: .destructive) { drop(r.int("id"), readOnly: true) } label: { Label("احذف تحميل المقروء", systemImage: "checkmark.circle") }
+            Button(role: .destructive) { drop(r.int("id"), readOnly: false) } label: { Label("احذف المحفوظ", systemImage: "trash") }
+        }
+    }
+
+    @ViewBuilder private func cover(_ r: [String: Any], book: Book?) -> some View {
+        Group {
+            if let b = book {
+                BookCover(book: b, radius: 6, marks: false)
+            } else {
+                RemoteImage(url: r.str("cover")) {
+                    ZStack {
+                        Color(look.line)
+                        Image(systemName: "book.closed").foregroundStyle(Color(look.ink2))
+                    }
+                }
+            }
+        }
+        .frame(width: 56, height: 84)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .shadow(color: .black.opacity(look.dark ? 0.35 : 0.12), radius: 3, y: 1)
+    }
+
+    /// saved of all the novel's chapters (from the right in Arabic)
+    private func bar(_ saved: Int, _ total: Int) -> some View {
+        let f = total > 0 ? min(1, Double(saved) / Double(total)) : 0
+        return Capsule().fill(Color(look.line)).frame(height: 5)
+            .overlay(alignment: .leading) {
+                GeometryReader { g in Capsule().fill(Color(look.primary)).frame(width: max(5, g.size.width * f)) }
+            }
+            .accessibilityHidden(true)
+    }
+
+    private func read(_ r: [String: Any], book: Book?) {
+        NovelBridge.openReader(novel: r.int("id"), book: book == nil ? nil : r.str("book"), index: nil, chapter: nil, paragraph: nil)
+    }
+
     private func load() {
         // (an EPUB's sections are read from its file: they are not downloads; the built-in sample shows only in the
-        // simulator's checks)
+        // simulator's checks). «unread»: saved chapters not read from the current one on (the chapters skipped before
+        // it are not «to read offline»: QA 2.5 #31)
         rows = DB.shared.query("""
-        SELECT n.id, n.title, n.book, n.total, COUNT(t.chapter) AS saved, COALESCE(SUM(LENGTH(t.paras)), 0) AS bytes,
-               SUM(CASE WHEN c.read=0 THEN 1 ELSE 0 END) AS unread
+        SELECT n.id, n.title, n.book, n.cover, n.total, COUNT(t.chapter) AS saved, COALESCE(SUM(LENGTH(t.paras)), 0) AS bytes,
+               SUM(CASE WHEN c.read=0 AND c.idx >= COALESCE((SELECT idx FROM chapters WHERE id=n.cur_chapter), 0) THEN 1 ELSE 0 END) AS unread
         FROM novels n JOIN chapters c ON c.novel = n.id JOIN texts t ON t.chapter = c.id
-        WHERE n.source != 'epub' GROUP BY n.id ORDER BY saved DESC
+        WHERE n.source != 'epub' GROUP BY n.id
         """)
+        var q: [Int: Int] = [:]
+        let w = downloads.waiting
+        if !w.isEmpty {
+            for chunk in stride(from: 0, to: w.count, by: 500).map({ Array(w[$0..<min(w.count, $0 + 500)]) }) {
+                let marks = chunk.map { _ in "?" }.joined(separator: ",")
+                for r in DB.shared.query("SELECT novel, COUNT(*) AS n FROM chapters WHERE id IN (\(marks)) GROUP BY novel", chunk.map { $0 as Any? }) { q[r.int("novel"), default: 0] += r.int("n") }
+            }
+        }
+        queued = q
+        // the one downloading now first, then the most left to read offline, then the most saved
+        rows.sort { a, b in
+            let (qa, qb) = (q[a.int("id")] ?? 0, q[b.int("id")] ?? 0)
+            if (qa > 0) != (qb > 0) { return qa > 0 }
+            if a.int("unread") != b.int("unread") { return a.int("unread") > b.int("unread") }
+            return a.int("saved") > b.int("saved")
+        }
     }
 
     /// Takes a novel's downloads (or only the chapters already read) off the phone; its book hears it.

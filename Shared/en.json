@@ -2322,5 +2322,11 @@
 "تسجّل وين وصلت برقم الصفحة، والتقديرات تُحسب من سرعتك.": "You log where you are by page number, and estimates are based on your pace.",
 "تسجّل وين وصلت برقم الفصل، والتقديرات تُحسب من سرعتك.": "You log where you are by chapter number, and estimates are based on your pace.",
 "صوت عربي أدق: مفتاح Gemini": "A truer Arabic voice: a Gemini key",
-"مجاني، من الإعدادات ← القراءة الصوتية": "Free, in Settings → Read aloud"
+"مجاني، من الإعدادات ← القراءة الصوتية": "Free, in Settings → Read aloud",
+"ما فيه روايات محمّلة بعد": "No downloaded novels yet",
+"من صفحة أي رواية في مكتبتك: «على جوالك ← حمّل الكل» أو «حمّل الجديد»، وتقرأها بعدها بدون نت.": "On any novel's page in your library: «On your phone → Download all» or «Download new», then read it offline.",
+"روايات": "novels",
+"فصل تقرأه بدون نت": "chapters to read offline",
+"يحمّل · باقي {}": "Downloading · {} left",
+"قريت كل المحفوظ": "All saved chapters read"
 }

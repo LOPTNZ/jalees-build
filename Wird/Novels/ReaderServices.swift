@@ -47,6 +47,11 @@ enum Comments {
         func fresh(_ c: [String: Any]) -> [String: Any] {
             var o = c
             if let w = c["who"] as? String, let n = CommenterNames.migrated(w, site: site, novel: novel) { o["who"] = n; migratedAny = true }
+            // a writer named from a retired first name (2.5.1) reads with the new name
+            if let w = o["who"] as? String, CommenterNames.isRetired(w) {
+                o["who"] = CommenterNames.current(w, scopes: [site, site + "/" + String(novel)])
+                migratedAny = true
+            }
             if let t = c["created"] as? String, !t.isEmpty { o["when"] = ago(t) }
             if let r = c["replies"] as? [[String: Any]] { o["replies"] = r.map(fresh) }
             return o

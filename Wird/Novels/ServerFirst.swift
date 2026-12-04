@@ -11,9 +11,10 @@ enum ServerFirst {
     /// opening chapters while it is unreachable does not wait for a timeout each time).
     static func shouldAsk(isOn: Bool, offlineUntil: Date, now: Date = Date()) -> Bool { isOn && now >= offlineUntil }
 
-    /// Whether the server's own EPUB can go to the reader as it is: the export is the whole novel, the server holds (nearly)
-    /// every open chapter, and the reader did not ask for the Jalees look (Thmanyah fonts, volumes) which only the phone builds.
-    static func serverEpubFits(scope: String, wantsJaleesLook: Bool, serverComplete: Bool) -> Bool { scope == "all" && !wantsJaleesLook && serverComplete }
+    /// The export's requests to the server: chapters split in batches of `size` (the server answers up to 1000 in one).
+    nonisolated static func exportBatches<T>(_ items: [T], size: Int = 500) -> [[T]] {
+        stride(from: 0, to: items.count, by: max(1, size)).map { Array(items[$0..<min(items.count, $0 + max(1, size))]) }
+    }
 
     // MARK: the breaker
 
@@ -70,18 +71,54 @@ enum ServerFirst {
         return await store(novel, wanted)
     }
 
-    /// For the EPUB export: the chapters that are not saved yet, from the server in batches (what it lacks stays for the site).
-    static func fillMany(_ chapters: [ChapterRow], novel: Novel, progress: @escaping (Int) -> Void) async -> Int {
+    /// For the EPUB export: the texts of these chapters from the server, 500 to a request and two requests at once, kept for
+    /// the file only (an export does not fill the phone with a thousand chapters it did not ask to keep). What the server
+    /// lacks is left out, and the export asks the site for it.
+    static func texts(_ chapters: [ChapterRow], novel: Novel, progress: @escaping (Int) -> Void) async -> [Int: ChapterText] {
         // a file or the sample has no site address the server could hold (and the file's id is not the server's business)
-        guard usable, RemovalPlan.followable(novel.source), archived(novel.url) else { return 0 }
-        var todo = chapters.filter { !$0.saved && !$0.locked }, got = 0
-        while !todo.isEmpty, usable, archived(novel.url), !Task.isCancelled {
-            let batch = Array(todo.prefix(60))
-            todo.removeFirst(batch.count)
-            got += await store(novel, batch).count
-            progress(got)
+        guard usable, RemovalPlan.followable(novel.source), archived(novel.url), !chapters.isEmpty else { return [:] }
+        var out: [Int: ChapterText] = [:]
+        await withTaskGroup(of: [Int: ChapterText].self) { group in
+            var it = exportBatches(chapters).makeIterator()
+            func next() {
+                guard let b = it.next() else { return }
+                group.addTask { @MainActor in await exportBatch(b, novel: novel) }
+            }
+            next(); next()
+            for await got in group {
+                out.merge(got) { a, _ in a }
+                progress(out.count)
+                if !Task.isCancelled, usable { next() }
+            }
         }
-        return got
+        return out
+    }
+
+    /// One batch of the export: asked again for what a size cap cut off (an older server answers 60 at a time), never for
+    /// what it said it lacks.
+    private static func exportBatch(_ wanted: [ChapterRow], novel: Novel) async -> [Int: ChapterText] {
+        var left = wanted, out: [Int: ChapterText] = [:]
+        while !left.isEmpty, usable, !Task.isCancelled {
+            let byURL = Dictionary(left.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
+            let body = try? JSONSerialization.data(withJSONObject: ["url": novel.url, "urls": left.map(\.url), "comments": false, "export": true])
+            do {
+                let d = try await ServerLink.request("/chapters", method: "POST", body: body, timeout: 300)
+                guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { break }
+                var answered = Set<String>((o["missing"] as? [String]) ?? [])
+                for c in (o["chapters"] as? [[String: Any]]) ?? [] {
+                    guard let url = c["url"] as? String, let row = byURL[url], let paras = c["paras"] as? [String], !paras.isEmpty else { continue }
+                    out[row.id] = ChapterText(title: (c["title"] as? String) ?? "", paras: paras, removed: 0)
+                    answered.insert(url)
+                }
+                let rest = left.filter { !answered.contains($0.url) }
+                guard rest.count < left.count else { break }     // nothing new came: the site gets the rest
+                left = rest
+            } catch {
+                failed(error, novel: novel.url)
+                break
+            }
+        }
+        return out
     }
 
     /// One request for these chapters of one novel; saves what comes back.
@@ -122,26 +159,6 @@ enum ServerFirst {
             return (o, rows)
         } catch {
             failed(error, novel: url)
-            return nil
-        }
-    }
-
-    // MARK: the server's EPUB
-
-    /// The server's finished EPUB of a novel, saved in the temporary folder, when the server has the novel complete; nil otherwise
-    /// (the phone then builds the file, with the chapters it took from the server).
-    static func epub(for novel: Novel, progress: @escaping (String) -> Void) async -> URL? {
-        guard usable, let info = await novelCard(novel.url), (info["epubComplete"] as? Bool) == true, let id = info["id"] as? String else { return nil }
-        progress("أنزّل الملف من سيرفرك")
-        do {
-            let d = try await ServerLink.request("/epub/" + id, timeout: 600)
-            guard d.count > 1000 else { return nil }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(EpubExport.safeName(novel.title) + ".epub")
-            try? FileManager.default.removeItem(at: url)
-            try d.write(to: url)
-            return url
-        } catch {
-            failed(error)
             return nil
         }
     }

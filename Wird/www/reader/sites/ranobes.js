@@ -10,7 +10,11 @@
      ({pages_count, chapters:[{id,title,date,link}]}), or `.cat_block.cat_line a[title]` in the HTML.
    - Chapter text: `#arrticle`, minus scripts, styles, ads (`ins`, `[id^="bg-ssp"]`).
    - Lists: /novels/page/N/ (cards `.short-cont`, cover in the `figure`'s style), search /search/<words>/page/N (the
-     English site answers 404 when nothing is found; that page is no list, the app sees an empty one). */
+     English site answers 404 when nothing is found; that page is no list, the app sees an empty one).
+   - Latest: /updates/ (page 1; /updates/page/1/ is sent there), /updates/page/N/. Its cards (`.story_line-img`) are
+     chapters, not novels: `<a href="/<slug>-<id>/<chapter>.html">` with the novel's name in `h3`, the chapter in
+     `.subtitle`, the time in `em`; the novel is /novels/<id>-<slug>.html. A novel with several new chapters is listed
+     once (its newest). */
 (function () {
   'use strict';
   var K = window.SourceKit, txt = K.txt, abs = K.abs, S = window.Sources = window.Sources || {};
@@ -54,6 +58,26 @@
     if (m) return m[1];
     var html = doc.documentElement ? doc.documentElement.innerHTML : '', m2 = /\/chapters\/[^"'\/?#\s]+(?=\/["'])/.exec(html);
     return m2 ? origin(url) + m2[0] : '';
+  }
+  /* "/<slug>-<id>/<chapter>.html" (a chapter) → "/novels/<id>-<slug>.html" (its novel) */
+  function novelOfChapter(href) {
+    var m = /^(https?:\/\/[^\/]+)\/([a-z0-9-]+?)-(\d+)\/\d+\.html/i.exec(href || '');
+    return m ? m[1] + '/novels/' + m[3] + '-' + m[2] + '.html' : '';
+  }
+  function parseUpdates(doc, url) {
+    var items = [], seen = {};
+    Array.prototype.forEach.call(doc.querySelectorAll('.story_line-img'), function (card) {
+      var a = card.querySelector('a[href]');
+      if (!a) return;
+      var novel = novelOfChapter(abs(a.getAttribute('href'), url));
+      var title = txt(card.querySelector('h3, .title'));
+      if (!novel || !title || seen[novel]) return;
+      seen[novel] = 1;
+      var i = card.querySelector('.image, .cover'), st = i ? (i.getAttribute('style') || '') : '', m = /url\(\s*['"]?([^'")]+)['"]?\s*\)/.exec(st);
+      var bits = [txt(card.querySelector('.subtitle')), txt(card.querySelector('em'))].filter(Boolean);
+      items.push({ url: novel, title: title, cover: m ? abs(m[1], url) : '', meta: bits.join(' · ') });
+    });
+    return items;
   }
   function parseCards(doc, url) {
     var items = [], seen = {};
@@ -206,13 +230,13 @@
     browseURL: function (kind, page, q) {
       var p = page || 1;
       if (kind === 'search' && q) return HOME + 'search/' + encodeURIComponent(q) + '/page/' + p + '/';
-      if (kind === 'latest') return HOME + 'updates/page/' + p + '/';
+      if (kind === 'latest') return HOME + (p > 1 ? 'updates/page/' + p + '/' : 'updates/');
       return HOME + 'novels/page/' + p + '/';
     },
     browse: function (doc, url) {
       try {
         if (isCheckPage(doc)) return { error: 'blocked' };
-        var items = parseCards(doc, url);
+        var items = /\/updates\//.test(url || '') || doc.querySelector('.story_line-img') && !doc.querySelector('.short-cont') ? parseUpdates(doc, url) : parseCards(doc, url);
         var cur = Number((/\/page\/(\d+)/.exec(url || '') || [0, 1])[1]);
         var next = false, links = doc.querySelectorAll('a[href*="/page/"]'), i, m;
         for (i = 0; i < links.length; i++) {
