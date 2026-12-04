@@ -35,6 +35,8 @@ jobs:
             build 2>&1 | tee build.log | grep -E "error:|error |BUILD (SUCCEEDED|FAILED)" || true
           test -f build/Build/Products/Debug-iphonesimulator/Wird.app/Wird
       - name: Open the screens and take pictures
+        # a commit named "… padonly" (PADONLY=1 bash tools/push_build.sh) builds and walks only the iPad
+        if: ${{ !contains(github.event.head_commit.message, 'padonly') }}
         run: bash tools/sim/shots.sh
       - name: A test server on a Tailscale-style address
         if: always()
@@ -46,7 +48,7 @@ jobs:
           sleep 1; curl -s -m 5 http://100.64.0.1:8790/health || echo "test server not reachable"
       - name: Walk through the app (UI tests)
         # a commit named "… quick" (QUICK=1 bash tools/push_build.sh) stops after the pictures
-        if: always() && !contains(github.event.head_commit.message, 'quick')
+        if: always() && !contains(github.event.head_commit.message, 'quick') && !contains(github.event.head_commit.message, 'padonly')
         timeout-minutes: 70
         run: |
           mkdir -p out-sim/ui

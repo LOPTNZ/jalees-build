@@ -192,8 +192,10 @@ struct NotebookView: View {
                         .accessibilityLabel("مقاطع أخرى")
                     }
                 }
+                // a plain row (a few cards): a lazy one's height followed whichever cards were built, and when the iPad's
+                // column narrowed (a book opened beside the library) it kept measuring itself again, for ever
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
                         ForEach(list) { e in TodayCard(e: e, book: lib(e.book), act: act).modifier(NBCardWidth(max: w)) }
                     }
                     .modifier(NBPagingTargets())
@@ -209,7 +211,7 @@ struct NotebookView: View {
         return VStack(alignment: .leading, spacing: 10) {
             NBTitle(title: "دفاتر كتبك", count: books.count, sub: "كل كتاب بدفتره: مقاطعه حسب الفصول، شخصياته وكلماته")
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: 14) {
                     ForEach(books) { info in
                         if let b = lib(info.id) {
                             Button { Router.shared.push(.notebook(info.id, ""), in: .notebook) } label: { BookNotebookCard(book: b, info: info) }
