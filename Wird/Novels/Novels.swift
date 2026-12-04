@@ -839,8 +839,11 @@ final class Novels: ObservableObject {
                 t = try await EpubStore.text(ch)
             } else if source == "archive" {
                 throw NovelError.message("هذا الفصل مو في الأرشيف المستورد")
-            } else if let s = await ServerFirst.text(ch) {
-                // the server first: its archive's copy (with the chapter's comments); the site is asked only when it has none
+            } else if !refresh, SiteTranslation.address(ch.url, source: source, novel: ch.novel) == ch.url,
+                      let s = await ServerFirst.text(ch) {
+                // the server first: its archive's copy (with the chapter's comments); the site is asked only when it has none.
+                // Not for a fresh copy asked for (a chapter saved wrong: the server may hold the same), and not when the
+                // owner chose the site's own translation for this novel (the server keeps the site's default text)
                 t = s
             } else {
                 var html = try await Fetcher.html(ch.url)

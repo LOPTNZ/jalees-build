@@ -109,10 +109,22 @@ final class BookLayer: ObservableObject {
         return true
     }
 
-    /// Once the page is open: it becomes the last book opened (written now, not while it moves: a write redraws the
-    /// whole app).
+    /// Once the page is open: it becomes the last book opened. Written a moment after it lands, not while it moves and
+    /// not in the landing frame itself (a write redraws the whole app, and the page builds its lower part as it lands:
+    /// the two together were a hitch just as the page settled). Closing before then writes it once the close is done.
+    private var pendingMark: String?
     private func markOpened() {
-        guard let id = bookID, !id.isEmpty, Library.shared.state.book(id) != nil else { return }
+        guard let id = bookID, !id.isEmpty else { return }
+        pendingMark = id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            // still open and still: now (moving or closing: when it lands)
+            if self.link == nil, self.follow == nil { self.writeMark() }
+        }
+    }
+    private func writeMark() {
+        guard let id = pendingMark else { return }
+        pendingMark = nil
+        guard Library.shared.state.book(id) != nil else { return }
         Library.shared.changeBook(id) { $0.opened = Millis.now }
         Library.shared.change { $0.lastBook = id }
     }
@@ -253,6 +265,7 @@ final class BookLayer: ObservableObject {
 
     /// Straight away, no animation (the book was deleted, or something else took the screen).
     func dismissNow() {
+        writeMark()
         stop()
         stopFollow()
         whenReady = nil
@@ -265,7 +278,11 @@ final class BookLayer: ObservableObject {
     private func landed(open: Bool) {
         travelling = false
         covering = open
-        if open { markOpened() } else { item = nil }
+        if open { markOpened() } else {
+            item = nil
+            // a page closed before its write: written now, under nothing that moves
+            if pendingMark != nil { DispatchQueue.main.async { self.writeMark() } }
+        }
     }
 
     // MARK: the frames
@@ -419,11 +436,16 @@ private struct LayerStage: View {
                     let hero = CoverFrames.shared.spots["hero:" + b.id]?.rect ?? defaultHero(b)
                     // straight with the progress: the finger's own pace, or the animation's curve (no second easing)
                     let r = lerp(src, hero, p)
-                    BookCover(book: b, radius: 6 + 5 * (1 - p), marks: p < 0.5)
-                        .environment(\.layoutDirection, CoverFrames.shared.spots[b.id]?.dir ?? Lang.direction)
-                        .frame(width: r.width, height: r.height)
-                        .shadow(color: .black.opacity(0.45 * Double(1 - content * 0.4)), radius: 14, y: 10)
-                        .position(x: r.midX - o.x, y: r.midY - o.y)
+                    let radius = 6 + 5 * (1 - p)
+                    ZStack {
+                        // the shadow from a plate with its own outline (a path the GPU draws as is), not from the
+                        // cover's pixels: SwiftUI's shadow on the cover drew it off screen again on every frame
+                        ShadowPlate(radius: radius, opacity: Float(0.45 * Double(1 - content * 0.4)))
+                        BookCover(book: b, radius: radius, marks: p < 0.5)
+                            .environment(\.layoutDirection, CoverFrames.shared.spots[b.id]?.dir ?? Lang.direction)
+                    }
+                    .frame(width: r.width, height: r.height)
+                    .position(x: r.midX - o.x, y: r.midY - o.y)
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
@@ -444,6 +466,41 @@ private struct LayerStage: View {
         let top = (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.top ?? 47) + 60
         let screen = UIScreen.main.bounds.width
         return Lang.english ? CGRect(x: screen - 16 - w, y: top, width: w, height: h) : CGRect(x: 16, y: top, width: w, height: h)
+    }
+}
+
+/// A clear plate whose layer casts the travelling cover's shadow from a path (blur 14, 10 down): drawn without an
+/// off-screen pass, however the cover's size changes from frame to frame.
+private struct ShadowPlate: UIViewRepresentable {
+    let radius: CGFloat
+    let opacity: Float
+    func makeUIView(context: Context) -> Plate { Plate() }
+    func updateUIView(_ v: Plate, context: Context) {
+        v.radius = radius
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        v.layer.shadowOpacity = opacity
+        v.setNeedsLayout()
+        CATransaction.commit()
+    }
+    final class Plate: UIView {
+        var radius: CGFloat = 8
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            layer.shadowColor = UIColor.black.cgColor
+            layer.shadowRadius = 14         // as SwiftUI's .shadow(radius: 14) it replaces
+            layer.shadowOffset = CGSize(width: 0, height: 10)
+        }
+        required init?(coder: NSCoder) { fatalError("no storyboard") }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.shadowPath = UIBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), cornerRadius: radius).cgPath
+            CATransaction.commit()
+        }
     }
 }
 

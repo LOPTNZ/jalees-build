@@ -100,6 +100,19 @@ final class EpubStructureTests: XCTestCase {
         XCTAssertTrue(head.isEmpty)
     }
 
+    /// Calibre's books put the contents' anchor inside the heading: the heading's words are still the title
+    func testAnAnchorInsideTheHeadingKeepsTheHeading() async throws {
+        let html = """
+        <html><body><h2><a id="c1"></a>First</h2><p>one a</p><h2><a id="c2"></a>Second</h2><p><span id="x"></span>two a</p></body></html>
+        """
+        let (_, first) = try await EpubStore.paragraphs(html: html, url: page + "#jfrom=c1&jto=c2") { _ in nil }
+        XCTAssertEqual(first, ["one a"])
+        let (_, second) = try await EpubStore.paragraphs(html: html, url: page + "#jfrom=c2") { _ in nil }
+        XCTAssertEqual(second, ["two a"])
+        let (_, para) = try await EpubStore.paragraphs(html: html, url: page + "#jfrom=x") { _ in nil }
+        XCTAssertEqual(para, ["two a"])   // an anchor inside a paragraph: that paragraph is the first
+    }
+
     func testPicturesArriveAsParagraphsWithTheirOwnAddress() async throws {
         let html = """
         <html><body><div><svg xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 800"><image width="600" height="800" xlink:href="../Images/cover big.jpg"/></svg></div>

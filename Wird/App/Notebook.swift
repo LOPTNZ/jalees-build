@@ -194,7 +194,7 @@ struct NotebookView: View {
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 12) {
-                        ForEach(list) { e in TodayCard(e: e, book: lib(e.book), act: act).frame(width: w) }
+                        ForEach(list) { e in TodayCard(e: e, book: lib(e.book), act: act).modifier(NBCardWidth(max: w)) }
                     }
                     .modifier(NBPagingTargets())
                 }

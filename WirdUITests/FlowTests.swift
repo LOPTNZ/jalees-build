@@ -63,7 +63,20 @@ final class FlowTests: XCTestCase {
         }
     }
 
-    private func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
+    /// The button on screen with this name: on the iPad the tabs are in the sidebar, and the hidden tab bar keeps its own
+    /// buttons (never laid out, at infinity), which the first match would be.
+    private func button(_ label: String) -> XCUIElement {
+        let all = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", label, label))
+        let n = all.count
+        if n > 1 {
+            for i in 0..<n {
+                let e = all.element(boundBy: i)
+                let f = e.frame
+                if !f.isEmpty, f.minX.isFinite, f.minY.isFinite { return e }
+            }
+        }
+        return app.buttons[label].firstMatch
+    }
 
     private func buttonStarting(_ prefix: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
@@ -480,7 +493,7 @@ final class FlowTests: XCTestCase {
         app.launch()
         sleep(6)
         let web = app.webViews.firstMatch
-        XCTAssertTrue(web.waitForExistence(timeout: 10), "the reader's page is not there")
+        XCTAssertTrue(web.waitForExistence(timeout: 20), "the reader's page is not there")
         return web
     }
 
@@ -784,9 +797,11 @@ final class FlowTests: XCTestCase {
         let place = buttonStarting("افتح مكانه في القارئ")
         reveal(place)
         guard tap(place, "its place in the reader") else { return }
-        sleep(4)
+        // (the simulator is slow by this point of the walk: the reader's page may take a while to be there)
+        let opened = app.webViews.firstMatch.waitForExistence(timeout: 12)
+        sleep(1)
         shot("ui82-place-in-reader")
-        XCTAssertTrue(app.webViews.firstMatch.exists, "the reader closed with the form")
+        XCTAssertTrue(opened, "the reader closed with the form")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(1)
         tap(button("إغلاق"), "close the reader")
@@ -1172,8 +1187,9 @@ final class FlowTests: XCTestCase {
         shot("ui121-downloaded-filter")
         let sample = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "حارس المكتبة الأخيرة")).firstMatch
         XCTAssertTrue(sample.waitForExistence(timeout: 4), "the downloaded novel is in «المحمّلة»")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "لكنود")).firstMatch.exists,
-                       "a paper book with nothing downloaded is not in «المحمّلة»")
+        // (the tabs underneath keep their own copies of the book's name, never tappable: only the library's counts)
+        let paper = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "لكنود")).firstMatch
+        XCTAssertFalse(paper.exists && paper.isHittable, "a paper book with nothing downloaded is not in «المحمّلة»")
         // back to every book, so the walks after this one find the library as it was
         if tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "عرض:")).firstMatch, "the «عرض» menu again") {
             sleep(1)
@@ -1217,8 +1233,9 @@ final class FlowTests: XCTestCase {
     }
 
     /// The owner: the chapter number outside the book differed from the one inside. The reader moves one chapter and
-    /// is closed at once; the library's «تابع · الفصل N» must be the number its pill said.
-    func test32ChapterNumberOutsideIsTheReaders() {
+    /// is closed at once; the library's «تابع · الفصل N» must be the number its pill said. (Before test31, which takes
+    /// the sample novel out of the library.)
+    func test30bChapterNumberOutsideIsTheReaders() {
         let web = openReader()
         guard readerChapter() != nil else { XCTFail("no chapter pill"); shot("ui126-no-pill"); return }
         web.swipeRight()
@@ -1279,11 +1296,17 @@ final class FlowTests: XCTestCase {
         // Settings: the topics and the open topic side by side
         tab("الإعدادات")
         shot("ui104-pad-settings")
-        XCTAssertTrue(buttonStarting("القراءة والدفتر").exists, "the topics")
-        XCTAssertTrue(button("فاتح").exists, "the look's page beside them")
+        XCTAssertTrue(buttonStarting("القراءة والدفتر").waitForExistence(timeout: 4), "the topics")
+        // two columns in a wide window (landscape); in portrait beside the sidebar it is the phone's list, and a topic
+        // is pushed (it opened nothing there before)
+        let twoColumns = app.frame.width >= 1050
+        if twoColumns { XCTAssertTrue(button("فاتح").exists, "the look's page beside them") }
         tap(buttonStarting("القراءة والدفتر"), "reading topic")
         sleep(1)
         shot("ui105-pad-settings-reading")
+        XCTAssertTrue(buttonStarting("إخفاء الحرق").exists || app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "إخفاء الحرق")).firstMatch.exists,
+                      "the reading topic opened")
+        if !twoColumns { settingsBack() }
         tab("المكتبة")
     }
 

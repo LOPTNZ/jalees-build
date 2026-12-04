@@ -43,7 +43,8 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var hsc
 
     private var L: JLook { appearance.look }
-    private var pad: Bool { hsc == .regular }
+    // an iPad only: a large iPhone in landscape is regular too, and keeps the phone's layout
+    private var pad: Bool { hsc == .regular && UIDevice.current.userInterfaceIdiom == .pad }
 
     var body: some View {
         ZStack {

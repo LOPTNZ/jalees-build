@@ -72,7 +72,8 @@ enum ServerFirst {
 
     /// For the EPUB export: the chapters that are not saved yet, from the server in batches (what it lacks stays for the site).
     static func fillMany(_ chapters: [ChapterRow], novel: Novel, progress: @escaping (Int) -> Void) async -> Int {
-        guard usable, archived(novel.url) else { return 0 }
+        // a file or the sample has no site address the server could hold (and the file's id is not the server's business)
+        guard usable, RemovalPlan.followable(novel.source), archived(novel.url) else { return 0 }
         var todo = chapters.filter { !$0.saved && !$0.locked }, got = 0
         while !todo.isEmpty, usable, archived(novel.url), !Task.isCancelled {
             let batch = Array(todo.prefix(60))

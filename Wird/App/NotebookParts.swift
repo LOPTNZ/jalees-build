@@ -1243,6 +1243,19 @@ struct NBPagingRow: ViewModifier {
     }
 }
 
+/// A card of a paging row as wide as the row allows (its row, not the screen: on the iPad the notebook's column narrows
+/// when a book opens beside it, and a card wider than its snapping row made SwiftUI align it again and again, for ever)
+struct NBCardWidth: ViewModifier {
+    let max: CGFloat
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.containerRelativeFrame(.horizontal) { len, _ in Swift.max(120, Swift.min(len - 24, max)) }
+        } else {
+            content.frame(width: max)
+        }
+    }
+}
+
 struct NBPagingTargets: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {

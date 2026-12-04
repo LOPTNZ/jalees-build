@@ -83,7 +83,7 @@ struct ServerCatalogSheet: View {
         Task { @MainActor in
             do {
                 let r = try await ServerFirst.library(query: q, site: s, offset: offset)
-                guard q == query, s == site else { loading = false; return }
+                guard q == query, s == site else { loading = false; load(); return }   // the filter changed meanwhile: its own list now
                 let have = Set(cards.map(\.id))
                 cards += r.cards.filter { !have.contains($0.id) }
                 total = r.total

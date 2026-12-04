@@ -194,7 +194,12 @@
           if (toEl && n === toEl) { stopped = true; return; }
           if (!started) {
             if (n === fromEl) started = true;
-            else if (n.contains(fromEl)) { walk(n); continue; }
+            else if (n.contains(fromEl)) {
+              /* the contents' anchor inside a heading or a paragraph (<h2><a id="ch3"/>Chapter 3</h2>): the chapter starts
+                 with that whole block, its words included; inside anything bigger, look further in */
+              if (/^(p|h1|h2|h3|h4|h5|h6|li|blockquote|pre|dt|dd|figcaption)$/.test(tag) && !n.querySelector('p, div, img, image')) started = true;
+              else { walk(n); continue; }
+            }
             else continue;
           }
           if (toEl && n.contains(toEl) && n !== fromEl) { walk(n); continue; }

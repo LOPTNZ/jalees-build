@@ -20,13 +20,25 @@ struct SettingsView: View {
     /// the iPad's two columns: the topic open beside the list
     @State private var picked: SettingsTopic = .look
     @State private var pickedFocus: String?
+    /// the two columns are on screen (a wide enough window, not only a regular size class: an iPad in portrait or in
+    /// Split View is regular but too narrow, and a tap there must push the topic)
+    @State private var twoColumns = false
 
     var body: some View {
         GeometryReader { g in
-            if hsc == .regular && g.size.width > 760 {
-                split(g.size.width)
-            } else {
-                list(split: false)
+            let wide = hsc == .regular && UIDevice.current.userInterfaceIdiom == .pad && g.size.width > 760
+            Group {
+                if wide {
+                    split(g.size.width)
+                } else {
+                    list(split: false)
+                }
+            }
+            .onAppear { twoColumns = wide }
+            .onChange(of: wide) { w in
+                twoColumns = w
+                // a topic pushed in the narrow window goes beside the list when the window widens
+                if w, let t = pushed { picked = t; pickedFocus = pushedFocus; pushed = nil; pushedFocus = nil }
             }
         }
         .statusBarBackdrop(Color(L.bg))
@@ -50,7 +62,7 @@ struct SettingsView: View {
 
     static var version: String { (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "" }
 
-    private var wideNow: Bool { hsc == .regular }
+    private var wideNow: Bool { twoColumns }
 
     /// a topic opens: pushed on the phone, beside the list on the iPad
     private func open(_ t: SettingsTopic, focus: String?) {

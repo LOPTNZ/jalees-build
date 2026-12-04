@@ -47,6 +47,10 @@ struct PadShell<Tabs: View>: View {
             let side: CGFloat = w >= 1150 ? 300 : 272
             let rest = w - (full ? side + 1 : PadRail.width + 1)
             let detailW = min(560, max(380, rest * 0.47))
+            // a small window (Split View, Stage Manager): beside the page the library would be a sliver, so the page
+            // opens wide over it, as «وسّع الصفحة» does
+            let tight = rest - detailW < 360
+            let wide = expanded || tight
             HStack(spacing: 0) {
                 if full {
                     PadSidebar(sheet: $sheet) { withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) { sidebarOn = false } }
@@ -60,15 +64,15 @@ struct PadShell<Tabs: View>: View {
                 Rectangle().fill(Color(L.line)).frame(width: 1).ignoresSafeArea()
                 ZStack { tabs() }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if detail && !expanded {
+                if detail && !wide {
                     Rectangle().fill(Color(L.line)).frame(width: 1).ignoresSafeArea()
                     PadDetail(expanded: $expanded).frame(width: detailW)
                 }
             }
             // opened wide: the page takes the library's room too (the library stays as it is underneath)
             .overlay(alignment: .trailing) {
-                if detail && expanded {
-                    PadDetail(expanded: $expanded).frame(width: max(detailW, rest))
+                if detail && wide {
+                    PadDetail(expanded: $expanded, fixed: tight).frame(width: max(detailW, rest))
                         .transition(.opacity)
                 }
             }
@@ -111,6 +115,8 @@ struct PadShell<Tabs: View>: View {
 
 private struct PadDetail: View {
     @Binding var expanded: Bool
+    /// wide because the window is small: no button to put it beside the library
+    var fixed = false
     @ObservedObject private var layer = BookLayer.shared
     @ObservedObject private var progress = LayerProgress.shared
     @ObservedObject private var router = Router.shared
@@ -132,9 +138,10 @@ private struct PadDetail: View {
             }
         }
         .clipped()
-        // wide or beside the library: one round button in the corner
-        .overlay(alignment: .bottomTrailing) {
-            if layer.item != nil {
+        // wide or beside the library: one round button in the top corner, across from «المكتبة» (at the bottom it sat on
+        // the page's own «+» buttons as it scrolled)
+        .overlay(alignment: .topTrailing) {
+            if layer.item != nil && !fixed {
                 Button { withAnimation(.easeInOut(duration: 0.25)) { expanded.toggle() } } label: {
                     Image(systemName: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 16, weight: .semibold)).foregroundStyle(Color(L.ink))
@@ -145,7 +152,7 @@ private struct PadDetail: View {
                 }
                 .buttonStyle(.plain)
                 .hoverEffect(.lift)
-                .padding(16)
+                .padding(.horizontal, 16).padding(.top, 10)
                 .keyboardShortcut(.return, modifiers: [.command])
                 .accessibilityLabel(expanded ? "صغّر الصفحة" : "وسّع الصفحة")
             }
