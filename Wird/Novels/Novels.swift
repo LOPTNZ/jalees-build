@@ -216,7 +216,7 @@ enum Fetcher {
                         // the check was passed and the app's own request is still refused (the clearance is tied to the browser):
                         // the browser makes this site's requests from now on
                         log(url, "step app request still refused after the check: switching to the browser")
-                        WebFetcher.learn(url)
+                        await WebFetcher.learn(url)
                         return try await viaBrowser(url, method: method, json: json, headers: headers)
                     }
                     if code == 403, !check { throw NovelError.message("الفصل مقفل في الموقع (للمشتركين أو لتطبيق الموقع)") }
