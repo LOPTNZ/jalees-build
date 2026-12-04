@@ -220,8 +220,8 @@ final class Downloads: ObservableObject {
                 do {
                     _ = try await Novels.shared.text(ch, source: source)
                     done += 1
-                    if source == "kolnovel" && ReaderSettings.shared.prefs.comments, Comments.saved(ch.id) == nil {
-                        await Comments.keepAll(chapterURL: ch.url, chapter: ch.id, novel: ch.novel)
+                    if Comments.supported(source) && ReaderSettings.shared.prefs.comments, Comments.saved(ch.id) == nil {
+                        await Comments.keepAll(source: source, chapterURL: ch.url, chapter: ch.id, novel: ch.novel)
                     }
                 } catch NovelError.blocked {
                     // the site wants its check and it was not passed: the whole run stops, with one message

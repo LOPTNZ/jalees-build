@@ -303,7 +303,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         if i > 0 { o["prev"] = "السابق · " + chapters[i - 1].line }
         if t.removed > 0 { o["removed"] = t.removed == 1 ? "سطر واحد" : (t.removed == 2 ? "سطرين" : "\(t.removed) أسطر") }
         // the page shows the comments button when comments are on, so turning them on works without reopening
-        if novel.source == "kolnovel" { o["comments"] = 0 }
+        if Comments.supported(novel.source) { o["comments"] = 0 }
         o["marks"] = await marks(for: ch.id).marks
         return o
     }
@@ -1203,6 +1203,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     /// the comments each chapter shows now (saved ones and fresh ones together)
     private var commentShown: [Int: [[String: Any]]] = [:]
     private var commentBusy: Set<Int> = []
+    /// where each chapter's next page of comments is (the site's own paging: pages, offsets or cursors)
+    private var commentNext: [Int: [String: Any]] = [:]
 
     /// Saved comments show at once (also without a connection); the site is asked for new ones, and every comment read is kept.
     private func loadComments(_ chapter: Int, more: Bool) {
@@ -1218,14 +1220,21 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             }
             commentShown[chapter] = shown
         }
-        let pageNo = more ? shown.count / 30 + 1 : 1
-        let novelID = novel.id
+        let novelID = novel.id, source = novel.source
         let before = shown
+        let next = more ? commentNext[chapter] : nil
+        if more && next == nil {
+            // no page after the last one
+            commentBusy.remove(chapter)
+            call("JR.moreComments(ch, [], total)", ["ch": chapter, "total": shown.count])
+            return
+        }
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             defer { self.commentBusy.remove(chapter) }
             do {
-                let r = try await Comments.load(chapterURL: ch.url, page: pageNo, novel: novelID)
+                let (r, after) = try await Comments.page(source: source, chapterURL: ch.url, novel: novelID, next: next)
+                self.commentNext[chapter] = after
                 let known = Set(before.compactMap { $0["id"] as? String })
                 let new = r.items.filter { !known.contains(($0["id"] as? String) ?? "") }
                 let all = Comments.merge(before, r.items)
@@ -1323,7 +1332,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         switch i {
         case .site, .refetch, .share: return !isEpub
         case .mirror: return !isEpub && !Novels.shared.mirrors(novel.id).isEmpty
-        case .comments: return novel.source == "kolnovel" && settings.prefs.comments
+        case .comments: return Comments.supported(novel.source) && settings.prefs.comments
         case .chapters: return chapters.count > 1
         default: return true
         }

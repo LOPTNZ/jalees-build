@@ -85,6 +85,40 @@
     },
 
     /* /novels lists everything and ignores ?q=, so browse() filters by it */
+    /* Comments (README «Comments»): the site's API, /api/chapters/<chapter id>/comments (a cursor, newest first). The chapter's id
+       is only in its page (the streamed data: chapterId), so the page is read first. The list is flat with each reply's
+       parentId: replies go under their first comment. Names are the label the site shows. */
+    comments: function (doc, url, state) {
+      if (!state) return { needPage: true };
+      var text = K.raw(doc);
+      var ask = function (id, cursor) {
+        return { url: HOME + 'api/chapters/' + id + '/comments?sort=newest&limit=30' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+                 headers: { Accept: 'application/json' }, state: { id: id } };
+      };
+      if (state.chapterPage) {
+        var m = /chapterId\\?"\s*:\s*\\?"([0-9a-f-]{36})/.exec(text);
+        return m ? { fetch: ask(m[1], '') } : { items: [], total: 0, next: null };
+      }
+      var j = null;
+      try { j = JSON.parse(text); } catch (e) { return { items: [], total: 0, next: null }; }
+      var d = (j && j.data) || {}, list = Array.isArray(d.comments) ? d.comments : [];
+      var byId = {}, items = [];
+      var shape = function (c) {
+        var a = c.author || {}, body = String(c.body || '');
+        return { id: String(c.id), created: c.createdAt || '', name: a.label || a.name || a.username || '', author: a.id != null ? String(a.id) : '',
+                 text: /<[a-z][\s\S]*>/i.test(body) ? K.htmlText(body) : body.trim(), spoiler: false, replies: [] };
+      };
+      list.forEach(function (c) { if (c && c.id != null && !c.pending) byId[c.id] = { raw: c, out: shape(c) }; });
+      var rootOf = function (c) { var seen = 0; while (c && c.parentId && byId[c.parentId] && seen++ < 20) c = byId[c.parentId].raw; return c; };
+      list.forEach(function (c) {
+        var e = byId[c.id]; if (!e) return;
+        if (!c.parentId) { items.push(e.out); return; }
+        var r = rootOf(c), host = r && byId[r.id];
+        if (host && host.out !== e.out) host.out.replies.push(e.out); else items.push(e.out);
+      });
+      return { items: items.filter(function (x) { return x.text; }), total: d.total || list.length, next: d.nextCursor ? ask(state.id, d.nextCursor) : null };
+    },
+
     browseURL: function (kind, page, q) {
       return HOME + 'novels' + (kind === 'search' && q ? '?q=' + encodeURIComponent(q) : '');
     },

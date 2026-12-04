@@ -123,6 +123,29 @@
     },
 
     /* the site's own search/browse API: JSON, 20 novels a page */
+    /* Comments (README «Comments»): the chapter's thread on the site's API, newest first, 20 top-level comments a page, each
+       with its replies (up to four levels; the app shows them under their first comment). Names are the readers' own. */
+    comments: function (doc, url, state) {
+      var ask = function (series, ch, page) {
+        return { url: 'https://api.wetriedtls.com/threads/' + series + '/' + ch + '?sort=newest&page=' + page, headers: { Accept: 'application/json' },
+                 state: { series: series, ch: ch, page: page } };
+      };
+      if (!state) {
+        var m = /\/series\/([^\/?#]+)\/([^\/?#]+)/.exec(url || '');
+        return m ? { fetch: ask(m[1], m[2], 1) } : { items: [], total: 0, next: null };
+      }
+      var j = null;
+      try { j = JSON.parse(K.raw(doc)); } catch (e) { return { items: [], total: 0, next: null }; }
+      var shape = function (c) {
+        return { id: String(c.id), created: c.created_at || '', name: (c.user && c.user.username) || '', author: c.user && c.user.id != null ? String(c.user.id) : '',
+                 text: String(c.content || '').trim(), spoiler: false, replies: (c.replies || []).map(shape) };
+      };
+      var seen = {}, items = [];
+      (j.pinned || []).concat(j.data || []).forEach(function (c) { if (c && c.id != null && !seen[c.id] && c.moderation_status !== 'hidden') { seen[c.id] = 1; items.push(shape(c)); } });
+      var mt = j.meta || {}, more = mt.current_page && mt.last_page && mt.current_page < mt.last_page;
+      return { items: items, total: mt.total || items.length, next: more ? ask(state.series, state.ch, mt.current_page + 1) : null };
+    },
+
     browseURL: function (kind, page, q) {
       var order = kind === 'popular' ? 'total_views' : 'latest';
       return API + '/query?series_type=Novel&language=en&order=desc&orderBy=' + order + '&perPage=20&page=' + (page || 1) +

@@ -125,7 +125,7 @@ enum ServerFirst {
     private static func store(_ novel: Novel, _ wanted: [ChapterRow]) async -> Set<Int> {
         guard !wanted.isEmpty else { return [] }
         let byURL = Dictionary(wanted.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
-        let withComments = novel.source == Comments.site && ReaderSettings.shared.prefs.comments
+        let withComments = Comments.supported(novel.source) && ReaderSettings.shared.prefs.comments
         let body = try? JSONSerialization.data(withJSONObject: ["url": novel.url, "urls": wanted.map(\.url), "comments": withComments])
         var saved = Set<Int>()
         do {
@@ -144,6 +144,21 @@ enum ServerFirst {
             if case ServerLink.Failure.status(404) = error { for c in wanted { lacking.insert(c.id) } }
         }
         return saved
+    }
+
+    // MARK: comments of chapters saved before
+
+    /// The comments the server's archive holds for these chapters of one novel (one request): chapter url -> {total, items}.
+    static func comments(novel url: String, chapters: [String]) async -> [String: [String: Any]] {
+        guard usable, archived(url), !chapters.isEmpty else { return [:] }
+        let body = try? JSONSerialization.data(withJSONObject: ["url": url, "urls": Array(chapters.prefix(500))])
+        do {
+            let d = try await ServerLink.request("/comments", method: "POST", body: body, timeout: 60)
+            return ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["comments"] as? [String: [String: Any]] ?? [:]
+        } catch {
+            failed(error, novel: url)
+            return [:]
+        }
     }
 
     // MARK: adding a novel

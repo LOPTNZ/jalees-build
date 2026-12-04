@@ -149,13 +149,16 @@ final class WebFetcher: NSObject, WKNavigationDelegate {
     }
 
     /// The page's status and text, made from inside a page of the same site.
-    func fetch(_ url: URL, method: String, json: Any?, headers: [String: String]) async throws -> Answer {
+    func fetch(_ url: URL, method: String, json: Any?, form: [String: String]? = nil, headers: [String: String]) async throws -> Answer {
         await acquire()
         defer { release() }
         guard let w = await standOn(url) else { throw NovelError.network("رابط غير صالح") }
         var body: Any = NSNull()
-        if method.uppercased() == "POST", let j = json, let d = try? JSONSerialization.data(withJSONObject: j), let s = String(data: d, encoding: .utf8) { body = s }
         var hs = headers
+        if method.uppercased() == "POST", let f = form {
+            body = Fetcher.formBody(f)
+            if hs["Content-Type"] == nil { hs["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8" }
+        } else if method.uppercased() == "POST", let j = json, let d = try? JSONSerialization.data(withJSONObject: j), let s = String(data: d, encoding: .utf8) { body = s }
         if method.uppercased() == "POST", hs["Content-Type"] == nil { hs["Content-Type"] = "application/json" }
         let script = """
         const c = new AbortController(); const t = setTimeout(() => c.abort(), 45000);

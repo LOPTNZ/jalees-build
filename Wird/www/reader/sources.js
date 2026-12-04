@@ -43,6 +43,17 @@
     return { paras: keep, removed: removed };
   }
 
+  /* the answer exactly as it came (a JSON answer whose strings hold HTML is not safe to read back from the parsed page) */
+  function raw(doc) { return doc && typeof doc.jaleesRaw === 'string' ? doc.jaleesRaw : (doc && doc.body ? doc.body.textContent : ''); }
+  /* a piece of HTML (a comment's body) as plain text: line breaks kept, tags and spaces tidied */
+  function htmlText(h) {
+    var d = new DOMParser().parseFromString('<div>' + String(h == null ? '' : h) + '</div>', 'text/html'), b = d.body;
+    Array.prototype.forEach.call(b.querySelectorAll('script, style'), function (e) { e.remove(); });
+    Array.prototype.forEach.call(b.querySelectorAll('br'), function (e) { e.replaceWith('\n'); });
+    Array.prototype.forEach.call(b.querySelectorAll('p, div, li, blockquote'), function (e) { e.appendChild(d.createTextNode('\n')); });
+    return (b.textContent || '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
   var S = {};
 
   /* ---------- ملوك الروايات (kolnovel.com) ---------- */
@@ -285,7 +296,13 @@
   /* ---------- entry points used by the app ---------- */
   window.Sources = S;
   /* the helpers, for the sites that live in their own files (www/reader/sites/<id>.js) */
-  window.SourceKit = { txt: txt, abs: abs, meta: meta, digits: digits, paragraphs: paragraphs, tidy: tidy };
+  window.SourceKit = { txt: txt, abs: abs, meta: meta, digits: digits, paragraphs: paragraphs, tidy: tidy, raw: raw, htmlText: htmlText };
+  /* the sites whose definition reads chapter comments (README «Comments») */
+  window.SourceCommentSites = function () {
+    var out = [];
+    for (var k in S) if (typeof S[k].comments === 'function') out.push({ id: k, lang: S[k].lang || 'ar' });
+    return out;
+  };
   window.SourceFor = function (url) {
     var h = ''; try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return null; }
     for (var k in S) if (S[k].hosts.indexOf(h) >= 0) return k;
@@ -335,10 +352,14 @@
       })();
     });
   };
-  window.SourceRun = function (site, fn, html, url) {
+  window.SourceRun = function (site, fn, html, url, state) {
     var s = S[site]; if (!s || typeof s[fn] !== 'function') return { error: 'unknown-source' };
+    html = html == null ? '' : String(html);
     var doc = new DOMParser().parseFromString(html, 'text/html');
-    if (/just a moment|cf-chl|challenge-platform|attention required|bot verification|you are being redirected|ddos-guard/i.test((doc.title || '') + ' ' + html.slice(0, 3000)) && !doc.querySelector('p, #arrticle, #chapters-data')) return { error: 'blocked' };
-    try { return s[fn](doc, url); } catch (e) { return { error: 'parse', detail: String(e && e.message || e) }; }
+    try { doc.jaleesRaw = html; } catch (e0) { /* the parsed page only */ }
+    /* a check page is a refusal; an answer of a site's own API (comments) is judged by its title only, as its text can say anything */
+    var probe = fn === 'comments' && state && !state.chapterPage ? (doc.title || '') : (doc.title || '') + ' ' + html.slice(0, 3000);
+    if (/just a moment|cf-chl|challenge-platform|attention required|bot verification|you are being redirected|ddos-guard/i.test(probe) && !doc.querySelector('p, #arrticle, #chapters-data')) return { error: 'blocked' };
+    try { return s[fn](doc, url, state == null ? null : state); } catch (e) { return { error: 'parse', detail: String(e && e.message || e) }; }
   };
 })();

@@ -135,6 +135,37 @@
       return { title: title, paras: c.paras, removed: c.removed, next: next, prev: prev };
     },
 
+    /* Comments (README «Comments»): the site's own plugin (comments-rsp). Its key and its nonce are in the chapter page
+       (`var RSPC = {…}`), so the page is read first; then admin-ajax answers 10 comments at a time as HTML. Replies are asked
+       for each comment that has them (`rspc_load_thread`). Names are the readers' own; the time is only words («قبل 3 ساعات»).
+       Most chapters have none: the site's readers comment on the novel's page. */
+    comments: function (doc, url, state) {
+      var AJAX = HOME + 'wp-admin/admin-ajax.php';
+      if (!state) return { needPage: true };
+      var text = K.raw(doc);
+      if (state.chapterPage) {
+        var nm = /"nonce":"([0-9a-f]+)"/.exec(text), ek = /"entityKey":"((?:[^"\\]|\\.)*)"/.exec(text);
+        if (!nm || !ek) return { items: [], total: 0, next: null };
+        var key = ''; try { key = JSON.parse('"' + ek[1] + '"'); } catch (e0) { return { items: [], total: 0, next: null }; }
+        return { fetch: { url: AJAX, method: 'POST', form: { action: 'rspc_load_more', nonce: nm[1], entity_key: key, offset: '0', order: 'latest' },
+                          state: { nonce: nm[1], key: key, offset: 0 } } };
+      }
+      var j = null;
+      try { j = JSON.parse(text); } catch (e1) { return { items: [], total: 0, next: null }; }
+      if (!j || !j.success || !j.data) return { items: [], total: 0, next: null };
+      var box = new DOMParser().parseFromString('<div>' + (j.data.html || '') + '</div>', 'text/html'), items = [];
+      Array.prototype.forEach.call(box.querySelectorAll('.rspc-comment'), function (c) {
+        if (c.parentElement && c.parentElement.closest('.rspc-comment')) return;
+        var t = c.querySelector('.rspc-comment__text');
+        items.push({ id: c.getAttribute('data-id') || '', created: '', when: txt(c.querySelector('.rspc-comment__time')), name: txt(c.querySelector('.rspc-user__name')),
+                     author: c.getAttribute('data-author-id') || '', text: t ? K.htmlText(t.innerHTML) : '', spoiler: false, replies: [] });
+      });
+      var d = j.data, more = d.hasMore && d.newOffset > state.offset;
+      return { items: items.filter(function (x) { return x.id && x.text; }), total: d.total || items.length,
+               next: more ? { url: AJAX, method: 'POST', form: { action: 'rspc_load_more', nonce: state.nonce, entity_key: state.key, offset: String(d.newOffset), order: 'latest' },
+                              state: { nonce: state.nonce, key: state.key, offset: d.newOffset } } : null };
+    },
+
     browseURL: function (kind, page, q) {
       if (kind === 'search') return HOME + (page > 1 ? 'page/' + page + '/' : '') + '?s=' + encodeURIComponent(q || '') + '&post_type=wp-manga';
       var order = kind === 'popular' ? 'views' : 'latest';

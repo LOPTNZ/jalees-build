@@ -39,3 +39,16 @@ as `'￼img:' + absoluteURL`. Never throw: return `{ error: '…' }` when the pa
 headers } }`. The app fetches that and calls `chapter(doc, url)` again with the answer (`url` stays the chapter's
 address), up to three times.
 
+
+**Comments.** A site whose chapters have reader comments has `comments(doc, url, state)` (`url` is always the chapter's
+address). The app and the server call it first with an empty page and `state` null. It answers one of:
+- `{ needPage: true }`: read the chapter's page first; it is called again with that page and `state = { chapterPage: true }`;
+- `{ fetch: { url, method, json /* POST as JSON */, form /* POST as a form: {name: value} */, headers, state } }`: fetch this,
+  then call `comments(answer, url, fetch.state)` (up to five steps);
+- `{ items, total, next }`: the comments. `items`: `[{ id, created /* ISO time, or '' */, when /* the site's words for the
+  time when it gives no time */, name /* the reader's name, '' when the site gives none */, author /* a stable id, or '' */,
+  text /* plain text, \n between lines */, spoiler, replies: [same shape] }]`, newest first. `total`: all comments when the
+  site says. `next`: the next page as a fetch (`{ url, method, json, form, headers, state }`), or null.
+An answer of an API is read with `SourceKit.raw(doc)` (the text as it came: JSON whose strings hold HTML is not safe to read
+back from the parsed page); `SourceKit.htmlText(html)` turns a comment's HTML into plain text. A reader with no name gets one
+from Jalees's names (server/names.js), in the site's language. Sites without chapter comments (WTR-LAB, realmnovel) have none.

@@ -227,6 +227,42 @@
     },
 
     /* /novels/ lists every novel (the site's own order); search is /search/<words>/page/N */
+    /* Comments (README «Comments»): the reader page's own call, /engine/ajax/controller.php?mod=reader_comments (10 comments
+       a page, newest first): JSON holding the list's HTML (DLE's tree, a reply nested in its comment's <ol>) and the pager.
+       The chapter's address gives both ids (/<novel>-<novel id>/<chapter id>.html). Names are the readers' login names. */
+    comments: function (doc, url, state) {
+      var m = /^(https?:\/\/[^\/]+)\/[^\/?#]*?-(\d+)\/(\d+)\.html/.exec(url || '');
+      if (!m) return { items: [], total: 0, next: null };
+      var ask = function (page) {
+        return { url: m[1] + '/engine/ajax/controller.php?mod=reader_comments&chapter_id=' + m[3] + '&post_id=' + m[2] + '&cstart=' + page + '&surface=reader&reader_order_comments=new&skin=Dark',
+                 headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/javascript, */*' }, state: { page: page } };
+      };
+      if (!state) return { fetch: ask(1) };
+      var j = null;
+      try { j = JSON.parse(K.raw(doc)); } catch (e) { return { items: [], total: 0, next: null }; }
+      var box = new DOMParser().parseFromString('<div>' + (j.comments || '') + '</div>', 'text/html');
+      /* DLE's tree: a reply is an <li> inside its comment's <li>; each comment's own box is its first .comment */
+      var all = Array.prototype.slice.call(box.querySelectorAll('li.comments-tree-item'));
+      var owner = function (li) { var p = li.parentElement; return p ? p.closest('li.comments-tree-item') : null; };
+      var shape = function (li) {
+        var c = li.querySelector('.comment'), id = (/(\d+)$/.exec(li.id || '') || [0, ''])[1];
+        var a = c ? c.querySelector('.cm-author a, .cm-author') : null, t = c ? c.querySelector('time[datetime]') : null, body = c ? c.querySelector('.cm-text') : null;
+        return { id: id, created: t ? t.getAttribute('datetime') : '', name: txt(a), author: '',
+                 text: body ? K.htmlText(body.innerHTML) : '', spoiler: !!(body && body.querySelector('.text_spoiler, .title_spoiler')),
+                 replies: all.filter(function (x) { return owner(x) === li; }).map(shape) };
+      };
+      var seen = {}, items = [];
+      all.forEach(function (li) { if (!owner(li) && !seen[li.id]) { seen[li.id] = 1; var sh = shape(li); if (sh.id && sh.text) items.push(sh); } });
+      var nav = new DOMParser().parseFromString('<div>' + (j.navigation || '') + '</div>', 'text/html'), last = state.page;
+      Array.prototype.forEach.call(nav.querySelectorAll('a[href]'), function (a) {
+        var n = /,(\d+)\.html/.exec(a.getAttribute('href') || ''); if (n && +n[1] > last) last = +n[1];
+      });
+      var more = last > state.page;
+      /* the call does not say how many there are: on the last page it is known, before it about ten a page */
+      var total = more ? last * 10 : (state.page - 1) * 10 + items.length;
+      return { items: items, total: total, next: more ? ask(state.page + 1) : null };
+    },
+
     browseURL: function (kind, page, q) {
       var p = page || 1;
       if (kind === 'search' && q) return HOME + 'search/' + encodeURIComponent(q) + '/page/' + p + '/';

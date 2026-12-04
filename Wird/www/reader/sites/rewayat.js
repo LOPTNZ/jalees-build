@@ -83,6 +83,59 @@
     },
 
     /* the API's default order is the site's own popular order */
+    /* Comments (README «Comments»): the site's Coral Talk (talk.rewayat.club). Its GraphQL answers only the queries its own page
+       uses, by their ids; the ids are kept, and when Coral is updated they are read again from its page script. The story of a
+       chapter is «<novel>-<number>». Names are the readers' own; replies come nested. */
+    comments: function (doc, url, state) {
+      var TALK = 'https://talk.rewayat.club', IDS = { first: '03389a0bb6eb2348569224b1a6b4219e', more: 'fe810f606e292cc9fe27e8975d5dcd9f' };
+      var ids = IDS;
+      try { var kept = JSON.parse(localStorage.getItem('jalees.coral.ids') || 'null'); if (kept && kept.first) ids = kept; } catch (e0) { ids = IDS; }
+      var first = function (sid, id) {
+        return { url: TALK + '/api/graphql', method: 'POST', state: { sid: sid, step: 'first' },
+                 json: { id: id || ids.first, operationName: 'AllCommentsTabQuery', query: 'PERSISTED_QUERY',
+                         variables: { storyID: sid, commentsOrderBy: 'CREATED_AT_DESC', flattenReplies: false, refreshStream: false, ratingFilter: null, storyMode: null, tag: null } } };
+      };
+      var more = function (sid, cursor) {
+        return { url: TALK + '/api/graphql', method: 'POST', state: { sid: sid, step: 'more' },
+                 json: { id: ids.more, operationName: 'AllCommentsTabContainerPaginationQuery', query: 'PERSISTED_QUERY',
+                         variables: { storyID: sid, orderBy: 'CREATED_AT_DESC', count: 20, cursor: cursor, flattenReplies: false, refreshStream: false } } };
+      };
+      if (!state) {
+        var m = /\/novel\/([^\/?#]+)\/(\d+)/.exec(url || '');
+        return m ? { fetch: first(m[1] + '-' + m[2]) } : { items: [], total: 0, next: null };
+      }
+      var text = K.raw(doc);
+      if (state.step === 'boot') {
+        /* Coral's page lists its script; the script holds the ids */
+        var b = null; try { b = JSON.parse(text); } catch (e1) { b = null; }
+        var js = b && b.assets && (b.assets.js || []).map(function (a) { return a.src; }).filter(function (s) { return /stream\.[0-9a-f]+\.js$/.test(s); })[0];
+        return js ? { fetch: { url: TALK + '/' + js.replace(/^\//, ''), state: { sid: state.sid, step: 'script' } } } : { items: [], total: 0, next: null };
+      }
+      if (state.step === 'script') {
+        var f = /params:\{id:"([0-9a-f]{32})",metadata:\{\},name:"AllCommentsTabQuery"/.exec(text), g = /params:\{id:"([0-9a-f]{32})",metadata:\{\},name:"AllCommentsTabContainerPaginationQuery"/.exec(text);
+        if (!f) return { items: [], total: 0, next: null };
+        ids = { first: f[1], more: g ? g[1] : ids.more };
+        try { localStorage.setItem('jalees.coral.ids', JSON.stringify(ids)); } catch (e2) { /* asked again next time */ }
+        var again = first(state.sid, ids.first); again.state.step = 'retried';
+        return { fetch: again };
+      }
+      var j = null;
+      try { j = JSON.parse(text); } catch (e3) { return { items: [], total: 0, next: null }; }
+      if (j.errors && j.errors.length && state.step === 'first' && /PERSISTED|not.?found|unknown/i.test(JSON.stringify(j.errors))) {
+        return { fetch: { url: TALK + '/embed/bootstrap', headers: { Accept: 'application/json' }, state: { sid: state.sid, step: 'boot' } } };
+      }
+      var story = j.data && j.data.story, list = story && story.comments;
+      if (!list) return { items: [], total: 0, next: null };
+      var shape = function (n) {
+        return { id: String(n.id), created: n.createdAt || '', name: (n.author && n.author.username) || '', author: (n.author && n.author.id) || '',
+                 text: K.htmlText(n.body || ''), spoiler: false,
+                 replies: ((n.replies && n.replies.edges) || []).map(function (e) { return e.node; }).filter(function (x) { return x && !x.deleted; }).map(shape) };
+      };
+      var items = (list.edges || []).map(function (e) { return e.node; }).filter(function (x) { return x && !x.deleted; }).map(shape);
+      var pi = list.pageInfo || {}, total = (story.commentCounts && story.commentCounts.totalPublished) || items.length;
+      return { items: items, total: total, next: pi.hasNextPage && pi.endCursor ? more(state.sid, pi.endCursor) : null };
+    },
+
     browseURL: function (kind, page, q) {
       var u = API + 'novels/?page=' + (page > 1 ? page : 1);
       if (kind === 'search') u += '&search=' + encodeURIComponent(q || '');

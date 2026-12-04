@@ -110,8 +110,13 @@ struct RootView: View {
             Reminder.sync()
             WidgetFeed.update()
             Task { await ServerLink.backupIfDue() }
-            // commenters the server renamed (women's first names left the pools): once a run
-            Task { await CommenterNames.syncRenames() }
+            // commenters the server renamed (women's first names left the pools): once a run; then the chapters saved before
+            // get their comments (from the server first), quietly
+            Task {
+                await CommenterNames.syncRenames()
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                await Comments.fillSaved()
+            }
             // new chapters: at most once an hour when Jalees comes up
             Task { await NewChapters.checkIfDue() }
             // links shared from Safari while Jalees was closed

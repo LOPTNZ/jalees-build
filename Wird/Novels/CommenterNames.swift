@@ -83,6 +83,7 @@ enum CommenterNames {
 
     /// The server's renamed commenters (once a run, when a server is set): the comments that came from it show the same new
     /// names the server now sends.
+    @MainActor
     static func syncRenames() async {
         guard !renamesAsked, ServerLink.isOn else { return }
         renamesAsked = true

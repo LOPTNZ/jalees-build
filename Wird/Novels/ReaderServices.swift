@@ -25,8 +25,65 @@ enum Comments {
         let total: Int
     }
 
-    /// The site the comments come from (only kolnovel has comments here).
+    /// ملوك الروايات: its comments come from its own API (below), with only an id for each reader.
     static let site = "kolnovel"
+
+    /// The sites whose comments Jalees reads: ملوك (here) and the site definitions with `comments` (README «Comments»).
+    @MainActor static func supported(_ source: String) -> Bool { source == site || SourceEngine.commentSites[source] != nil }
+    @MainActor static func lang(_ source: String) -> String { source == site ? "ar" : (SourceEngine.commentSites[source] ?? "ar") }
+
+    /// One page of a chapter's comments, from any site that has them; `next` says where the page after it is (nil: the last).
+    /// A definition's steps are followed (its chapter page when it needs it, its own requests); a reader the site gives no
+    /// name gets one of Jalees's names, in the site's language.
+    @MainActor
+    static func page(source: String, chapterURL: String, novel: Int, next: [String: Any]?) async throws -> (Result, [String: Any]?) {
+        if source == site {
+            let p = (next?["page"] as? Int) ?? 1
+            let r = try await load(chapterURL: chapterURL, page: p, novel: novel)
+            return (r, !r.items.isEmpty && p * 30 < r.total ? ["page": p + 1] : nil)
+        }
+        var out: Any? = next.map { ["fetch": $0] as [String: Any] }
+        if out == nil { out = try await SourceEngine.shared.run(source, "comments", html: "", url: chapterURL) }
+        for _ in 0..<6 {
+            guard let d = out as? [String: Any] else { break }
+            if let items = d["items"] as? [[String: Any]] {
+                let lang = Comments.lang(source)
+                func shown(_ c: [String: Any]) -> [String: Any] {
+                    let name = ((c["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let who = name.isEmpty
+                        ? CommenterNames.label(site: source, novel: novel, author: (c["author"] as? String) ?? "", commentID: (c["id"] as? String) ?? "", lang: lang)
+                        : name
+                    let created = (c["created"] as? String) ?? ""
+                    return ["id": (c["id"] as? String) ?? "", "created": created, "who": who, "text": (c["text"] as? String) ?? "",
+                            "spoiler": (c["spoiler"] as? Bool) ?? false, "when": created.isEmpty ? ((c["when"] as? String) ?? "") : ago(created)]
+                }
+                // replies of replies go under the first comment, in order (the page shows one level)
+                func thread(_ c: [String: Any]) -> [[String: Any]] {
+                    ((c["replies"] as? [[String: Any]]) ?? []).flatMap { r in [r] + thread(r) }
+                }
+                let list: [[String: Any]] = items.map { c in
+                    var o = shown(c)
+                    o["replies"] = thread(c).map(shown)
+                    return o
+                }
+                let total = (d["total"] as? NSNumber)?.intValue ?? list.count
+                return (Result(items: list, total: max(total, list.count)), d["next"] as? [String: Any])
+            }
+            if (d["needPage"] as? Bool) == true {
+                let html = try await Fetcher.html(chapterURL)
+                out = try await SourceEngine.shared.run(source, "comments", html: html, url: chapterURL, state: ["chapterPage": true])
+                continue
+            }
+            if let f = d["fetch"] as? [String: Any], let u = f["url"] as? String {
+                let html = try await Fetcher.html(u, method: (f["method"] as? String) ?? "GET", json: f["json"], form: f["form"] as? [String: String],
+                                                  headers: (f["headers"] as? [String: String]) ?? [:])
+                out = try await SourceEngine.shared.run(source, "comments", html: html, url: chapterURL, state: f["state"])
+                continue
+            }
+            break
+        }
+        return (Result(items: [], total: 0), nil)
+    }
 
     /// The commenter's number in this novel (the old «قارئ N» labels: kept only so CommenterNames.migrated can find the writer).
     static func number(novel: Int, author: String) -> Int {
@@ -44,11 +101,12 @@ enum Comments {
         // old saved comments say «قارئ 3»: they get the writer's name (the same one on every novel of the site)
         let novel = DB.shared.query("SELECT novel FROM chapters WHERE id=?", [chapter]).first?.int("novel") ?? 0
         var migratedAny = false
+        let named = (DB.shared.query("SELECT source FROM novels WHERE id=?", [novel]).first?.str("source") ?? site) == site
         func fresh(_ c: [String: Any]) -> [String: Any] {
             var o = c
-            if let w = c["who"] as? String, let n = CommenterNames.migrated(w, site: site, novel: novel) { o["who"] = n; migratedAny = true }
-            // a writer named from a retired first name (2.5.1) reads with the new name
-            if let w = o["who"] as? String, CommenterNames.isRetired(w) {
+            if named, let w = c["who"] as? String, let n = CommenterNames.migrated(w, site: site, novel: novel) { o["who"] = n; migratedAny = true }
+            // a writer named from a retired first name (2.5.1) reads with the new name (names Jalees gave: ملوك's readers)
+            if named, let w = o["who"] as? String, CommenterNames.isRetired(w) {
                 o["who"] = CommenterNames.current(w, scopes: [site, site + "/" + String(novel)])
                 migratedAny = true
             }
@@ -59,6 +117,48 @@ enum Comments {
         let items = list.map(fresh)
         if migratedAny { save(chapter, items, total: max(row.int("total"), list.count)) }
         return Result(items: items, total: max(row.int("total"), list.count))
+    }
+
+    // MARK: chapters saved before their comments were kept (2.5.1)
+
+    private static var filling = false
+    private static var filledAt = Date.distantPast
+
+    /// The chapters on the phone that have no comments kept yet (downloaded before comments came with them, or from a site whose
+    /// comments Jalees reads only now) get them quietly: from your server's archive first, a whole novel in one request, then
+    /// from the site, twenty chapters a time at an easy pace. Nothing is downloaded again. At most once in half an hour.
+    @MainActor
+    static func fillSaved() async {
+        guard !filling, ReaderSettings.shared.prefs.comments, Date().timeIntervalSince(filledAt) > 1800 else { return }
+        filling = true
+        defer { filling = false; filledAt = Date() }
+        let sites = Array(SourceEngine.commentSites.keys) + [site]
+        let marks = sites.map { _ in "?" }.joined(separator: ",")
+        let rows = DB.shared.query("SELECT c.id, c.url, c.novel, n.url AS nurl, n.source FROM chapters c JOIN texts t ON t.chapter = c.id "
+            + "JOIN novels n ON n.id = c.novel WHERE n.source IN (" + marks + ") AND NOT EXISTS (SELECT 1 FROM comments m WHERE m.chapter = c.id) "
+            + "ORDER BY n.opened DESC, c.idx LIMIT 600", sites.map { $0 as Any? })
+        guard !rows.isEmpty else { return }
+        var fromServer = 0, fromSite = 0
+        var left: [[String: Any]] = []
+        // the server: one request per novel
+        for (nurl, group) in Dictionary(grouping: rows, by: { $0.str("nurl") }) {
+            let got = await ServerFirst.comments(novel: nurl, chapters: group.map { $0.str("url") })
+            for r in group {
+                if let cm = got[r.str("url")] {
+                    let items = (cm["items"] as? [[String: Any]]) ?? []
+                    save(r.int("id"), items, total: max((cm["total"] as? NSNumber)?.intValue ?? 0, items.count))
+                    fromServer += 1
+                } else { left.append(r) }
+            }
+        }
+        // the site: a few, slowly (the newest novels first)
+        for r in left.prefix(20) {
+            if Task.isCancelled || UIApplication.shared.applicationState != .active { break }
+            await keepAll(source: r.str("source"), chapterURL: r.str("url"), chapter: r.int("id"), novel: r.int("novel"))
+            fromSite += 1
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        }
+        NSLog("jalees comments: filled %d chapters from the server, %d from the site (%d were waiting)", fromServer, fromSite, rows.count)
     }
 
     /// Comments that came with a chapter from the server (their names already given): kept with what the phone has, each once.
@@ -84,17 +184,20 @@ enum Comments {
         return out.sorted { ((($0["created"] as? String) ?? "") > (($1["created"] as? String) ?? "")) }
     }
 
-    /// Every comment of a chapter (up to 300), kept on the phone: for downloads.
-    static func keepAll(chapterURL: String, chapter: Int, novel: Int) async {
-        var all: [[String: Any]] = [], total = 0, page = 1
-        // up to 10 pages of 30 (300 comments); the database's «comments.pages» can change it
+    /// Every comment of a chapter (up to about 300), kept on the phone: for downloads, from any site that has them.
+    @MainActor
+    static func keepAll(source: String, chapterURL: String, chapter: Int, novel: Int) async {
+        var all: [[String: Any]] = [], total = 0, next: [String: Any]? = nil, pageNo = 1
+        // up to 10 pages; the database's «comments.pages» can change it
         let pages = max(1, min(30, Int(DB.shared.get("comments.pages") ?? "") ?? 10))
-        while page <= pages {
-            guard let r = try? await load(chapterURL: chapterURL, page: page, novel: novel) else { break }
+        while pageNo <= pages {
+            guard let got = try? await page(source: source, chapterURL: chapterURL, novel: novel, next: next) else { break }
+            let (r, n) = got
             all = merge(all, r.items)
             total = r.total
-            if r.items.isEmpty || all.count >= total || all.count >= pages * 30 { break }
-            page += 1
+            if r.items.isEmpty || n == nil || all.count >= total { break }
+            next = n
+            pageNo += 1
         }
         if let old = saved(chapter) { all = merge(all, old.items) }
         if !all.isEmpty || total == 0 { save(chapter, all, total: max(total, all.count)) }
@@ -187,12 +290,23 @@ enum Comments {
         return blocks(root).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
-    private static func ago(_ s: String) -> String {
+    /// A comment's time as words: PocketBase's «2026-01-02 03:04:05.678Z» (ملوك), or an ISO time (other sites, with or
+    /// without its fraction, Z or an offset).
+    static func date(_ s: String) -> Date? {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS'Z'"
-        guard let d = f.date(from: s) else { return "" }
+        if let d = f.date(from: s) { return d }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = iso.date(from: s) { return d }
+        iso.formatOptions = [.withInternetDateTime]
+        return iso.date(from: s)
+    }
+
+    private static func ago(_ s: String) -> String {
+        guard let d = date(s) else { return "" }
         let r = RelativeDateTimeFormatter()
         r.locale = Lang.locale
         r.unitsStyle = .full

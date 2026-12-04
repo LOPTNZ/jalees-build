@@ -159,10 +159,10 @@ enum Fetcher {
 
     /// The same request made inside a web view that shares the passed check's session (WebFetcher). If that is a check
     /// too, the sheet goes up once more, then it is asked again; a page that is still the check ends in `blocked`.
-    private static func viaBrowser(_ url: URL, method: String, json: Any?, headers: [String: String]) async throws -> String {
+    private static func viaBrowser(_ url: URL, method: String, json: Any?, form: [String: String]? = nil, headers: [String: String]) async throws -> String {
         var asked = false
         while true {
-            let a = try await WebFetcher.shared.fetch(url, method: method, json: json, headers: headers)
+            let a = try await WebFetcher.shared.fetch(url, method: method, json: json, form: form, headers: headers)
             let check = isCheck(code: a.code, body: Data(a.body.utf8))
             log(url, "step browser: \(method) \(url.path) status \(a.code) check \(check)")
             if (200..<300).contains(a.code) && !check { note = ""; return a.body }
@@ -183,19 +183,30 @@ enum Fetcher {
     }
 
     /// The page as text. One quiet second try on a connection failure; never on a refusal.
-    static func html(_ address: String, method: String = "GET", json: Any? = nil, headers: [String: String] = [:]) async throws -> String {
+    /// A form's fields as a POST body (application/x-www-form-urlencoded).
+    static func formBody(_ form: [String: String]) -> String {
+        let ok = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        return form.sorted { $0.key < $1.key }.map { ($0.key.addingPercentEncoding(withAllowedCharacters: ok) ?? "") + "=" + ($0.value.addingPercentEncoding(withAllowedCharacters: ok) ?? "") }.joined(separator: "&")
+    }
+
+    static func html(_ address: String, method: String = "GET", json: Any? = nil, form: [String: String]? = nil, headers: [String: String] = [:]) async throws -> String {
         guard let url = URL(string: address) else { throw NovelError.network("رابط غير صالح") }
         // sites that refused the app's own requests even after their check was passed: asked through the browser
-        if await WebFetcher.wants(url) { return try await viaBrowser(url, method: method, json: json, headers: headers) }
+        if await WebFetcher.wants(url) { return try await viaBrowser(url, method: method, json: json, form: form, headers: headers) }
         var req = URLRequest(url: url)
         req.setValue(ua, forHTTPHeaderField: "User-Agent")
         req.setValue("text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
         // a site definition's fetch step (README «Fetch steps»): a POST with a JSON body, or extra headers
         if method.uppercased() == "POST" {
             req.httpMethod = "POST"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let f = form {
+                req.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+                req.httpBody = Data(formBody(f).utf8)
+            } else {
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                if let j = json { req.httpBody = try? JSONSerialization.data(withJSONObject: j) }
+            }
             req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
-            if let j = json { req.httpBody = try? JSONSerialization.data(withJSONObject: j) }
             if let host = url.host, let scheme = url.scheme { req.setValue("\(scheme)://\(host)", forHTTPHeaderField: "Origin") }
         }
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
@@ -217,7 +228,7 @@ enum Fetcher {
                         // the browser makes this site's requests from now on
                         log(url, "step app request still refused after the check: switching to the browser")
                         await WebFetcher.learn(url)
-                        return try await viaBrowser(url, method: method, json: json, headers: headers)
+                        return try await viaBrowser(url, method: method, json: json, form: form, headers: headers)
                     }
                     if code == 403, !check { throw NovelError.message("الفصل مقفل في الموقع (للمشتركين أو لتطبيق الموقع)") }
                     if check { note = "التحقق ما اكتمل: افتح الموقع من «دخول للموقع» وأكمل التحقق ثم أعد المحاولة" }
@@ -286,10 +297,19 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
         }
     }
 
+    /// The sites whose definition reads chapter comments, with their language (README «Comments»), known once the engine is up.
+    static var commentSites: [String: String] = [:]
+
     private func markReady() {
         // sites asked through the browser (needsBrowser in their definition): told to WebFetcher
         web?.evaluateJavaScript("JSON.stringify(window.SourceBrowserHosts ? SourceBrowserHosts() : [])") { v, _ in
             if let t = v as? String, let d = t.data(using: .utf8), let a = try? JSONSerialization.jsonObject(with: d) as? [String] { Task { @MainActor in WebFetcher.declare(hosts: a) } }
+        }
+        web?.evaluateJavaScript("JSON.stringify(window.SourceCommentSites ? SourceCommentSites() : [])") { v, _ in
+            guard let t = v as? String, let d = t.data(using: .utf8), let a = try? JSONSerialization.jsonObject(with: d) as? [[String: String]] else { return }
+            var m: [String: String] = [:]
+            for s in a { if let id = s["id"] { m[id] = s["lang"] ?? "ar" } }
+            Task { @MainActor in SourceEngine.commentSites = m }
         }
         ready = true
         loadFailed = false
@@ -420,8 +440,8 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
         return out
     }
 
-    func run(_ site: String, _ fn: String, html: String, url: String) async throws -> Any {
-        let v = try await call("return SourceRun(site, fn, html, url)", ["site": site, "fn": fn, "html": html, "url": url])
+    func run(_ site: String, _ fn: String, html: String, url: String, state: Any? = nil) async throws -> Any {
+        let v = try await call("return SourceRun(site, fn, html, url, state)", ["site": site, "fn": fn, "html": html, "url": url, "state": state ?? NSNull()])
         if let d = v as? [String: Any], let e = d["error"] as? String {
             if e == "blocked" { throw NovelError.blocked }
             throw NovelError.parse((d["detail"] as? String) ?? e)
