@@ -461,7 +461,10 @@ private struct LayerStage: View {
                 .id(item)
                 // each page, once built (also a new one in the same stage): a waiting animation may start
                 .onAppear { BookLayer.shared.stageAppeared() }
-                .opacity(content)
+                // never quite 0: a layer at 0 is not drawn at all, so the page was drawn for the first time in the middle
+                // of the flight, as it began to show, and that frame was the flight's one long gap (56–174 ms in the
+                // logs, QA 2.5 #38). At 0.1% it is drawn before the flight and still unseen.
+                .opacity(max(content, 0.001))
                 .offset(y: moving ? 0 : (1 - p) * 28)
                 .allowsHitTesting(p > 0.98)
         }
