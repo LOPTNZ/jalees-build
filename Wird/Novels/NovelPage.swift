@@ -289,7 +289,7 @@ struct NovelPageView: View {
     var body: some View {
         // a wide page (the iPad's page opened wide): the details on one side, the chapters always beside them
         GeometryReader { g in
-            if g.size.width >= 860 && inLibrary { twoColumns(g.size.width) } else { oneColumn }
+            if PadLayout.on && g.size.width >= 860 && inLibrary { twoColumns(g.size.width) } else { oneColumn }
         }
         .background(Color(L.bg).ignoresSafeArea())
         .overlay(alignment: .bottom) { if model.selecting { selectionBar } }

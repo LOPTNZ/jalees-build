@@ -74,7 +74,7 @@ struct BookPage: View {
         // the same skeleton as a novel's page: the top, «حالتك», everything it can do in one grid, then its parts;
         // a wide page (the iPad's page opened wide) puts the parts beside the rest
         GeometryReader { g in
-            if g.size.width >= 860 {
+            if PadLayout.on && g.size.width >= 860 {
                 HStack(alignment: .top, spacing: 0) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {

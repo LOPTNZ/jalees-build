@@ -26,7 +26,7 @@ struct SettingsView: View {
 
     var body: some View {
         GeometryReader { g in
-            let wide = hsc == .regular && UIDevice.current.userInterfaceIdiom == .pad && g.size.width > 760
+            let wide = PadLayout.on && hsc == .regular && UIDevice.current.userInterfaceIdiom == .pad && g.size.width > 760
             Group {
                 if wide {
                     split(g.size.width)

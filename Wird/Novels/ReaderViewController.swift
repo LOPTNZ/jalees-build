@@ -2054,11 +2054,11 @@ extension ReaderViewController {
 
     /// a wide iPad window (not Slide Over, not a phone)
     var padWide: Bool {
-        traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular && view.bounds.width >= 700
+        PadLayout.on && traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular && view.bounds.width >= 700
     }
 
     func buildPadChrome() {
-        guard traitCollection.userInterfaceIdiom == .pad || UIDevice.current.userInterfaceIdiom == .pad else { return }
+        guard PadLayout.on, traitCollection.userInterfaceIdiom == .pad || UIDevice.current.userInterfaceIdiom == .pad else { return }
         padButton.translatesAutoresizingMaskIntoConstraints = false
         padButton.alpha = 0
         view.addSubview(padButton)

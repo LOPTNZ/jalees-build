@@ -415,3 +415,10 @@ struct JSearchField: View {
 extension UserInterfaceSizeClass {
     var wide: Bool { self == .regular }
 }
+
+/// The iPad's own layout (the sidebar and the page beside the library, Settings in two columns, the pages' wide forms,
+/// the reader's side panel). Off: the owner saw it and called it a disaster (2.5, "كارثية بكل المقاييس"): phone screens
+/// squeezed into columns. The iPad has the phone's layout, as in 2.4, until it is redesigned from drawings he chooses.
+enum PadLayout {
+    static let on = false
+}

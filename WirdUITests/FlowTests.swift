@@ -1277,6 +1277,8 @@ final class FlowTests: XCTestCase {
     /// nothing of it to check.
     func test24PadShell() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("the iPad's own layout") }
+        // (off in 2.5.0, PadLayout.on: the iPad has the phone's layout until its redesign)
+        throw XCTSkip("the iPad's own layout is off until its redesign")
         XCTAssertTrue(button("تصفّح").waitForExistence(timeout: 4), "the sidebar's novels group")
         XCTAssertTrue(button("إضافة").exists, "the sidebar's add button")
         shot("ui100-pad-sidebar")
