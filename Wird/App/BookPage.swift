@@ -61,8 +61,14 @@ struct BookPage: View {
         } message: { Text("ينحذف مع جلساته وكل ما في دفتره. تقدر تتراجع خلال ثواني.") }
     }
 
-    /// the page's three parts below its top (design-2.5.md 3.2), the last one chosen kept for the next book
-    @AppStorage("bk.pagePart") private var part = "notes"
+    /// the page's three parts below its top (design-2.5.md 3.2), in the order its kind wants and opened on the first:
+    /// a paper or e-book on its notebook, an audiobook on its sessions (the owner, 2.5: "حسب النوعيه")
+    @State private var picked: String?
+    private func parts(_ b: Book) -> [(String, String)] {
+        b.isAudio ? [("sessions", "الجلسات"), ("notes", "دفتري"), ("details", "التفاصيل")]
+                  : [("notes", "دفتري"), ("sessions", "الجلسات"), ("details", "التفاصيل")]
+    }
+    private func partNow(_ b: Book) -> String { picked ?? parts(b)[0].0 }
 
     private func page(_ b: Book) -> some View {
         // the same skeleton as a novel's page: the top, «حالتك», everything it can do in one grid, then its parts;
@@ -121,10 +127,10 @@ struct BookPage: View {
 
     /// its notebook, its sessions and reads, its details: one at a time
     @ViewBuilder private func lower(_ b: Book) -> some View {
-        JSeg(options: [("notes", "دفتري"), ("sessions", "الجلسات"), ("details", "التفاصيل")], value: $part)
+        JSeg(options: parts(b), value: Binding(get: { partNow(b) }, set: { picked = $0 }))
             .accessibilityIdentifier("book-parts")
         if full {
-            switch part {
+            switch partNow(b) {
             case "sessions":
                 sessionsSection(b)
                 if !b.history.isEmpty { readsSection(b) }

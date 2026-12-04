@@ -279,8 +279,9 @@ struct NovelPageView: View {
     @ObservedObject private var downloads = Downloads.shared
     @State private var jump = ""
     @State private var wide = false
-    /// the page's three parts (design-2.5.md 3.1): its chapters, its notebook, about it; the last one chosen is kept
-    @AppStorage("nv.pagePart") private var part = "chapters"
+    /// the page's three parts (design-2.5.md 3.1): its chapters (an EPUB's sections), its notebook, about it; it opens on
+    /// the chapters (the owner's answer, 2.5), whatever was chosen on the last novel
+    @State private var part = "chapters"
 
     private var L: JLook { model.look }
     private var inLibrary: Bool { !model.bookID.isEmpty }
