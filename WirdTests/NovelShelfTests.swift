@@ -24,6 +24,9 @@ final class NovelShelfTests: XCTestCase {
         XCTAssertEqual(ChapterPlace.lastNumber(["1298", "1299", "1300", "99999"]), "1300")
         XCTAssertEqual(ChapterPlace.lastNumber(["3356", "3357", "3358"]), "3358")
         XCTAssertEqual(ChapterPlace.lastNumber(["40"]), "40")
+        // the first chapters and the latest: real
+        XCTAssertEqual(ChapterPlace.lastNumber(["1", "2", "3", "690"]), "690")
+        XCTAssertEqual(ChapterPlace.lastNumber(["12", "13", "9999"]), "13")
         XCTAssertNil(ChapterPlace.lastNumber([]))
     }
 

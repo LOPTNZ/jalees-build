@@ -188,7 +188,7 @@ struct JSheet<Content: View>: View {
         .background(Color(L.surface).ignoresSafeArea())
         .presentationDragIndicator(.visible)
         .onPreferenceChange(JSheetHeight.self) { h in if fit, h > 0, abs(h - contentH) > 1 { contentH = h } }
-        .modifier(FitDetent(on: fit && contentH > 0, height: contentH))
+        .modifier(FitDetent(on: fit, height: contentH))
     }
 }
 
@@ -203,7 +203,9 @@ private struct FitDetent: ViewModifier {
     let height: CGFloat
     func body(content: Content) -> some View {
         if on {
-            content.presentationDetents([.height(min(height + 60 + 40, UIScreen.main.bounds.height * 0.9))])
+            // measured, or a compact height until it is (and a pull up for more)
+            let h = height > 0 ? height + 60 + 40 : 380
+            content.presentationDetents([.height(min(h, UIScreen.main.bounds.height * 0.9)), .large])
         } else {
             content
         }

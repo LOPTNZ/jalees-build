@@ -46,7 +46,14 @@ struct ChapterPlace: Equatable {
     /// «300/99999» (QA 2.5 #63). A true next number (3358 after 3357) is kept.
     static func lastNumber(_ tail: [String]) -> String? {
         var t = tail.filter { !$0.isEmpty }
-        while t.count >= 2, let a = Double(t[t.count - 1]), let b = Double(t[t.count - 2]), b > 0, a > b * 2 + 100 {
+        // only what can't be a chapter: all nines (9999, 99999), or more than ten times the one before and 5000 past it.
+        // A list of the first chapters and the latest (1, 2, 3, then 690) is real: 690 stays (the walks' tests say so)
+        func placeholder(_ a: Double, after b: Double) -> Bool {
+            guard a.isFinite, a < 1e12 else { return true }
+            let s = String(Int(a))
+            return (s.count >= 4 && s.allSatisfy { $0 == "9" }) || (b > 0 && a > b * 10 && a - b > 5000)
+        }
+        while t.count >= 2, let a = Double(t[t.count - 1]), let b = Double(t[t.count - 2]), placeholder(a, after: b) {
             t.removeLast()
         }
         return t.last

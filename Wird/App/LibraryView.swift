@@ -63,7 +63,16 @@ struct LibraryView: View {
             }
             .environment(\.look, L)
             .environment(\.layoutDirection, Lang.direction)
-            .presentationDetents(s.id == "search" ? [.large] : [.medium, .large])
+            // (the progress sheet sets its own height, as tall as what it holds: QA #20)
+            .modifier(LibSheetDetents(id: s.id, fits: { if case .progress = s { return true } else { return false } }()))
+        }
+    }
+
+    private struct LibSheetDetents: ViewModifier {
+        let id: String
+        let fits: Bool
+        func body(content: Content) -> some View {
+            if fits { content } else { content.presentationDetents(id == "search" ? [.large] : [.medium, .large]) }
         }
     }
 

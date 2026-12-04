@@ -155,6 +155,22 @@ final class LogicTests: XCTestCase {
     }
 
     /// A drag starts where the covers are (they follow the finger from there), and letting go settles on a book.
+    /// A book just added comes to the middle once the list has it (QA 2.5 #16: the words said the new book while
+    /// another book's cover stood in the middle)
+    func testCarouselFocusesABookAddedThisMoment() {
+        let car = CarouselState()
+        car.setBooks(["a", "b", "c"], start: "b")
+        XCTAssertEqual(car.centerID, "b")
+        car.focus("new")                       // not in the list yet: waits for it
+        XCTAssertEqual(car.centerID, "b")
+        car.setBooks(["a", "b", "c", "new"], start: "b")
+        XCTAssertEqual(car.centerID, "new")
+        XCTAssertEqual(car.pos, 3)
+        // a book already there: the carousel goes to it
+        car.focus("a")
+        XCTAssertEqual(car.index(car.target), 0)   // the short way round (the carousel wraps)
+    }
+
     func testCarouselDragStartsInPlace() {
         let car = CarouselState()
         car.setBooks(["a", "b", "c", "d"], start: "b")
