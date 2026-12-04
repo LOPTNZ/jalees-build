@@ -133,7 +133,7 @@ struct QuickProgress: View {
 
     var body: some View {
         if let b = lib.state.book(bookID) {
-            JSheet(title: "تحديث التقدم", subtitle: b.title) {
+            JSheet(title: "تحديث التقدم", subtitle: b.title, fit: true) {
                 if b.series {
                     JLabel(text: "المجلد")
                     Picker("المجلد", selection: $vi) {
@@ -230,6 +230,6 @@ struct AddNoteMenu: View {
                 }
             }
         }
-        .sheet(isPresented: $progress, onDismiss: { dismiss() }) { QuickProgress(bookID: bookID).presentationDetents([.medium]) }
+        .sheet(isPresented: $progress, onDismiss: { dismiss() }) { QuickProgress(bookID: bookID) }
     }
 }

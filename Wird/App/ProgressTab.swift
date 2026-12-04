@@ -236,7 +236,7 @@ private struct BadgeView: View {
             .frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 1) {
                 Text(a.title).font(JFont.body(15 * 0.92, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(2)
-                Text(a.detail).font(JFont.body(15 * 0.78)).foregroundStyle(Color(L.ink2)).lineLimit(3)
+                Text(a.detail).font(JFont.body(15 * 0.78)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)   // the whole rule (cut at three lines: QA #32)
                 Text(status(cur)).font(JFont.body(15 * 0.78)).foregroundStyle(Color(L.ink2))
             }
             .frame(maxWidth: .infinity, alignment: .leading)

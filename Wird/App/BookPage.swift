@@ -45,7 +45,7 @@ struct BookPage: View {
         .sheet(item: $sheet) { s in
             Group {
                 switch s {
-                case .progress: QuickProgress(bookID: bookID).presentationDetents([.medium])
+                case .progress: QuickProgress(bookID: bookID)
                 case .target: TargetSheet(bookID: bookID).presentationDetents([.medium])
                 case .note: AddNoteMenu(bookID: bookID).presentationDetents([.medium, .large])
                 case .list(let k): ItemListSheet(bookID: bookID, kind: k)

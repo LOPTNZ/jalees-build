@@ -49,6 +49,9 @@ struct BookCover: View {
                         Image(systemName: "arrow.down.circle.fill").font(.system(size: 10, weight: .semibold))
                         if n.savedUnread > 0 { Text("\(n.savedUnread)").font(JFont.body(10.5, .semibold)).monospacedDigit() }
                     }
+                    // the same «⬇ 8» on every cover (the carousel draws its covers left to right, the grid right to
+                    // left, and the arrow changed sides: QA #44)
+                    .environment(\.layoutDirection, .leftToRight)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(Color.black.opacity(0.55)))
@@ -146,9 +149,13 @@ struct JSheet<Content: View>: View {
     var action: (label: String, run: () -> Void)? = nil
     /// asks first instead of closing (unsaved text)
     var onClose: (() -> Void)? = nil
+    /// the sheet as tall as what it holds (a short sheet stood half empty under its buttons: QA 2.5 #20, #24); only
+    /// where the caller sets no height of its own
+    var fit = false
     @ViewBuilder let content: () -> Content
     @Environment(\.dismiss) private var dismiss
     @Environment(\.look) private var L
+    @State private var contentH: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -175,10 +182,31 @@ struct JSheet<Content: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) { content() }
                     .padding(.horizontal, 18).padding(.bottom, 26)
+                    .background(GeometryReader { g in Color.clear.preference(key: JSheetHeight.self, value: g.size.height) })
             }
         }
         .background(Color(L.surface).ignoresSafeArea())
         .presentationDragIndicator(.visible)
+        .onPreferenceChange(JSheetHeight.self) { h in if fit, h > 0, abs(h - contentH) > 1 { contentH = h } }
+        .modifier(FitDetent(on: fit && contentH > 0, height: contentH))
+    }
+}
+
+private struct JSheetHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// The sheet's height: its header (60) and what it holds, the home bar under it, at most nine tenths of the screen.
+private struct FitDetent: ViewModifier {
+    let on: Bool
+    let height: CGFloat
+    func body(content: Content) -> some View {
+        if on {
+            content.presentationDetents([.height(min(height + 60 + 40, UIScreen.main.bounds.height * 0.9))])
+        } else {
+            content
+        }
     }
 }
 

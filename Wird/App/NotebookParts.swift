@@ -802,7 +802,8 @@ struct NBReviewPanel: View {
                         .foregroundStyle(Color(stats.due > 0 ? L.accentInk : L.ink2))
                 }
             }
-            NBStageBar(stats: stats)
+            // the bar only once something is learnt or known (a grey bar for 0 of 3 said nothing: QA #7)
+            if stats.learning + stats.known > 0 { NBStageBar(stats: stats) }
             HStack(spacing: 14) {
                 legend(0, stats.fresh)
                 legend(1, stats.learning)

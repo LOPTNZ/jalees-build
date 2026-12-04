@@ -470,8 +470,17 @@ struct ReplaceRulesView: View {
                 Text("الهمزات وأشكال الألف والتشكيل ما تفرق (اميليا = إميليا). الكلمات اللي شكلها يختلف (آلهة، ألوهية) حطها في نفس القاعدة كلمة من نفس العائلة، و«دوّرها في الرواية» يلقاها لك. تتطبّق على الفصل المفتوح على طول.")
             }
         }
-        .navigationTitle("قواعد الاستبدال · " + title)
+        .navigationTitle("قواعد الاستبدال")
         .navigationBarTitleDisplayMode(.inline)
+        // the title and, under it, whose rules (one line «قواعد الاستبدال · هذه الر…» was cut: QA #52)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 1) {
+                    Text("قواعد الاستبدال").font(.headline)
+                    Text(verbatim: title.tr).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
         .onAppear {
             rules = Self.uniqueIDs(Replacer.rules(scope))
             let w = seed.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))

@@ -417,7 +417,7 @@ struct EndSessionSheet: View {
 
     var body: some View {
         if let b = s.book, let t = s.timer {
-            JSheet(title: "إنهاء الجلسة".tr, subtitle: b.title + " · " + Words.fmtMin(s.elapsed / 60_000)) {
+            JSheet(title: "إنهاء الجلسة".tr, subtitle: b.title + " · " + Words.fmtMin(s.elapsed / 60_000), fit: true) {
                 if b.series {
                     Picker("المجلد", selection: $vi) {
                         ForEach(b.volumes.indices, id: \.self) { i in Text("المجلد \(i + 1)" + (b.volumes[i].title.isEmpty ? "" : " · " + b.volumes[i].title)).tag(i) }

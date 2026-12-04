@@ -362,7 +362,8 @@ struct NotebookView: View {
             if kind == .quote && base.contains(where: { $0.fav }) {
                 NBChip(text: "★ المفضّلة فقط", on: favOnly) { favOnly.toggle() }
             }
-            if kind == .mark { markChips(base) }
+            // the colours row only with highlights to sort (a lone «الكل» stood over an empty list: QA #29)
+            if kind == .mark && !base.isEmpty { markChips(base) }
             if !tags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {

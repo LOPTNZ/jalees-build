@@ -790,7 +790,7 @@ final class ReadAloudBar: UIVisualEffectView {
                 top.append(UIMenu(title: "صوت Gemini".tr, subtitle: cur, image: UIImage(systemName: "person.wave.2.fill"), options: .singleSelection, children: [group(true), group(false)]))
             }
         } else {
-            top.append(UIAction(title: "لقراءة عربية دقيقة: أضف مفتاح Gemini المجاني من الإعدادات ← القراءة الصوتية".tr, image: UIImage(systemName: "sparkles"), attributes: .disabled) { _ in })
+            top.append(UIAction(title: "صوت عربي أدق: مفتاح Gemini".tr, subtitle: "مجاني، من الإعدادات ← القراءة الصوتية".tr, image: UIImage(systemName: "sparkles"), attributes: .disabled) { _ in })
         }
         let phone = UIMenu(title: "صوت الجوال".tr, image: UIImage(systemName: "iphone"), children: [
             voiceMenu("ar", "الصوت العربي"), voiceMenu("en", "الصوت الإنجليزي"),
