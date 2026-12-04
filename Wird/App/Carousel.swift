@@ -225,11 +225,15 @@ struct CarouselView: View {
                         t.startPos = car.pos
                     }
                     if t.axis == "y" {
-                        // up: the book layer starts, with the middle book
-                        if let id = car.centerID, BookLayer.shared.beginBook(id) {} else { t.axis = "n" }
+                        // up: the book layer starts, with the middle book. On the iPad the page opens in its column
+                        // when the finger lets go: nothing travels there, and opening it under the finger narrowed the
+                        // library (the sidebar steps aside) while the finger was still on it, so the gesture's end was
+                        // lost and the page never landed
+                        if BookLayer.shared.docked { if car.centerID == nil { t.axis = "n" } }
+                        else if let id = car.centerID, BookLayer.shared.beginBook(id) {} else { t.axis = "n" }
                     }
                 }
-                if t.axis == "y" { BookLayer.shared.drag(-dy / D); return }
+                if t.axis == "y" { if !BookLayer.shared.docked { BookLayer.shared.drag(-dy / D) }; return }
                 guard t.axis == "x" else { return }
                 let s = step(W: W, coverH: coverH)
                 let dt = max(0.004, now - t.lastT)
@@ -251,7 +255,12 @@ struct CarouselView: View {
                 } else if t.axis == "y" {
                     // let go past 30 %, or flicked up: the page; otherwise back to the library
                     let p = -v.translation.height / D
-                    BookLayer.shared.release(open: p > 0.3 || v.predictedEndTranslation.height < -D * 0.75)
+                    let open = p > 0.3 || v.predictedEndTranslation.height < -D * 0.75
+                    if BookLayer.shared.docked {
+                        if open, let id = car.centerID { BookLayer.shared.open(id) }
+                    } else {
+                        BookLayer.shared.release(open: open)
+                    }
                 }
             }
     }

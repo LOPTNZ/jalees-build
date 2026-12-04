@@ -872,7 +872,11 @@ struct NovelPageView: View {
                 }
                 Menu {
                     Toggle("أخفِ عناوين الفصول الجاية", isOn: $model.hideNext)
-                    // (downloading all, and deleting what was read, are in «على جوالك» above)
+                    // (downloading all, and deleting what was read, are in «على جوالك» above; a novel only looked at has no
+                    // «على جوالك», so it keeps «حمّل كل الفصول» here as before)
+                    if !inLibrary, model.novel.source != "epub" {
+                        Button { model.act("download", model.chapters.filter { !$0.saved && !$0.locked }.map(\.id)) } label: { Label("حمّل كل الفصول", systemImage: "arrow.down.circle.fill") }
+                    }
                     Button { model.act("download", nextIDs(10)) } label: { Label("حمّل العشرة الجاية", systemImage: "arrow.down.circle") }
                     if let i = model.currentIndex {
                         Button { model.act("read", model.chapters[..<i].filter { !$0.read }.map(\.id)) } label: { Label("علّم كل اللي قبل الحالي مقروء", systemImage: "checkmark") }

@@ -787,7 +787,15 @@ final class FlowTests: XCTestCase {
         sleep(1)
         tap(button("إغلاق"), "close the reader")
         sleep(2)
+        // a fresh start for the notebook half (the word is saved): after the reader, the simulator's look at the whole
+        // screen took longer than the walk waits (build 76)
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"]   // not the reader's route again
+        app.launch()
+        _ = app.buttons["المكتبة"].waitForExistence(timeout: 15)
+        sleep(4)
         tab("دفتري")
+        sleep(1)
         tap(chip("كلمات"), "words")
         sleep(1)
         // a word's card (identifier nb-word-…) that names the sample novel (the shelf's cover of it is another button)
@@ -1229,7 +1237,9 @@ final class FlowTests: XCTestCase {
         shot("ui125-downloads-kept")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "حارس المكتبة الأخيرة")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "the novel's downloaded chapters are still on the phone")
-        if row.exists { XCTAssertTrue(row.label.contains("مو في مكتبتك"), "and it says it is no longer in the library") }
+        // (the row's line «مو في مكتبتك» is its own text, not always part of the row's label)
+        let notIn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "مو في مكتبتك")).firstMatch
+        if row.exists { XCTAssertTrue(row.label.contains("مو في مكتبتك") || notIn.exists, "and it says it is no longer in the library") }
     }
 
     /// The owner: the chapter number outside the book differed from the one inside. The reader moves one chapter and
