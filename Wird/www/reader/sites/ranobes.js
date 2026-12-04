@@ -108,6 +108,10 @@
   }
 
   S.ranobes = {
+
+    /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
+
+    updated: '2026-12-05',
     id: 'ranobes', name: 'Ranobes', home: HOME, lang: 'en',
     /* its check keeps refusing the app's own requests (the clearance is tied to the browser): pages are asked for through a
        web view that shares the owner's passed check (WebFetcher) */

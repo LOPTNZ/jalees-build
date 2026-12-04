@@ -39,6 +39,10 @@
   function ids(url) { var m = /\/novel\/(\d+)\/([^\/?#]+)/.exec(url || ''); return m ? { raw: m[1], slug: m[2] } : null; }
 
   S.wtrlab = {
+
+    /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
+
+    updated: '2026-12-05',
     id: 'wtrlab', name: 'WTR-LAB', home: HOME, lang: 'en',
     hosts: ['wtr-lab.com', 'www.wtr-lab.com'],
     isSeries: function (url) { return /wtr-lab\.com\/(?:[a-z]{2}\/)?novel\/\d+\/[^\/?#]+\/?(?:[?#].*)?$/.test(url || ''); },

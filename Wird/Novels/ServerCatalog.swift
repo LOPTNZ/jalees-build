@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// «من أرشيف السيرفر»: the novels the server keeps, to browse and take into the library: the novel's page and chapter list come
-/// from the server, and «أضف ونزّل» also fills its chapters from the server (ServerFirst), without the site.
+/// from the server, and «أضف وحمّلها على جوالك» also saves its chapters on the phone from the server (ServerFirst), without the site.
 struct ServerCatalogSheet: View {
     @Environment(\.look) private var L
     @ObservedObject private var novels = Novels.shared
@@ -36,6 +36,9 @@ struct ServerCatalogSheet: View {
                     }
                 }
             }
+            // 2.5.1: what the two buttons do (his question: «أضف ونزّل» read as downloading what the server already has)
+            Text("«أضف للمكتبة»: تصير في مكتبتك، وكل فصل تفتحه يجيك من سيرفرك. «حمّلها على جوالك»: فصولها تنحفظ على جوالك من السيرفر وتقرأها بدون نت.")
+                .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
             if let n = note { Text(n).font(JFont.body(13)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true) }
             ForEach(cards) { c in row(c) }
             if loading { ProgressView() }
@@ -59,7 +62,7 @@ struct ServerCatalogSheet: View {
                 } else {
                     Button("أضف للمكتبة") { add(c, download: false) }
                 }
-                Button(have ? "نزّل فصولها" : "أضف ونزّل") { add(c, download: true) }
+                Button(have ? "حمّلها على جوالك" : "أضف وحمّلها على جوالك") { add(c, download: true) }
             }
             .buttonStyle(JButtonStyle(look: L, small: true))
             .disabled(working)

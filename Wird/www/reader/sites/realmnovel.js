@@ -11,6 +11,10 @@
   function coverOf(img, base) { var s = img ? (img.getAttribute('src') || '') : ''; return s ? K.abs(s, base) : ''; }
 
   S.realmnovel = {
+
+    /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
+
+    updated: '2026-12-05',
     id: 'realmnovel', name: 'realmnovel — عالم الروايات بالعربي', home: HOME, lang: 'ar',
     hosts: ['realmnovel.com', 'www.realmnovel.com'],
     isSeries: function (url) { return /\/novel\/[0-9a-f]{24}(\/[^\/?#]*)?\/?([?#].*)?$/i.test(url) && !/\/chapter\/\d+/.test(url); },

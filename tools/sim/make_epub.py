@@ -1,5 +1,6 @@
-"""Builds tools/sim/sample.epub: a tiny Arabic EPUB 3 book (two sections, a table of contents, a picture),
-used by the simulator check to test adding and reading EPUB files."""
+"""Builds tools/sim/sample.epub: a tiny Arabic EPUB 3 book (two sections, a table of contents, a picture, a stylesheet
+like a Hindawi book's: a heading as small as the text and at the start, a centred section number), used by the simulator
+check to test adding and reading EPUB files and that a section keeps the book's own look (2.5.1)."""
 import base64
 import os
 import zipfile
@@ -31,6 +32,7 @@ opf = """<?xml version="1.0" encoding="utf-8"?>
     <item id="c1" href="Text/one.xhtml" media-type="application/xhtml+xml"/>
     <item id="c2" href="Text/two%20b.xhtml" media-type="application/xhtml+xml"/>
     <item id="cover" href="Images/cover.png" media-type="image/png" properties="cover-image"/>
+    <item id="css" href="Styles/book.css" media-type="text/css"/>
   </manifest>
   <spine><itemref idref="c1"/><itemref idref="c2"/></spine>
 </package>"""
@@ -43,14 +45,23 @@ nav = """<?xml version="1.0" encoding="utf-8"?>
 </ol></nav></body></html>"""
 
 
-def section(title, paras, img=False):
-    body = "".join("<p>%s</p>" % p for p in paras)
+css = """body { direction: rtl; font-size: 1em; }
+h1 { font-size: 1em; font-weight: normal; text-align: right; margin: 0 0 1em; }
+p.lead { font-size: 1.4em; font-weight: bold; text-align: center; }
+p.num { text-align: center; }
+"""
+
+
+def section(title, paras, img=False, head=""):
+    body = head + "".join("<p>%s</p>" % p for p in paras)
     pic = '<div class="fig"><img src="../Images/cover.png" alt=""/></div>' if img else ""
-    return ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>%s</title></head>'
+    return ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>%s</title>'
+            '<link rel="stylesheet" type="text/css" href="../Styles/book.css"/></head>'
             "<body><h1>%s</h1>%s%s</body></html>") % (title, title, body, pic)
 
 
-one = section("البداية", ["كان المساء هادئًا حين فتح سالم الكتاب أول مرة.", "قرأ السطر الأول مرتين، ثم ابتسم: «هنا تبدأ الحكاية»."] * 6, img=True)
+one = section("البداية", ["كان المساء هادئًا حين فتح سالم الكتاب أول مرة.", "قرأ السطر الأول مرتين، ثم ابتسم: «هنا تبدأ الحكاية»."] * 6, img=True,
+              head='<p class="lead">كلمة من المؤلف</p><p class="num">١</p>')
 two = section("الطريق إلى المكتبة", ["مشى في الشارع القديم حتى وصل الباب الخشبي.", "<i>المكتبة لا تنام</i>، قال العجوز، «لكنها تحلم»."] * 6)
 
 with zipfile.ZipFile(out, "w") as z:
@@ -61,6 +72,7 @@ with zipfile.ZipFile(out, "w") as z:
     z.writestr("OEBPS/Text/one.xhtml", one, compress_type=zipfile.ZIP_DEFLATED)
     z.writestr("OEBPS/Text/two b.xhtml", two, compress_type=zipfile.ZIP_DEFLATED)
     z.writestr("OEBPS/Images/cover.png", png, compress_type=zipfile.ZIP_STORED)
+    z.writestr("OEBPS/Styles/book.css", css, compress_type=zipfile.ZIP_DEFLATED)
 print(out, os.path.getsize(out))
 
 

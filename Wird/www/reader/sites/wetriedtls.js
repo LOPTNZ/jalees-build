@@ -30,6 +30,10 @@
   function matchAny(rules, s) { for (var i = 0; i < rules.length; i++) if (rules[i].test(s)) return true; return false; }
 
   S.wetriedtls = {
+
+    /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
+
+    updated: '2026-12-05',
     id: 'wetriedtls', name: 'We Tried TLs', home: SITE + '/', lang: 'en',
     hosts: ['wetriedtls.com', 'www.wetriedtls.com'],
     isSeries: function (url) { return /^https?:\/\/(www\.)?wetriedtls\.com\/(vi\/)?series\/[^\/?#]+\/?(?:[?#].*)?$/.test(url || ''); },

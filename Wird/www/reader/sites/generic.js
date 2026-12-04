@@ -69,6 +69,10 @@
   }
 
   S.generic = {
+
+    /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
+
+    updated: '2026-12-05',
     id: 'generic', name: 'موقع آخر', home: '', lang: 'ar', hosts: [],
     isSeries: function (url) { return !CH_URL.test(url); },
     seriesUrl: function (doc, url) {

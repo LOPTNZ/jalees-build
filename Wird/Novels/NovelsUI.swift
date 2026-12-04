@@ -143,7 +143,7 @@ enum DebugRoute {
                 Router.shared.select(.browse)
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 NotificationCenter.default.post(name: .browseSite, object: String(route.dropFirst(5)))
-            } else if route.hasPrefix("downloaded") || route == "page-dl" || route == "page-remove" {
+            } else if route.hasPrefix("downloaded") || route == "page-dl" || route == "page-remove" || route == "downloads-tab" {
                 // 2.5: the sample with chapters on the phone: the library with the mark on its cover (downloaded), the
                 // library's «المحمّلة» in a grid (downloaded-filter), the page's «على جوالك» (page-dl), and its
                 // «حذف من المكتبة» (page-remove)
@@ -156,7 +156,10 @@ enum DebugRoute {
                         st.settings.filter = f
                     }
                 }
-                if route.hasPrefix("downloaded") {
+                if route == "downloads-tab" {
+                    // 2.5.1: the Downloads tab with the sample on the phone
+                    Router.shared.select(.downloads)
+                } else if route.hasPrefix("downloaded") {
                     Router.shared.select(.library)
                 } else {
                     Router.shared.select(.browse)

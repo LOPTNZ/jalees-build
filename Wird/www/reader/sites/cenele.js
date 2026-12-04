@@ -40,6 +40,10 @@
   }
 
   Sources.cenele = {
+
+    /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
+
+    updated: '2026-12-05',
     id: 'cenele', name: 'فضاء الروايات', home: HOME, lang: 'ar',
     hosts: ['cenele.com', 'www.cenele.com'],
     isSeries: function (url) { return /\/cont\/(?!page\/)[^\/?#]+\/?(?:[?#].*)?$/.test(url); },

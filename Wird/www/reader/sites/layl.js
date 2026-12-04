@@ -16,6 +16,10 @@
   function lines(el) { return el ? (el.textContent || '').replace(/\r/g, '').split(/\n+/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean) : []; }
 
   S.layl = {
+
+    /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
+
+    updated: '2026-12-05',
     id: 'layl', name: 'Layl | روايات ويب مترجمة إلى العربية', home: HOME, lang: 'ar',
     hosts: ['layl.io', 'www.layl.io'],
     isSeries: function (url) { return /\/novels\/[^\/?#]+\/?([?#].*)?$/.test(url) && !/\/novels\/genre\//.test(url); },

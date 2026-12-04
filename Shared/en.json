@@ -2328,5 +2328,9 @@
 "روايات": "novels",
 "فصل تقرأه بدون نت": "chapters to read offline",
 "يحمّل · باقي {}": "Downloading · {} left",
-"قريت كل المحفوظ": "All saved chapters read"
+"قريت كل المحفوظ": "All saved chapters read",
+"«أضف للمكتبة»: تصير في مكتبتك، وكل فصل تفتحه يجيك من سيرفرك. «حمّلها على جوالك»: فصولها تنحفظ على جوالك من السيرفر وتقرأها بدون نت.": "«Add to library»: it joins your library, and every chapter you open comes from your server. «Save on your phone»: its chapters are saved on your phone from the server, to read offline.",
+"حمّلها على جوالك": "Save on your phone",
+"أضف وحمّلها على جوالك": "Add and save on your phone",
+"الفصول اللي مو على جوالك ({}) تجي من سيرفرك دفعة وحدة، واللي ما عنده من الموقع.": "The chapters not on your phone ({}) come from your server in one go, the rest from the site."
 }

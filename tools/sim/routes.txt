@@ -58,6 +58,10 @@ en-readeren-guide 10 -JaleesLang en -JaleesRoute readeren-guide
 # novels in the library (2.5): the downloaded mark on a cover, the library's «المحمّلة», a novel's «على جوالك» and its «حذف من المكتبة»
 downloaded 10 -JaleesRoute downloaded
 downloaded-filter 10 -JaleesRoute downloaded-filter
+# 2.5.1: the Downloads tab rebuilt (what is on the phone, each novel's card), and an EPUB section with its book's own look
+downloads-tab 10 -JaleesRoute downloads-tab
+en-downloads-tab 10 -JaleesLang en -JaleesRoute downloads-tab
+epub-read 16 -JaleesRoute epub-read
 page-dl 10 -JaleesRoute page-dl
 page-remove 12 -JaleesRoute page-remove
 en-page-remove 12 -JaleesLang en -JaleesRoute page-remove

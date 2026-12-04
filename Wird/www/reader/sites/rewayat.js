@@ -16,6 +16,10 @@
   function https(u) { return String(u || '').replace(/^http:\/\//, 'https://'); }
 
   Sources.rewayat = {
+
+    /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
+
+    updated: '2026-12-05',
     id: 'rewayat', name: 'نادي الروايات', home: HOME, lang: 'ar',
     hosts: ['rewayat.club', 'www.rewayat.club'],
     isSeries: function (url) { return /\/novel\/[^\/?#]+\/?(?:[?#].*)?$/.test(url); },

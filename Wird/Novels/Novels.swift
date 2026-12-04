@@ -289,8 +289,11 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
         let extra = SiteRepo.scripts()
         guard !extra.isEmpty else { markReady(); return }
         var left = extra.count
+        // a repository's copy of a site replaces the app's own only when it is newer (its `updated` day is later): an old
+        // copy on the owner's server once quietly undid the app's newer fixes (2.5.1, Ranobes)
+        let keep = "for(k in before){var now=window.Sources[k];if(now&&now!==before[k]&&String(before[k].updated||'')>String(now.updated||''))window.Sources[k]=before[k];}"
         for js in extra {
-            webView.evaluateJavaScript("(function(){try{" + js + "\n}catch(e){}})();1") { [weak self] _, _ in
+            webView.evaluateJavaScript("(function(){var before={},k;for(k in (window.Sources||{}))before[k]=window.Sources[k];try{" + js + "\n}catch(e){}" + keep + "})();1") { [weak self] _, _ in
                 left -= 1
                 if left == 0 { self?.markReady() }
             }
