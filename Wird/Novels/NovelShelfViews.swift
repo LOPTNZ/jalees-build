@@ -141,7 +141,7 @@ struct NovelRemoveSheet: View {
         let b = st.book(bookID)
         let epub = novel.source == "epub"
         let server = ServerLink.isOn && RemovalPlan.followable(novel.source)
-        let notes = b.map { $0.quotes.count + $0.thoughts.count + $0.words.count + $0.chars.count + $0.marks.count + $0.bmarks.count } ?? 0
+        let notes = Self.noteCount(b)
         let sessions = st.sessions(of: bookID).count
         JSheet(title: epub ? "حذف الكتاب من المكتبة" : "حذف الرواية من المكتبة", subtitle: b?.title) {
             Text(epub ? "يطلع من مكتبتك مع جلساته (\(sessions)) وكل ما في دفتره." : "تطلع من مكتبتك مع جلساتها (\(sessions)) وكل ما في دفترها.")
@@ -180,6 +180,18 @@ struct NovelRemoveSheet: View {
                 counted = true
             }
         }
+    }
+
+    /// everything in the book's notebook (counted in steps: one long sum was too much for the compiler)
+    private static func noteCount(_ b: Book?) -> Int {
+        guard let b = b else { return 0 }
+        var n: Int = b.quotes.count
+        n += b.thoughts.count
+        n += b.words.count
+        n += b.chars.count
+        n += b.marks.count
+        n += b.bmarks.count
+        return n
     }
 
     /// what is on the phone has been counted (until then nothing is decided from it)
