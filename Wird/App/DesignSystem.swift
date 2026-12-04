@@ -242,10 +242,10 @@ struct JButtonRow: View {
 /// VoiceOver and the walks read it as the system's switch (its value 0 / 1).
 struct JSwitchStyle: ToggleStyle {
     var tint: Color? = nil
-    func makeBody(configuration: Configuration) -> some View { JSwitchRow(configuration: configuration, tint: tint) }
+    func makeBody(configuration: Configuration) -> some View { JSwitchBody(configuration: configuration, tint: tint) }
 }
 
-private struct JSwitchRow: View {
+private struct JSwitchBody: View {
     let configuration: ToggleStyleConfiguration
     let tint: Color?
     @Environment(\.look) private var L
