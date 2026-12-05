@@ -39,7 +39,7 @@ jobs:
         if: ${{ !contains(github.event.head_commit.message, 'padonly') }}
         run: bash tools/sim/shots.sh
       - name: A test server on a Tailscale-style address
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           # the owner's server is plain http on 100.x (Tailscale): WirdTests/NetworkTests reaches this one from inside the app
           sudo ifconfig lo0 alias 100.64.0.1 up || true
@@ -48,7 +48,7 @@ jobs:
           sleep 1; curl -s -m 5 http://100.64.0.1:8790/health || echo "test server not reachable"
       - name: Walk through the app (UI tests)
         # a commit named "… quick" (QUICK=1 bash tools/push_build.sh) stops after the pictures
-        if: always() && !contains(github.event.head_commit.message, 'quick') && !contains(github.event.head_commit.message, 'padonly')
+        if: ${{ !cancelled() && !contains(github.event.head_commit.message, 'quick') && !contains(github.event.head_commit.message, 'padonly') }}
         timeout-minutes: 95
         run: |
           mkdir -p out-sim/ui
@@ -72,7 +72,7 @@ jobs:
           # a failed walk fails the run (it used to end green whatever the tests said)
           if grep -qE "Test Case .*failed|\*\* TEST FAILED \*\*" test.log; then grep -E "error: -\[" test.log | head -20; echo "::error::the iPhone walks failed"; exit 1; fi
       - name: Walk through on an iPad
-        if: always() && !contains(github.event.head_commit.message, 'quick')
+        if: ${{ !cancelled() && !contains(github.event.head_commit.message, 'quick') }}
         timeout-minutes: 45
         run: |
           mkdir -p out-sim/ipad
