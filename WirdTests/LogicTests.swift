@@ -33,6 +33,19 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(apply("قالت اميليا شيئًا"), "قالت العبده شيئًا")
     }
 
+    /// His note (2.6): «فنغ جيو غي» → «فنغ جيو جي» stayed as it was before «؛» (Arabic punctuation counted as a letter,
+    /// so the name never ended); the «و» of the next word and the words around stay as they are.
+    func testRulesApplyBeforeArabicPunctuation() {
+        rule("فنغ جيو غي", "فنغ جيو جي")
+        XCTAssertEqual(apply("وبسالة أبيها، فنغ جيو غي؛ فبدت ذات طبع مهيب"), "وبسالة أبيها، فنغ جيو جي؛ فبدت ذات طبع مهيب")
+        XCTAssertEqual(apply("الجنية فنغ جيو غي، وبسالة"), "الجنية فنغ جيو جي، وبسالة")
+        XCTAssertEqual(apply("من هو فنغ جيو غي؟"), "من هو فنغ جيو جي؟")
+        XCTAssertEqual(apply("انكب فنغ جيو غي وباي تشينغ على التفكير"), "انكب فنغ جيو جي وباي تشينغ على التفكير")
+        XCTAssertEqual(apply("وفنغ جيو غي."), "وفنغ جيو جي.")
+        // a longer word that only starts with it is another word
+        XCTAssertEqual(apply("فنغ جيو غيث"), "فنغ جيو غيث")
+    }
+
     func testDiacriticsAndTaMarbuta() {
         rule("مكتبه", "دار")
         XCTAssertEqual(apply("في المكتبة القديمة"), "في الدار القديمة")

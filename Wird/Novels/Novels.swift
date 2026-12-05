@@ -828,7 +828,7 @@ final class Novels: ObservableObject {
         guard !keys.isEmpty, let n = self.novel(novel) else { return nil }
         for r in Replacer.rules(String(novel)) + Replacer.rules("all") where !r.from.isEmpty && keys.contains(where: { r.to.contains($0) }) { keys.append(r.from) }
         let alt = keys.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
-        let letters = "\\u0600-\\u06FFA-Za-z"
+        let letters = Replacer.wordLetters
         guard let re = try? NSRegularExpression(pattern: "(^|[^\(letters)])[وفبلك]?(?:\(alt))(?=$|[^\(letters)])") else { return nil }
         let terms = keys
         let found: (Int, Bool)? = await Task.detached(priority: .userInitiated) { () -> (Int, Bool)? in

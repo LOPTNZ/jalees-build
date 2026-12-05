@@ -246,7 +246,9 @@ enum Replacer {
         })
     }
 
-    private static let edge = "[\\u0600-\\u06FFA-Za-z]"
+    /// a letter of a word (not Arabic punctuation: his note, «فنغ جيو غي؛» stayed as it was before «؛»)
+    static let wordLetters = "\\u0610-\\u061A\\u0620-\\u0669\\u066E-\\u06D3\\u06D5-\\u06DC\\u06DF-\\u06E8\\u06EA-\\u06FF\\u0750-\\u077FA-Za-z"
+    private static let edge = "[" + wordLetters + "]"
     private static let prefixes = "((?:[وف])?(?:[بكل])?(?:ال|لل)?)"
     private static let suffixes = "((?:ه|ها|هم|هما|هن|ي|ك|كم|كن|كما|نا|ة|ه|ات|ون|ين|ان|تان|تين|ية|يه|يات|يون|يين)?)"
 

@@ -105,6 +105,9 @@
 
   /* ---------- characters' names ---------- */
   var names = [], nameRe = null;
+  /* a letter of a word: Arabic letters, marks, tatweel, digits, Latin; never Arabic punctuation (، ؛ ؟ ٪ ۔), which the
+     old class (0600-06FF) took for letters: a name before «،» was not marked (his note, 2.6) */
+  var WL = '\\u0610-\\u061A\\u0620-\\u0669\\u066E-\\u06D3\\u06D5-\\u06DC\\u06DF-\\u06E8\\u06EA-\\u06FF\\u0750-\\u077FA-Za-z';
   function nameIn(el) {
     if (!nameRe || el.classList.contains('pic')) return;
     var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), t, nodes = [];
@@ -113,12 +116,13 @@
       var v = node.nodeValue, m, last = 0, frag = null;
       nameRe.lastIndex = 0;
       while ((m = nameRe.exec(v))) {
-        var bare = m[2].replace(/ـ/g, ''), who = names.find(function (n) { return n.keys.indexOf(bare) >= 0; }); if (!who) continue;
+        var bare = m[3].replace(/ـ/g, ''), who = names.find(function (n) { return n.keys.indexOf(bare) >= 0; }); if (!who) continue;
         frag = frag || document.createDocumentFragment();
-        var at = m.index + m[1].length;
+        /* the name itself starts after the letter before it and its prefix (و ف ب ل ك), which stay in the text */
+        var at = m.index + m[1].length + m[2].length;
         frag.appendChild(document.createTextNode(v.slice(last, at)));
-        var s = document.createElement('span'); s.className = 'nm'; s.setAttribute('data-c', who.id); s.textContent = m[2]; frag.appendChild(s);
-        last = at + m[2].length;
+        var s = document.createElement('span'); s.className = 'nm'; s.setAttribute('data-c', who.id); s.textContent = m[3]; frag.appendChild(s);
+        last = at + m[3].length;
       }
       if (frag) { frag.appendChild(document.createTextNode(v.slice(last))); node.replaceWith(frag); }
     });
@@ -417,7 +421,7 @@
     var escRe = function (k) { return k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
     /* any letter may be followed by kashida when letter spacing is on */
     var stretchy = function (k) { return k.split('').map(escRe).join('ـ*'); };
-    nameRe = keys.length ? new RegExp('(^|[^\\u0600-\\u06FFA-Za-z])(?:[وفبلك]ـ*)?(' + keys.map(stretchy).join('|') + ')(?=$|[^\\u0600-\\u06FFA-Za-z])', 'g') : null;
+    nameRe = keys.length ? new RegExp('(^|[^' + WL + '])((?:[وفبلك]ـ*)?)(' + keys.map(stretchy).join('|') + ')(?=$|[^' + WL + '])', 'g') : null;
     secs.forEach(function (s) { paintSec(s); });
     return 1;
   };
@@ -479,7 +483,7 @@
     out.text = textOf(sec, out.p, out.s, out.pe, out.e);
     return out;
   };
-  function isWordChar(c) { return !!c && /[\u0600-\u06FF\u0750-\u077F\w]/.test(c); }
+  function isWordChar(c) { return !!c && /[\u0610-\u061A\u0620-\u0669\u066E-\u06D3\u06D5-\u06DC\u06DF-\u06E8\u06EA-\u06FF\u0750-\u077FA-Za-z0-9_]/.test(c); }
   /* (p1,s1) comes strictly before (p2,s2) */
   function before(p1, s1, p2, s2) { return p1 < p2 || (p1 === p2 && s1 < s2); }
   function textOf(sec, p, s, pe, e) {
