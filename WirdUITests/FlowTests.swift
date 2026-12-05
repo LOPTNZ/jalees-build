@@ -1033,7 +1033,8 @@ final class FlowTests: XCTestCase {
         tab("دفتري")
         sleep(1)
         shot("ui100-notebook-home")
-        XCTAssertTrue(buttonStarting("الرئيسية").exists, "the home's chip")
+        // 2.5.1 (his note: the home was a mess): the kinds are tiles that open their lists, not chips with a «home» chip
+        XCTAssertTrue(app.buttons["nb-kind-quote"].waitForExistence(timeout: 4), "the home's kinds as tiles")
         // the shelf: its row is dragged sideways until «لورد الغوامض» (its characters are related) is on screen
         let anyCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "nb-book-")).firstMatch
         guard anyCard.waitForExistence(timeout: 5) else { XCTFail("no shelf of notebooks on the home"); return }
@@ -1275,51 +1276,56 @@ final class FlowTests: XCTestCase {
     /// The iPad's own layout (design 2.5): the sidebar in place of the tab bar, a book's page in a column beside the
     /// library (the library still there), the sidebar folded to a rail and back, Settings in two columns. A phone has
     /// nothing of it to check.
+    /// The iPad's own layout (2.5.1, his picks), upright and turned: the library's carousel giant with shelves under it, a
+    /// book's page in two parts, a novel's page in two parts, and the reader's facing pages and side panel.
     func test24PadShell() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("the iPad's own layout") }
-        // (off in 2.5.0, PadLayout.on: the iPad has the phone's layout until its redesign)
-        throw XCTSkip("the iPad's own layout is off until its redesign")
-        XCTAssertTrue(button("تصفّح").waitForExistence(timeout: 4), "the sidebar's novels group")
-        XCTAssertTrue(button("إضافة").exists, "the sidebar's add button")
-        shot("ui100-pad-sidebar")
-
-        // a book's page beside the library
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (name, o) in [("portrait", UIDeviceOrientation.portrait), ("landscape", UIDeviceOrientation.landscapeLeft)] {
+            XCUIDevice.shared.orientation = o
+            sleep(2)
+            tab("المكتبة")
+            sleep(1)
+            shot("ui100-pad-library-" + name)
+            let shelves = app.descendants(matching: .any).matching(identifier: "pad-shelves").firstMatch
+            XCTAssertTrue(shelves.waitForExistence(timeout: 4), "the shelves under the carousel (\(name))")
+            // the middle book's page in two parts (up on the covers, as on the phone)
+            let car = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "مكتبتك")).firstMatch
+            if car.waitForExistence(timeout: 4) { car.swipeUp() } else { app.swipeUp() }
+            sleep(2)
+            shot("ui101-pad-book-" + name)
+            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "book-parts").firstMatch.waitForExistence(timeout: 4),
+                          "the book's parts beside it (\(name))")
+            XCTAssertTrue(button("تعديل الكتاب").exists, "the book's own side (\(name))")
+            // back: the edge swipe
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)))
+            sleep(2)
+        }
+        // still turned: a novel's page in two parts
+        let base = ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"]
         app.terminate()
-        app.launchArguments += ["-JaleesRoute", "pad-book"]
+        app.launchArguments = base + ["-JaleesRoute", "page"]
         app.launch()
         sleep(7)
-        shot("ui101-pad-book")
-        XCTAssertTrue(button("إضافة كتاب").exists, "the library stays beside the page")
-        XCTAssertTrue(button("تعديل الكتاب").exists, "the book's page is open in its column")
-        // the library's row again closes the page (as a second tap on the tab does on the phone)
-        tab("المكتبة")
+        shot("ui102-pad-novel-landscape")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "novel-parts").firstMatch.waitForExistence(timeout: 4),
+                      "the novel's parts beside it")
+        // the reader read by pages: two facing pages, then the side panel from its button
+        app.terminate()
+        app.launchArguments = base + ["-JaleesRoute", "readeren-paged", "-JaleesSilent"]
+        app.launch()
+        sleep(8)
+        shot("ui103-pad-reader-spread")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(1)
-        shot("ui102-pad-book-closed")
-        XCTAssertFalse(button("تعديل الكتاب").exists, "the page closed")
-
-        // the sidebar folds to a rail of icons and comes back
-        if tap(button("أخفِ الشريط الجانبي"), "fold the sidebar") {
-            sleep(1)
-            shot("ui103-pad-rail")
-            tap(button("أظهر الشريط الجانبي"), "unfold the sidebar")
-            sleep(1)
+        if tap(button("الفهرس والدفتر بجانب الصفحة"), "the side panel") {
+            sleep(2)
+            shot("ui104-pad-reader-panel")
         }
-
-        // Settings: the topics and the open topic side by side
-        tab("الإعدادات")
-        shot("ui104-pad-settings")
-        XCTAssertTrue(buttonStarting("القراءة والدفتر").waitForExistence(timeout: 4), "the topics")
-        // two columns in a wide window (landscape); in portrait beside the sidebar it is the phone's list, and a topic
-        // is pushed (it opened nothing there before)
-        let twoColumns = app.frame.width >= 1050
-        if twoColumns { XCTAssertTrue(button("فاتح").exists, "the look's page beside them") }
-        tap(buttonStarting("القراءة والدفتر"), "reading topic")
-        sleep(1)
-        shot("ui105-pad-settings-reading")
-        XCTAssertTrue(buttonStarting("إخفاء الحرق").exists || app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "إخفاء الحرق")).firstMatch.exists,
-                      "the reading topic opened")
-        if !twoColumns { settingsBack() }
-        tab("المكتبة")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        shot("ui105-pad-reader-portrait")
     }
 
     /// Last (it leaves the app in English): the English interface reads left to right and its tabs say so.

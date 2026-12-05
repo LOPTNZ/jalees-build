@@ -104,6 +104,14 @@ html.paged #page>section.chap>*{margin-inline:calc(var(--side) + env(safe-area-i
 html.paged header.ch{margin-top:12vh}
 html.paged .body p{break-inside:auto;orphans:2;widows:2}
 @media (orientation:landscape){html:not(.paged) #page{column-count:var(--cols);column-gap:48px;max-width:none}}
+/* 2.5.1, the iPad (his picks): turned pages in landscape are two facing pages when two columns are chosen (a thin line
+   between them), and a single page keeps a comfortable line (wide margins on a wide screen). A phone is not touched. */
+@media (orientation:landscape) and (min-width:1000px){
+  html.paged #page{column-width:calc(100vw / var(--cols));column-rule:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+}
+@media (min-width:1000px){
+  html.paged #page>section.chap>*{margin-inline:max(calc(var(--side) + env(safe-area-inset-left,0px)),calc((100vw / var(--cols) - 760px) / 2))}
+}
 /* line guide: the page dims except one line, with soft edges (Apple Books' Line Guide) */
 #guide{position:fixed;inset:0;z-index:20;pointer-events:none;--dim:.72;--y:40vh;--h:32px;--soft:14px;
   background:linear-gradient(to bottom,rgba(0,0,0,var(--dim)) 0,rgba(0,0,0,var(--dim)) calc(var(--y) - var(--soft)),rgba(0,0,0,0) var(--y),

@@ -325,7 +325,11 @@ struct ReadingSheet: View {
                         Text("تمرير متصل").tag("continuous"); Text("تمرير لكل قسم").tag("chapter"); Text("تقليب").tag("paged")
                     }
                     Toggle("السحب يمين ويسار يغيّر الفصل", isOn: $settings.prefs.swipeChapters)
-                    Picker("بالعرض", selection: $settings.prefs.landscapeColumns) { Text("عمود واحد").tag(1); Text("عمودين").tag(2) }
+                    // on the iPad, read by pages, two columns are two facing pages (2.5.1)
+                    Picker("بالعرض", selection: $settings.prefs.landscapeColumns) {
+                        Text("عمود واحد").tag(1)
+                        Text(UIDevice.current.userInterfaceIdiom == .pad ? "عمودين (صفحتين متقابلتين)" : "عمودين").tag(2)
+                    }
                     Toggle("قفل الاتجاه الرأسي", isOn: lockBinding)
                 }
                 Section("الصفحة") {

@@ -36,8 +36,8 @@ enum NovelBridge {
         }
     }
 
-    /// A novel found while browsing: its page, to look at. It joins the library with «أضف لمكتبتك» or its first
-    /// read (adopt), not by being looked at.
+    /// A novel found while browsing: its page, to look at. It joins the library only with «أضف لمكتبتك» (adopt): neither
+    /// looking at it nor reading it adds it (reading puts it in History).
     static func open(_ url: String, progress: @escaping (String) -> Void) async throws {
         let r = try await Novels.shared.add(url: url, progress: progress)
         let book = r.novel.book
@@ -220,7 +220,7 @@ final class Downloads: ObservableObject {
                 do {
                     _ = try await Novels.shared.text(ch, source: source)
                     done += 1
-                    if Comments.supported(source) && ReaderSettings.shared.prefs.comments, Comments.saved(ch.id) == nil {
+                    if Comments.keptWithDownloads(source) && ReaderSettings.shared.prefs.comments, Comments.saved(ch.id) == nil {
                         await Comments.keepAll(source: source, chapterURL: ch.url, chapter: ch.id, novel: ch.novel)
                     }
                 } catch NovelError.blocked {

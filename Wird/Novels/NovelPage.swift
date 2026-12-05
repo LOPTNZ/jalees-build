@@ -123,11 +123,23 @@ final class NovelPageModel: ObservableObject {
     /// an EPUB book rather than a web novel
     /// EPUB books and archives imported from the tool: no site to check or comment on
     var isBook: Bool { novel.source == "epub" || novel.source == "archive" }
+    /// an EPUB you added: every part is on the phone, nothing to download or export
+    var isEpub: Bool { novel.source == "epub" }
+    /// the book's parts: chapters, or sections (an EPUB set so on its edit page, 2.5.1)
+    var unit: Unit { isBook ? (Library.shared.state.book(bookID)?.unit ?? .chapter) : .chapter }
+    var unitsTitle: String { unit == .section || (isBook && unit == .page) ? "الأقسام" : "الفصول" }
+    /// a row's name: a section with no title of its own is «القسم n» or «الفصل n», as the book is counted
+    func rowName(_ c: ChapterRow) -> String? {
+        guard isBook, c.title.hasPrefix("القسم "), Int(c.title.dropFirst(6)) != nil else { return nil }
+        return (unit == .chapter ? "الفصل " : "القسم ") + String(c.title.dropFirst(6))
+    }
+    /// what the chapters are searched by (a number goes to that chapter, words look in the titles)
+    @Published var query = ""
     var readCount: Int { chapters.filter(\.read).count }
     var markedChapters: Set<Int> { Set(marks.compactMap { NovelBridge.num($0["ch"]) }) }
 
     var shown: [ChapterRow] {
-        let key = "\(chapters.count)|\(chapters.last?.id ?? 0)|\(filter)|\(newestFirst)|\(marks.count)|\(chapters.filter(\.read).count)|\(chapters.filter(\.saved).count)"
+        let key = "\(chapters.count)|\(chapters.last?.id ?? 0)|\(filter)|\(newestFirst)|\(marks.count)|\(chapters.filter(\.read).count)|\(chapters.filter(\.saved).count)|\(query)"
         if let c = shownCache, c.key == key { return c.list }
         let mk = markedChapters
         var list = chapters
@@ -136,6 +148,10 @@ final class NovelPageModel: ObservableObject {
         case "saved": list = list.filter(\.saved)
         case "marked": list = list.filter { mk.contains($0.id) }
         default: break
+        }
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        if !q.isEmpty {
+            list = list.filter { $0.num == q || $0.num.hasPrefix(q) || String($0.idx + 1) == q || $0.title.lowercased().contains(q) }
         }
         let out = newestFirst ? Array(list.reversed()) : list
         shownCache = (key, out)
@@ -156,17 +172,9 @@ final class NovelPageModel: ObservableObject {
     }
 
     func read(_ idx: Int?) {
-        if bookID.isEmpty {
-            // only looked at so far: reading it is adding it (its book, then the reader)
-            let n = novel.id
-            Task { @MainActor in
-                let b = await NovelBridge.adopt(novel: n)
-                BookLayer.shared.replace(.novel(n, b))
-                NovelBridge.openReader(novel: n, book: b, index: idx, chapter: nil, paragraph: nil)
-            }
-            return
-        }
-        NovelBridge.openReader(novel: novel.id, book: bookID, index: idx, chapter: nil, paragraph: nil)
+        // a novel only looked at is read without joining the library (his order, 2.5.1: adding is his action only); it goes
+        // to History, and keeping something from it in its notebook asks to add it first (ReaderViewController.askToAdd)
+        NovelBridge.openReader(novel: novel.id, book: bookID.isEmpty ? nil : bookID, index: idx, chapter: nil, paragraph: nil)
     }
 
     /// «أضف لمكتبتك» on a novel only being looked at.
@@ -277,7 +285,8 @@ final class NovelPageModel: ObservableObject {
 struct NovelPageView: View {
     @ObservedObject var model: NovelPageModel
     @ObservedObject private var downloads = Downloads.shared
-    @State private var jump = ""
+    /// the chapters' search field is open
+    @State private var searching = false
     @State private var wide = false
     /// the page's three parts (design-2.5.md 3.1): its chapters (an EPUB's sections), its notebook, about it; it opens on
     /// the chapters (the owner's answer, 2.5), whatever was chosen on the last novel
@@ -289,7 +298,7 @@ struct NovelPageView: View {
     var body: some View {
         // a wide page (the iPad's page opened wide): the details on one side, the chapters always beside them
         GeometryReader { g in
-            if PadLayout.on && g.size.width >= 860 && inLibrary { twoColumns(g.size.width) } else { oneColumn }
+            if BookPage.twoParts(g.size.width) && inLibrary { twoColumns(g.size.width) } else { oneColumn }
         }
         .background(Color(L.bg).ignoresSafeArea())
         .statusBarBackdrop(Color(L.bg))
@@ -367,6 +376,8 @@ struct NovelPageView: View {
         }
     }
 
+    /// The iPad's novel page in two parts (2.5.1, his pick «صفحة بجزئين»): the novel itself on one side (its cover, your
+    /// state, what it can do), its chapters, notebook and details on the wider side, each scrolling on its own.
     private func twoColumns(_ width: CGFloat) -> some View {
         HStack(alignment: .top, spacing: 0) {
             ScrollView {
@@ -375,33 +386,39 @@ struct NovelPageView: View {
                     statusCard
                     actions
                     extras
-                    JSeg(options: [("notes", "دفتري"), ("about", aboutTitle)],
-                         value: Binding(get: { part == "about" ? "about" : "notes" }, set: { part = $0 }))
-                    if part == "about" { aboutPart } else { notesPart }
-                    Color.clear.frame(height: 24)
+                    removeRow
+                    Color.clear.frame(height: 110)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .background(PullToClose(bookID: model.bookID))
             }
             .scrollIndicators(.hidden)
-            .frame(maxWidth: .infinity)
+            .frame(width: BookPage.sideWidth(width))
             Rectangle().fill(Color(L.line)).frame(width: 1).ignoresSafeArea()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 18) {
-                        chaptersPart(proxy)
-                        Color.clear.frame(height: model.selecting ? 120 : 24)
+                        JSeg(options: partOptions, value: $part)
+                            .accessibilityIdentifier("novel-parts")
+                        switch part {
+                        case "notes": notesPart
+                        case "about": aboutPart
+                        default: chaptersPart(proxy)
+                        }
+                        Color.clear.frame(height: model.selecting ? 140 : 110)
                     }
-                    .padding(.horizontal, 16).padding(.top, 16)
+                    .frame(maxWidth: 760)
+                    .padding(.horizontal, 28).padding(.top, 22)
+                    .frame(maxWidth: .infinity)
                 }
                 .scrollIndicators(.hidden)
             }
-            .frame(width: min(520, width * 0.46))
+            .frame(maxWidth: .infinity)
         }
     }
 
     private var partOptions: [(String, String)] {
-        [("chapters", model.isBook ? "الأقسام" : "الفصول"), ("notes", "دفتري"), ("about", aboutTitle)]
+        [("chapters", model.unitsTitle), ("notes", "دفتري"), ("about", aboutTitle)]
     }
 
     private var aboutTitle: String { model.isBook ? "عن الكتاب" : "عن الرواية" }
@@ -556,10 +573,11 @@ struct NovelPageView: View {
                 alertTile
                 JActionTile(icon: "textformat.alt", title: "قواعد الاستبدال") { model.rules = true }
             }
-            JActionTile(icon: "pencil", title: "تعديل الاسم والغلاف") { model.edit() }
-            JActionTile(icon: "rectangle.portrait", title: "بطاقة الكتاب") { Flows.bookCard(model.bookID) }
-            JActionTile(icon: "doc", title: "ملخص PDF") { Flows.pdf(model.bookID) }
-            if model.isBook {
+            JActionTile(icon: "pencil", title: "تعديل المعلومات") { model.edit() }
+            JActionTile(icon: "doc.richtext", title: "ملخص الكتاب") { Flows.summary(model.bookID) }
+            if model.isEpub {
+                // an EPUB you added is already a file: nothing to export
+            } else if model.isBook {
                 JActionTile(icon: "square.and.arrow.up.on.square", title: "تصدير EPUB") { exportEpub = true }
             } else {
                 Menu {
@@ -864,52 +882,69 @@ struct NovelPageView: View {
 
     // MARK: chapters
 
+    /// The chapters' header (2.5.1, his note: four round buttons, four chips, a field and «اذهب» in three rows were a mess):
+    /// the title and two buttons (search, and everything else in one menu), one row of filters that scrolls sideways, and the
+    /// search field only while searching. A number in the field goes straight to that chapter; words look in the titles.
     private func chaptersHeader(_ proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                JHeading(look: L, title: model.isBook ? "الأقسام" : "الفصول", count: model.chapters.count)
-                Spacer()
+        let mk = model.markedChapters
+        let marked = model.chapters.filter { mk.contains($0.id) }.count
+        let unread = model.chapters.filter { !$0.read }.count
+        let saved = model.chapters.filter(\.saved).count
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                JHeading(look: L, title: model.unitsTitle, count: model.chapters.count)
+                Spacer(minLength: 8)
                 if let i = model.currentIndex {
-                    JCircle(look: L, symbol: "scope", label: "الفصل الحالي") {
-                        model.filter = "all"
+                    Button {
+                        model.filter = "all"; model.query = ""; searching = false
                         model.folded.remove(model.volume(model.chapters[i]))
                         DispatchQueue.main.async { withAnimation { proxy.scrollTo(model.chapters[i].id, anchor: .center) } }
+                    } label: {
+                        Label(model.unit == .section ? "القسم الحالي" : "الفصل الحالي", systemImage: "scope")
+                            .font(JFont.body(13.5, .medium)).foregroundStyle(Color(L.primary)).labelStyle(.titleAndIcon)
                     }
+                    .buttonStyle(.plain)
                 }
-                JCircle(look: L, symbol: model.newestFirst ? "arrow.up" : "arrow.down", label: model.newestFirst ? "الأقدم أولًا" : "الأحدث أولًا") { model.newestFirst.toggle() }
-                JCircle(look: L, symbol: "checkmark.circle", on: model.selecting, label: "تحديد مجموعة فصول") {
-                    model.selecting.toggle(); model.selA = nil; model.selB = nil
+                JCircle(look: L, symbol: "magnifyingglass", on: searching, label: "ابحث في الفصول") {
+                    withAnimation(.easeOut(duration: 0.2)) { searching.toggle() }
+                    if !searching { model.query = "" }
                 }
-                Menu {
-                    Toggle("أخفِ عناوين الفصول الجاية", isOn: $model.hideNext)
-                    // (downloading all, and deleting what was read, are in «على جوالك» above; a novel only looked at has no
-                    // «على جوالك», so it keeps «حمّل كل الفصول» here as before)
-                    if !inLibrary, model.novel.source != "epub" {
-                        Button { model.act("download", model.chapters.filter { !$0.saved && !$0.locked }.map(\.id)) } label: { Label("حمّل كل الفصول", systemImage: "arrow.down.circle.fill") }
-                    }
-                    Button { model.act("download", nextIDs(10)) } label: { Label("حمّل العشرة الجاية", systemImage: "arrow.down.circle") }
-                    if let i = model.currentIndex {
-                        Button { model.act("read", model.chapters[..<i].filter { !$0.read }.map(\.id)) } label: { Label("علّم كل اللي قبل الحالي مقروء", systemImage: "checkmark") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .medium)).foregroundStyle(Color(L.ink))
-                        .frame(width: 36, height: 36).background(Circle().fill(Color(L.surface))).overlay(Circle().strokeBorder(Color(L.line), lineWidth: 1))
-                }
-                .accessibilityLabel("خيارات الفصول")
+                chaptersMenu
             }
-            let mk = model.markedChapters
-            Flow(spacing: 8) {
-                JChip(look: L, text: "الكل", on: model.filter == "all") { model.filter = "all" }
-                JChip(look: L, text: "غير المقروء", count: model.chapters.filter { !$0.read }.count, on: model.filter == "unread") { model.filter = "unread" }
-                JChip(look: L, text: "المحمّل", count: model.chapters.filter(\.saved).count, on: model.filter == "saved") { model.filter = "saved" }
-                JChip(look: L, text: "فيه تظليل", count: model.chapters.filter { mk.contains($0.id) }.count, on: model.filter == "marked") { model.filter = "marked" }
+            if searching {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Color(L.ink2))
+                    TextField(model.unit == .section ? "رقم القسم أو كلمة من عنوانه" : "رقم الفصل أو كلمة من عنوانه", text: $model.query)
+                        .submitLabel(.go).onSubmit { go(proxy) }
+                        .font(JFont.body(15))
+                    if !model.query.isEmpty {
+                        Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(L.ink2)) }
+                            .buttonStyle(.plain).accessibilityLabel("امسح البحث")
+                    }
+                }
+                .padding(.horizontal, 12).frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: JRadius.control, style: .continuous).fill(Color(L.surface)))
+                .overlay(RoundedRectangle(cornerRadius: JRadius.control, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            HStack(spacing: 8) {
-                TextField("روح لفصل رقم…", text: $jump)
-                    .keyboardType(.asciiCapableNumberPad)
-                    .submitLabel(.go).onSubmit { go(proxy) }
-                    .jField(height: 42)
-                Button("اذهب") { go(proxy) }.buttonStyle(JButtonStyle(look: L, small: true)).disabled(jump.isEmpty)
+            // one row of filters (a chip with nothing in it is left out; an EPUB is all on the phone: no «المحمّل»)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    JChip(look: L, text: "الكل", on: model.filter == "all") { model.filter = "all" }
+                    if unread > 0 && unread < model.chapters.count {
+                        JChip(look: L, text: "غير المقروء", count: unread, on: model.filter == "unread") { model.filter = "unread" }
+                    }
+                    if !model.isEpub && saved > 0 {
+                        JChip(look: L, text: "المحمّل", count: saved, on: model.filter == "saved") { model.filter = "saved" }
+                    }
+                    if marked > 0 {
+                        JChip(look: L, text: "فيه تظليل", count: marked, on: model.filter == "marked") { model.filter = "marked" }
+                    }
+                }
+            }
+            .environment(\.layoutDirection, Lang.direction)
+            if !model.query.isEmpty && model.shown.isEmpty {
+                Text("ما لقيت شي بهذا").font(JFont.body(14)).foregroundStyle(Color(L.ink2))
             }
             if model.selecting {
                 Text(model.selA == nil ? "اضغط أول فصل في المجموعة." : (model.selB == nil ? "اضغط آخر فصل." : "\(model.picked?.count ?? 0) فصول محددة."))
@@ -918,17 +953,49 @@ struct NovelPageView: View {
         }
     }
 
+    /// Everything else about the list, in one menu: its order, choosing a range, what is shown, downloads, marking read.
+    private var chaptersMenu: some View {
+        Menu {
+            Picker("الترتيب", selection: $model.newestFirst) {
+                Label("الأقدم أولًا", systemImage: "arrow.down").tag(false)
+                Label("الأحدث أولًا", systemImage: "arrow.up").tag(true)
+            }
+            Button { model.selecting.toggle(); model.selA = nil; model.selB = nil } label: {
+                Label(model.selecting ? "إلغاء التحديد" : "حدد مجموعة", systemImage: "checkmark.circle")
+            }
+            Toggle(isOn: $model.hideNext) { Label("أخفِ عناوين الجاية", systemImage: "eye.slash") }
+            if !model.isEpub {
+                Section {
+                    // (downloading all, and deleting what was read, are in «على جوالك» above; a novel only looked at has no
+                    // «على جوالك», so it keeps «حمّل كل الفصول» here)
+                    if !inLibrary {
+                        Button { model.act("download", model.chapters.filter { !$0.saved && !$0.locked }.map(\.id)) } label: { Label("حمّل كل الفصول", systemImage: "arrow.down.circle.fill") }
+                    }
+                    Button { model.act("download", nextIDs(10)) } label: { Label("حمّل العشرة الجاية", systemImage: "arrow.down.circle") }
+                }
+            }
+            if let i = model.currentIndex {
+                Button { model.act("read", model.chapters[..<i].filter { !$0.read }.map(\.id)) } label: { Label("علّم كل اللي قبل الحالي مقروء", systemImage: "checkmark") }
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 15, weight: .medium)).foregroundStyle(Color(L.ink))
+                .frame(width: 36, height: 36).background(Circle().fill(Color(L.surface))).overlay(Circle().strokeBorder(Color(L.line), lineWidth: 1))
+        }
+        .accessibilityLabel("خيارات الفصول")
+    }
+
     private func nextIDs(_ n: Int) -> [Int] {
         let from = (model.currentIndex ?? -1) + 1
         return model.chapters.dropFirst(max(0, from)).prefix(n).filter { !$0.saved }.map(\.id)
     }
 
+    /// Return in the search field: a chapter's number goes to it (the filter cleared so it shows in its place).
     private func go(_ proxy: ScrollViewProxy) {
-        let q = jump.trimmingCharacters(in: .whitespaces)
-        guard let c = model.chapters.first(where: { $0.num == q }) ?? model.chapters.first(where: { String($0.idx + 1) == q }) else {
-            model.note = "ما لقيت الفصل \(q)"
-            return
-        }
+        let q = model.query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return }
+        guard let c = model.chapters.first(where: { $0.num == q }) ?? model.chapters.first(where: { String($0.idx + 1) == q }) else { return }
+        model.query = ""
+        searching = false
         model.filter = "all"
         // a chapter inside a folded volume is not drawn: open the volume first
         model.folded.remove(model.volume(c))
@@ -967,21 +1034,23 @@ struct NovelPageView: View {
                 if !(showVol && model.folded.contains(vol)) {
                 ChapterRowView(look: L, ch: c, current: c.idx == cur, marked: mk.contains(c.id),
                                hideTitle: model.hideNext && cur >= 0 && c.idx > cur + 1,
-                               picked: range?.contains(c.idx) ?? false)
+                               picked: range?.contains(c.idx) ?? false, name: model.rowName(c), file: model.isEpub)
                     .id(c.id)
                     .contentShape(Rectangle())
                     .hoverEffect(.highlight)
                     .onTapGesture { if model.selecting { model.pick(c.idx) } else { model.read(c.idx) } }
                     .contextMenu {
                         Button { model.read(c.idx) } label: { Label("افتح", systemImage: "book") }
-                        if c.saved {
+                        if model.isEpub {
+                            // a part of a file you added: nothing to download or delete
+                        } else if c.saved {
                             Button(role: .destructive) { model.act("undownload", [c.id]) } label: { Label("احذف التحميل", systemImage: "trash") }
                         } else {
                             Button { model.act("download", [c.id]) } label: { Label("حمّل", systemImage: "arrow.down.circle") }
                         }
                         Button { model.act(c.read ? "unread" : "read", [c.id]) } label: { Label(c.read ? "علّمه غير مقروء" : "علّمه مقروء", systemImage: c.read ? "circle" : "checkmark.circle") }
                         Button { model.act("read", model.chapters.filter { $0.idx < c.idx && !$0.read }.map(\.id)) } label: { Label("علّم كل اللي قبله مقروء", systemImage: "checkmark") }
-                        Button { NovelBridge.openSite(c.url) } label: { Label("افتحه في الموقع", systemImage: "safari") }
+                        if !model.isBook { Button { NovelBridge.openSite(c.url) } label: { Label("افتحه في الموقع", systemImage: "safari") } }
                     }
                 Rectangle().fill(Color(L.line).opacity(0.6)).frame(height: 0.5)
                 }
@@ -1033,12 +1102,16 @@ struct ChapterRowView: View {
     let marked: Bool
     let hideTitle: Bool
     let picked: Bool
+    /// the name to show instead of the stored one (an untitled EPUB part: «الفصل n» or «القسم n», as the book is counted)
+    var name: String? = nil
+    /// a part of a file you added: always on the phone, so no download mark
+    var file = false
 
     var body: some View {
         HStack(spacing: 10) {
             if current { Capsule().fill(Color(look.primary)).frame(width: 3, height: 30) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(ch.label).font(JFont.body(15, current ? .semibold : .medium))
+                Text(name ?? ch.label).font(JFont.body(15, current ? .semibold : .medium))
                 if ch.numbered, !ch.title.isEmpty, !hideTitle {
                     Text(ch.title).font(JFont.body(13)).foregroundStyle(Color(look.ink2)).lineLimit(1)
                 }
@@ -1046,7 +1119,7 @@ struct ChapterRowView: View {
             Spacer(minLength: 8)
             if marked { Circle().fill(Color(look.primary)).frame(width: 7, height: 7).accessibilityLabel("فيه تظليل") }
             if ch.locked && !ch.saved { Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(Color(look.ink2)).accessibilityLabel("مقفل في الموقع") }
-            if ch.saved { Image(systemName: "arrow.down.circle.fill").font(.system(size: 13)).foregroundStyle(Color(look.ink2)).accessibilityLabel("محمّل") }
+            if ch.saved && !file { Image(systemName: "arrow.down.circle.fill").font(.system(size: 13)).foregroundStyle(Color(look.ink2)).accessibilityLabel("محمّل") }
             if !ch.date.isEmpty { Text(ChapterRowView.shortDate(ch.date)).font(JFont.body(12)).foregroundStyle(Color(look.ink2)).monospacedDigit() }
         }
         .foregroundStyle(Color(look.ink).opacity(ch.read && !current ? 0.5 : 1))

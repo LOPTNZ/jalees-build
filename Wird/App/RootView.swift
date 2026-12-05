@@ -96,6 +96,7 @@ struct RootView: View {
         .environment(\.locale, Lang.locale).environment(\.calendar, Calendar.greg)
         .tint(Color(L.primary))
         .onAppear {
+            StallWatch.mark("root appeared")
             appearance.update(systemDark: scheme == .dark)
             // as the web app did after loading: unlock what the saved data already reached (quietly on the first run)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Achievements.check(); Reminder.sync() }
@@ -107,9 +108,13 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             // back in the app: today's goal may be met now, and the reminders run three weeks ahead
+            StallWatch.mark("active")
             Reminder.sync()
             WidgetFeed.update()
+            StallWatch.mark("widget fed")
             Task { await ServerLink.backupIfDue() }
+            // an EPUB added before 2.5.1 is counted by chapters or sections as its contents say (once)
+            EpubUnits.settleOnce()
             // commenters the server renamed (women's first names left the pools): once a run; then the chapters saved before
             // get their comments (from the server first), quietly
             Task {
@@ -124,7 +129,7 @@ struct RootView: View {
             // the main tabs are built quietly once the library is up, so even a first visit opens at once
             // (one at a time, so no single moment is heavy)
             for (i, t) in Router.Tab.main.enumerated() where !opened.contains(t) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 + Double(i) * 0.6) { opened.insert(t) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 + Double(i) * 0.6) { StallWatch.mark("warm tab " + t.rawValue); opened.insert(t) }
             }
         }
         .onChange(of: router.tab) { t in

@@ -147,7 +147,7 @@ enum Achievements {
                 switch b.unit {
                 case .page: return b.sumTotal >= 800
                 case .min: return b.sumTotal >= 1200
-                case .chapter: return b.sumTotal >= 1000
+                case .chapter, .section: return b.sumTotal >= 1000
                 }
             })
         },

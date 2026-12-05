@@ -9,6 +9,8 @@ import UIKit
 struct AddMenu: View {
     @Environment(\.dismiss) private var dismiss
     @State private var novel = false
+    /// the next time it opens, it opens «رواية من موقع» over it (the simulator's pictures)
+    static var novelFirst = false
 
     var body: some View {
         JSheet(title: "إضافة") {
@@ -41,7 +43,13 @@ struct AddMenu: View {
             }
         }
         .sheet(isPresented: $novel) { NovelAddSheet { dismiss() } }
+        .onAppear { if Self.novelFirst { Self.novelFirst = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { novel = true } } }
     }
+}
+
+extension Notification.Name {
+    /// the library's «إضافة» (object "novel": with «رواية من موقع» over it)
+    static let libraryAdd = Notification.Name("jalees.libraryAdd")
 }
 
 // An EPUB from the Files app: read in place, added as a book, then its page.
@@ -56,7 +64,9 @@ enum EpubPick {
     }
 }
 
-/// «رواية من موقع»: paste a novel's link (or any of its chapters) and it joins the library with its chapters.
+/// «رواية من موقع» (2.5.1, his note: the old screens looked abandoned): paste a novel's link (or any of its chapters), with a
+/// paste button; the site is named as soon as it is recognised, with how well Jalees reads it; the sites Jalees reads are
+/// cards that open their lists in تصفّح; and one line says what happens with a site that is not there yet.
 struct NovelAddSheet: View {
     var done: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -66,18 +76,71 @@ struct NovelAddSheet: View {
     @State private var msg = ""
     @State private var err = ""
 
+    /// the sites Jalees reads itself: id, name, home, language, whether it reads their comments
+    static let sites: [(id: String, name: String, home: String, lang: String, comments: Bool)] = [
+        ("kolnovel", "ملوك الروايات", "https://kolnovel.com/", "ar", true),
+        ("rewayat", "نادي الروايات", "https://rewayat.club/", "ar", true),
+        ("cenele", "فضاء الروايات", "https://cenele.com/", "ar", true),
+        ("layl", "Layl", "https://layl.io/", "ar", true),
+        ("realmnovel", "realmnovel", "https://realmnovel.com/", "ar", false),
+        ("wtrlab", "WTR-LAB", "https://wtr-lab.com/", "en", false),
+        ("wetriedtls", "We Tried TLs", "https://wetriedtls.com/", "en", true),
+        ("ranobes", "Ranobes", "https://ranobes.top/", "en", true),
+    ]
+    private static let hosts: [String: String] = ["kolnovel.com": "kolnovel", "rewayat.club": "rewayat", "cenele.com": "cenele", "layl.io": "layl",
+                                                  "realmnovel.com": "realmnovel", "wtr-lab.com": "wtrlab", "wetriedtls.com": "wetriedtls",
+                                                  "ranobes.top": "ranobes", "ranobes.net": "ranobes"]
+
+    /// the site of a link, when Jalees reads it itself
+    static func site(of link: String) -> (id: String, name: String, home: String, lang: String, comments: Bool)? {
+        guard let h = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines))?.host?.lowercased() else { return nil }
+        let host = h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+        guard let id = hosts[host] else { return nil }
+        return sites.first { $0.id == id }
+    }
+
+    private var looksLikeLink: Bool {
+        let t = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.contains(".") && URL(string: t)?.host != nil
+    }
+
     var body: some View {
         JSheet(title: "رواية من موقع") {
-            Text("الصق رابط صفحة الرواية أو رابط أي فصل منها، وتصير الرواية كتاب في مكتبتك.").font(JFont.body(14.5)).foregroundStyle(Color(L.ink2))
-            VStack(alignment: .leading, spacing: 6) {
-                JLabel(text: "الرابط")
-                TextField("https://kolnovel.com/series/…", text: $url).font(JFont.body(16)).keyboardType(.URL).textInputAutocapitalization(.never)
-                    .autocorrectionDisabled().disabled(busy).environment(\.layoutDirection, .leftToRight)
-                    .padding(.horizontal, 12).frame(height: 48)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.bg)))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+            Text("الصق رابط صفحة الرواية أو رابط أي فصل منها، وتصير الرواية كتاب في مكتبتك بفصولها.").font(JFont.body(14.5)).foregroundStyle(Color(L.ink2))
+            HStack(spacing: 8) {
+                Image(systemName: "link").foregroundStyle(Color(L.ink2))
+                TextField("https://…", text: $url).font(JFont.body(16)).keyboardType(.URL).textInputAutocapitalization(.never)
+                    .autocorrectionDisabled().disabled(busy).submitLabel(.go).onSubmit { add() }
+                if url.isEmpty {
+                    PasteButton(payloadType: String.self) { got in
+                        if let t = got.first { url = t.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    }
+                    .labelStyle(.titleOnly).buttonBorderShape(.capsule).controlSize(.small).tint(Color(L.primary))
+                } else if !busy {
+                    Button { url = ""; err = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(L.ink2)) }
+                        .buttonStyle(.plain).accessibilityLabel("امسح الرابط")
+                }
             }
-            Text(Self.supported).font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
+            .environment(\.layoutDirection, .leftToRight)
+            .padding(.horizontal, 12).frame(height: 50)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.bg)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+            // what the link is, as soon as it is one
+            if let s = Self.site(of: url) {
+                HStack(spacing: 10) {
+                    SiteIcon(home: s.home, name: s.name, look: L, size: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.name).font(JFont.body(14.5, .semibold)).foregroundStyle(Color(L.ink))
+                        Text(s.comments ? "يقرأ فصولها وتعليقاتها" : "يقرأ فصولها").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(L.primary))
+                }
+                .accessibilityElement(children: .combine)
+            } else if looksLikeLink {
+                Label("موقع جديد على جليس: يحاول يقرأ صفحتها بشكل عام", systemImage: "sparkle.magnifyingglass")
+                    .font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+            }
             if !err.isEmpty {
                 Text(err).font(JFont.body(14)).foregroundStyle(Color(L.ink)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(L.accentSoft)))
@@ -87,19 +150,48 @@ struct NovelAddSheet: View {
             } else {
                 Button { add() } label: { Label("أضف الرواية", systemImage: "plus").frame(maxWidth: .infinity) }
                     .buttonStyle(JButtonStyle(look: L, primary: true))
+                    .disabled(!looksLikeLink)
             }
+            JLabel(text: "المواقع اللي يقرأها جليس")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(Self.sites, id: \.id) { s in
+                    Button { browse(s.id) } label: {
+                        HStack(spacing: 10) {
+                            SiteIcon(home: s.home, name: s.name, look: L, size: 34)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(s.name).font(JFont.body(14, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.8)
+                                Text(s.lang == "ar" ? "عربي" : "English").font(JFont.body(11.5)).foregroundStyle(Color(L.ink2))
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(L.surface)))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("يفتح رواياته في تصفّح"))
+                }
+            }
+            Text("موقع مو هنا؟ الصق رابط رواية منه وجليس يحاول يقرأها بشكل عام. القراءة الكاملة (تصفّح وبحث وتعليقات) تحتاج تعريف خاص للموقع، يوصل جليس من مستودع المواقع بدون تحديث.")
+                .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
         }
         .interactiveDismissDisabled(busy)
     }
 
-    /// the sites Jalees reads itself, and the ones the server adds
+    /// the sites Jalees reads itself, and the ones the server adds (kept for the places that still show it as a line)
     static var supported: String {
-        let own = ["kolnovel", "cenele", "rewayat", "layl", "wetriedtls", "wtrlab", "ranobes", "realmnovel"].compactMap { Novel.siteNames[$0] }
-        if Lang.english {
-            return "Reads from: Kolnovel, Cenele, Rewayat Club, " + own.suffix(5).joined(separator: ", ")
-                + ", and the sites your server adds. Others: it tries to read the page in a general way."
-        }
+        let own = sites.map(\.name)
+        if Lang.english { return "Reads from: " + own.joined(separator: ", ") + ", and the sites your server adds. Others: it tries to read the page in a general way." }
         return "يقرأ من: " + own.joined(separator: "، ") + "، ومن المواقع اللي يضيفها سيرفرك. غيرها يجرّب يقرأ صفحتها بشكل عام."
+    }
+
+    /// a site's card: its novels in تصفّح
+    private func browse(_ id: String) {
+        dismiss()
+        done()
+        Router.shared.select(.browse)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NotificationCenter.default.post(name: .browseSite, object: id) }
     }
 
     private func add() {

@@ -11,16 +11,21 @@ func safeInt(_ x: Double) -> Int {
 
 enum Unit: String {
     case page, chapter, min
-    var abbr: String { (Lang.english ? ["page": "p", "chapter": "ch", "min": ""] : ["page": "ص", "chapter": "الفصل", "min": ""])[rawValue]! }
-    var name: String { (Lang.english ? ["page": "page", "chapter": "chapter", "min": "minute"] : ["page": "الصفحة", "chapter": "الفصل", "min": "الدقيقة"])[rawValue]! }
-    var pl: String { (Lang.english ? ["page": "pages", "chapter": "chapters", "min": "minutes"] : ["page": "صفحة", "chapter": "فصل", "min": "دقيقة"])[rawValue]! }
-    var plu: String { (Lang.english ? ["page": "pages", "chapter": "chapters", "min": "time"] : ["page": "الصفحات", "chapter": "الفصول", "min": "الوقت"])[rawValue]! }
+    /// 2.5.1: a book counted by its sections (an EPUB whose parts are not chapters), chosen on its edit page
+    case section
+    var abbr: String { (Lang.english ? ["page": "p", "chapter": "ch", "min": "", "section": "sec"] : ["page": "ص", "chapter": "الفصل", "min": "", "section": "القسم"])[rawValue]! }
+    var name: String { (Lang.english ? ["page": "page", "chapter": "chapter", "min": "minute", "section": "section"] : ["page": "الصفحة", "chapter": "الفصل", "min": "الدقيقة", "section": "القسم"])[rawValue]! }
+    var pl: String { (Lang.english ? ["page": "pages", "chapter": "chapters", "min": "minutes", "section": "sections"] : ["page": "صفحة", "chapter": "فصل", "min": "دقيقة", "section": "قسم"])[rawValue]! }
+    var plu: String { (Lang.english ? ["page": "pages", "chapter": "chapters", "min": "time", "section": "sections"] : ["page": "الصفحات", "chapter": "الفصول", "min": "الوقت", "section": "الأقسام"])[rawValue]! }
+    /// counted like chapters (a number of parts, not pages or time)
+    var parts: Bool { self == .chapter || self == .section }
     var time: Bool { self == .min }
     /// plural forms for cnt: one, two, 3–10, 11+
     var forms: [String] {
         switch self {
         case .page: return ["صفحة واحدة", "صفحتان", "صفحات", "صفحة"]
         case .chapter: return ["فصل واحد", "فصلان", "فصول", "فصلًا"]
+        case .section: return ["قسم واحد", "قسمان", "أقسام", "قسمًا"]
         case .min: return ["دقيقة واحدة", "دقيقتان", "دقائق", "دقيقة"]
         }
     }
@@ -164,7 +169,7 @@ extension Book {
     var isAudio: Bool { format == .audio }
     var unit: Unit {
         if isAudio { return audioBy == "time" ? .min : .chapter }
-        return structure == "volume" ? .page : .chapter
+        return structure == "volume" ? .page : (structure == "sections" ? .section : .chapter)
     }
     var verbs: Verbs { isAudio ? .listen : .read }
     var curVolume: Volume? { volumes.isEmpty ? nil : volumes[min(max(vi, 0), volumes.count - 1)] }

@@ -31,6 +31,8 @@ enum Comments {
     /// The sites whose comments Jalees reads: ملوك (here) and the site definitions with `comments` (README «Comments»).
     @MainActor static func supported(_ source: String) -> Bool { source == site || SourceEngine.commentSites[source] != nil }
     @MainActor static func lang(_ source: String) -> String { source == site ? "ar" : (SourceEngine.commentSites[source] ?? "ar") }
+    /// Kept with downloads and fetched in the background: every site with comments but the rare ones (read only when opened).
+    @MainActor static func keptWithDownloads(_ source: String) -> Bool { supported(source) && !SourceEngine.rareCommentSites.contains(source) }
 
     /// One page of a chapter's comments, from any site that has them; `next` says where the page after it is (nil: the last).
     /// A definition's steps are followed (its chapter page when it needs it, its own requests); a reader the site gives no
@@ -132,7 +134,11 @@ enum Comments {
         guard !filling, ReaderSettings.shared.prefs.comments, Date().timeIntervalSince(filledAt) > 1800 else { return }
         filling = true
         defer { filling = false; filledAt = Date() }
-        let sites = Array(SourceEngine.commentSites.keys) + [site]
+        // not the rare ones (read when opened), and not a site asked through the browser: its check would pop up out of nowhere
+        let sites = (Array(SourceEngine.commentSites.keys) + [site]).filter { s in
+            keptWithDownloads(s) && !SourceEngine.browserCommentSites.contains(s)
+        }
+        guard !sites.isEmpty else { return }
         let marks = sites.map { _ in "?" }.joined(separator: ",")
         let rows = DB.shared.query("SELECT c.id, c.url, c.novel, n.url AS nurl, n.source FROM chapters c JOIN texts t ON t.chapter = c.id "
             + "JOIN novels n ON n.id = c.novel WHERE n.source IN (" + marks + ") AND NOT EXISTS (SELECT 1 FROM comments m WHERE m.chapter = c.id) "

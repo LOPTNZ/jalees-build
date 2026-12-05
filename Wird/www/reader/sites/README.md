@@ -51,4 +51,5 @@ address). The app and the server call it first with an empty page and `state` nu
   site says. `next`: the next page as a fetch (`{ url, method, json, form, headers, state }`), or null.
 An answer of an API is read with `SourceKit.raw(doc)` (the text as it came: JSON whose strings hold HTML is not safe to read
 back from the parsed page); `SourceKit.htmlText(html)` turns a comment's HTML into plain text. A reader with no name gets one
-from Jalees's names (server/names.js), in the site's language. Sites without chapter comments (WTR-LAB, realmnovel) have none.
+from Jalees's names (server/names.js), in the site's language. `commentsRare: true` (a site whose readers almost never
+comment on a chapter): its comments are read only when opened in the reader, never archived or fetched in the background. Sites without chapter comments (WTR-LAB, realmnovel) have none.

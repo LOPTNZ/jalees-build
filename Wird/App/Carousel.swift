@@ -188,15 +188,52 @@ struct CarouselView: View {
     var body: some View {
         GeometryReader { g in
             let W = g.size.width
+            if Self.isPad(W) {
+                padBody(W: W, H: g.size.height)
+            } else {
+                phoneBody(W: W, H: g.size.height)
+            }
+        }
+        .onAppear { sync() }
+        .onChange(of: books.map(\.id)) { _ in sync() }
+    }
+
+    /// An iPad window wide enough for its own library (2.5.1, his pick: the carousel, giant and arranged for the iPad, with
+    /// shelves under it). A narrow window (Split View, Slide Over) keeps the phone's.
+    static func isPad(_ W: CGFloat) -> Bool { UIDevice.current.userInterfaceIdiom == .pad && W >= 700 }
+
+    /// The iPad's library: the covers fanned wider (each neighbour shows more than half of itself), the middle book's words
+    /// in one row, and the shelves of three of his states under it, each a row that scrolls sideways.
+    @ViewBuilder private func padBody(W: CGFloat, H: CGFloat) -> some View {
+        let landscape = W > H
+        let coverH = floor(max(200, min(H * (landscape ? 0.5 : 0.44), 560)))
+        VStack(spacing: 18) {
+            CarouselStage(books: books, W: W, coverH: coverH, flow: flow, ns: ns, pad: true)
+                .frame(width: W, height: coverH)
+                .padding(.top, landscape ? 8 : 22)
+                .highPriorityGesture(drag(W: W, coverH: coverH, H: H))
+            VStack(spacing: 0) {
+                if let b = lib.state.book(center.id ?? "") {
+                    padInfo(b).id(b.id).transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: center.id)
+            .contentShape(Rectangle())
+            .highPriorityGesture(drag(W: W, coverH: coverH, H: H))
+            PadShelves()
+        }
+    }
+
+    @ViewBuilder private func phoneBody(W: CGFloat, H: CGFloat) -> some View {
             let infoH: CGFloat = 196
-            let coverH = floor(max(130, min(g.size.height * 0.64, (W * 0.6) / 0.68, g.size.height - infoH - 30)))
+            let coverH = floor(max(130, min(H * 0.64, (W * 0.6) / 0.68, H - infoH - 30)))
             VStack(spacing: 14) {
                 CarouselStage(books: books, W: W, coverH: coverH, flow: flow, ns: ns)
                     .frame(width: W, height: coverH)
-                    .padding(.top, max(10, min(26, (g.size.height - coverH - infoH) * 0.3)))
+                    .padding(.top, max(10, min(26, (H - coverH - infoH) * 0.3)))
                     // first in line: each cover's tap had to fail before the drag could start, and a tap only fails
                     // once the finger has gone far (or after a second or more), so a short slow drag waited
-                    .highPriorityGesture(drag(W: W, coverH: coverH, H: g.size.height))
+                    .highPriorityGesture(drag(W: W, coverH: coverH, H: H))
                 // only the words fade between books: an animation on the whole column would also slow the covers
                 // every time the middle book changes
                 VStack(spacing: 0) {
@@ -207,12 +244,9 @@ struct CarouselView: View {
                 .animation(.easeOut(duration: 0.2), value: center.id)
                 // the words under the cover take the same swipes (Bookly: up anywhere opens the book)
                 .contentShape(Rectangle())
-                .highPriorityGesture(drag(W: W, coverH: coverH, H: g.size.height))
+                .highPriorityGesture(drag(W: W, coverH: coverH, H: H))
                 Spacer(minLength: 0)
             }
-        }
-        .onAppear { sync() }
-        .onChange(of: books.map(\.id)) { _ in sync() }
     }
 
     private func sync() {
@@ -223,6 +257,8 @@ struct CarouselView: View {
 
     private func step(W: CGFloat, coverH: CGFloat) -> Double {
         let cw = Double(coverH) * 0.66
+        // the iPad's fan: a book's place is about half a cover away, and the covers follow the finger nearly one to one
+        if Self.isPad(W) && !flow { return max(90, 0.55 * cw * 1.15) }
         return flow ? Double(W) * 0.25 : max(60, (0.115 * cw + Double(W) * 0.085) * 1.5)
     }
 
@@ -328,6 +364,39 @@ struct CarouselView: View {
         .padding(.horizontal, 20)
     }
 
+    /// The middle book on the iPad: its state and place, title and author on one side, its buttons on the other, in one
+    /// row as wide as a reading column (the phone's block of four lines and a button the width of the screen looked lost).
+    private func padInfo(_ b: Book) -> some View {
+        let st = lib.state
+        return HStack(alignment: .center, spacing: 24) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 10) {
+                    Text(st.statusText(b)).font(JFont.body(14, .medium)).foregroundStyle(Color(L.ink2)).lineLimit(1)
+                    if !b.isNovel || !(b.novel?.curNum ?? "").isEmpty {
+                        Text(b.shortPos).font(JFont.body(13, .medium)).foregroundStyle(Color(L.ink2)).monospacedDigit()
+                            .environment(\.layoutDirection, .leftToRight)
+                        ProgressRing(value: b.pct, size: 22)
+                    }
+                }
+                Text(b.title).font(JFont.display(30, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(verbatim: [b.author.isEmpty ? "" : "بقلم ".tr + b.author, metaLine(b)].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(JFont.body(14.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
+            }
+            Spacer(minLength: 16)
+            HStack(spacing: 10) {
+                square("pencil", "تعديل معلومات الكتاب") { Flows.editBook(b.id) }
+                square("plus", "أضف اقتباسًا أو فكرة أو شخصية أو كلمة") { sheet = .note(b.id) }
+                if !b.isNovel {
+                    square("chart.bar", "تحديث التقدم") { sheet = .progress(b.id) }
+                }
+                Button { Actions.read(b) } label: { Text(st.readLabel(b)).frame(width: 200) }
+                    .buttonStyle(JButtonStyle(look: L, primary: true))
+            }
+        }
+        .frame(maxWidth: 1000)
+        .padding(.horizontal, 36)
+    }
+
     private func metaLine(_ b: Book) -> String {
         var parts = [b.format.label.tr + (b.series ? " · " + Words.cnt(Double(b.volumes.count), Words.vols) : "")]
         let g = b.genres.prefix(2).joined(separator: "، ")
@@ -366,6 +435,8 @@ private struct CarouselStage: View {
     let coverH: CGFloat
     let flow: Bool
     let ns: Namespace.ID
+    /// the iPad's wider fan
+    var pad = false
     @ObservedObject private var car = CarouselState.shared
 
     var body: some View {
@@ -379,7 +450,7 @@ private struct CarouselStage: View {
             let i = at[b.id] ?? n
             let o = car.offset(i)
             let cw = coverH * b.coverAspect
-            let p = flow ? flowPlace(o, W: W, tilt: tilt) : stackPlace(o, cw: cw, W: W)
+            let p = flow ? flowPlace(o, W: W, tilt: tilt) : (pad ? padPlace(o, cw: cw) : stackPlace(o, cw: cw, W: W))
             return (i, b, p, abs(o) <= R)
         }.filter { $0.show }.sorted { $0.p.z < $1.p.z }   // only the covers near the middle are built, however many books there are
         return ZStack {
@@ -412,6 +483,19 @@ private struct CarouselStage: View {
         func lerp(_ x: Double, _ y: Double) -> Double { x + (y - x) * f }
         // between the middle and the first place either side the covers part a little as they pass each other
         let part = i == 0 ? 0.1 * c * sin(Double.pi * f) : 0
+        return Place(x: CGFloat(-sg * (lerp(X[i], X[i + 1]) + part)), scale: CGFloat(lerp(S[i], S[i + 1])), rot: 0, z: 100 - ab * 10,
+                     dim: lerp(D[i], D[i + 1]), op: ab < 2.2 ? Self.swap(ab) : max(0, (3 - ab) / 0.8))
+    }
+
+    /// The iPad's fan (2.5.1): the same stack, spread so each neighbour shows more than half of itself; the next ones step
+    /// back smaller and darker. Its middle cover's change is the same dissolve as the phone's.
+    private func padPlace(_ o: Double, cw: CGFloat) -> Place {
+        let S: [Double] = [1, 0.82, 0.68, 0.58], D: [Double] = [0, 0.12, 0.24, 0.4]
+        let ab = abs(o), a = min(ab, 3), sg: Double = o > 0 ? 1 : (o < 0 ? -1 : 0), c = Double(cw)
+        let X = [0, 0.55 * c, 0.92 * c, 1.18 * c]
+        let i = min(2, Int(a.rounded(.down))), f = a - Double(i)
+        func lerp(_ x: Double, _ y: Double) -> Double { x + (y - x) * f }
+        let part = i == 0 ? 0.06 * c * sin(Double.pi * f) : 0
         return Place(x: CGFloat(-sg * (lerp(X[i], X[i + 1]) + part)), scale: CGFloat(lerp(S[i], S[i + 1])), rot: 0, z: 100 - ab * 10,
                      dim: lerp(D[i], D[i + 1]), op: ab < 2.2 ? Self.swap(ab) : max(0, (3 - ab) / 0.8))
     }
@@ -578,3 +662,57 @@ enum Actions {
         }
     }
 }
+
+// MARK: - the iPad's shelves under the carousel (2.5.1)
+
+/// Three of his states as shelves (what he reads now, wants to read, finished), each a row of covers that scrolls
+/// sideways; a cover opens its book as the carousel's do, «الكل» shows the library filtered to that state.
+struct PadShelves: View {
+    @ObservedObject private var lib = Library.shared
+    @Environment(\.look) private var L
+    private static let states: [(BookStatus, String)] = [(.reading, "أقرأه الآن"), (.want, "أريد قراءته"), (.done, "أنهيته")]
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 24) {
+                ForEach(Self.states, id: \.0) { st, name in
+                    let list = lib.state.books.filter { $0.status == st }
+                    if !list.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(name).font(JFont.display(20, .semibold)).foregroundStyle(Color(L.ink))
+                                Text(verbatim: "\(list.count)").font(JFont.body(14, .medium)).foregroundStyle(Color(L.ink2)).monospacedDigit()
+                                Spacer()
+                                Button("الكل") {
+                                    Library.shared.change { s in var f = s.settings.filter; f.set("status", st.rawValue); s.settings.filter = f }
+                                }
+                                .font(JFont.body(14.5, .medium)).foregroundStyle(Color(L.primary)).buttonStyle(.plain)
+                            }
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(alignment: .bottom, spacing: 18) {
+                                    ForEach(list) { b in
+                                        Button { OpenBook.open(b) } label: {
+                                            VStack(alignment: .leading, spacing: 6) {
+                                                BookCover(book: b, radius: 7).frame(height: 150).coverSpot(b.id)
+                                                    .shadow(color: .black.opacity(0.3), radius: 7, y: 5)
+                                                Text(b.title).font(JFont.body(13, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
+                                                    .frame(width: 150 * CGFloat(b.coverAspect), alignment: .leading)
+                                            }
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(b.title)
+                                    }
+                                }
+                                .padding(.horizontal, 36)
+                            }
+                            .padding(.horizontal, -36)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 36).padding(.top, 4).padding(.bottom, 120)
+        }
+        .accessibilityIdentifier("pad-shelves")
+    }
+}
+

@@ -31,6 +31,11 @@ enum DebugRoute {
                 // the simulator check copies tools/sim/sample.epub into the app's Documents folder
                 let f = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("sample.epub")
                 NovelBridge.importEpub(f)
+                if route == "epub-page" {
+                    // the EPUB's page: its parts named as its contents say, nothing to download (2.5.1)
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    if let n = Novels.shared.list.first(where: { $0.source == "epub" }) { NovelBridge.showPage(novel: n.id, book: n.book, openIndex: nil) }
+                }
                 if route == "epub-read" {
                     try? await Task.sleep(nanoseconds: 2_500_000_000)
                     if let n = Novels.shared.list.first(where: { $0.source == "epub" }) {
@@ -115,6 +120,11 @@ enum DebugRoute {
                 Router.shared.select(.progress)
                 try? await Task.sleep(nanoseconds: 700_000_000)
                 NotificationCenter.default.post(name: .progressShow, object: String(route.dropFirst(5)))
+            } else if route == "addmenu" || route == "addnovel" {
+                // the library's «إضافة», and «رواية من موقع» (2.5.1)
+                Router.shared.select(.library)
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                NotificationCenter.default.post(name: .libraryAdd, object: route == "addnovel" ? "novel" : "menu")
             } else if route == "multi" {
                 Flows.multiAdd()
             } else if route == "shelfedit" {

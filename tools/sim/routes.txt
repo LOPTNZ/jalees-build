@@ -62,6 +62,14 @@ downloaded-filter 10 -JaleesRoute downloaded-filter
 downloads-tab 10 -JaleesRoute downloads-tab
 en-downloads-tab 10 -JaleesLang en -JaleesRoute downloads-tab
 epub-read 16 -JaleesRoute epub-read
+# 2.5.1, his second batch: the add sheets, the shelf, the folded achievements, the one book summary, an EPUB's page
+addmenu 8 -JaleesRoute addmenu
+addnovel 10 -JaleesRoute addnovel
+lib-shelf 8 -JaleesRoute lib-shelf
+prog-ach 10 -JaleesRoute prog-goals:ach
+pdf 10 -JaleesRoute pdf
+epub-page 14 -JaleesRoute epub-page
+en-addnovel 10 -JaleesLang en -JaleesRoute addnovel
 page-dl 10 -JaleesRoute page-dl
 page-remove 12 -JaleesRoute page-remove
 en-page-remove 12 -JaleesLang en -JaleesRoute page-remove

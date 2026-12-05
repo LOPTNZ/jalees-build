@@ -92,6 +92,9 @@
     /* Comments (README «Comments»): the site's API, /api/chapters/<chapter id>/comments (a cursor, newest first). The chapter's id
        is only in its page (the streamed data: chapterId), so the page is read first. The list is flat with each reply's
        parentId: replies go under their first comment. Names are the label the site shows. */
+    /* its readers comment on the novel's page, almost never on a chapter: the comments are read when you open them in the
+       reader, never archived or fetched in the background (each would cost the chapter's page again) */
+    commentsRare: true,
     comments: function (doc, url, state) {
       if (!state) return { needPage: true };
       var text = K.raw(doc);

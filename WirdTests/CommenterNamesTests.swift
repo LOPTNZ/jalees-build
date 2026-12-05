@@ -99,13 +99,31 @@ final class CommenterNamesTests: XCTestCase {
         let chapter = 800_000_000 + Int.random(in: 0..<1_000_000)
         defer { DB.shared.run("DELETE FROM comments WHERE chapter=?", [chapter]) }
         let payload: [String: Any] = ["total": 2, "items": [
-            ["id": "a", "created": "2026-01-02 00:00:00.000Z", "who": "هيفاء", "text": "one", "spoiler": false, "replies": []],
-            ["id": "b", "created": "2026-01-01 00:00:00.000Z", "who": "فؤاد", "text": "two", "spoiler": false, "replies": []]]]
+            ["id": "a", "created": "2026-01-02 00:00:00.000Z", "who": "فؤاد", "text": "one", "spoiler": false, "replies": []],
+            ["id": "b", "created": "2026-01-01 00:00:00.000Z", "who": "هيفاء", "text": "two", "spoiler": false, "replies": []]]]
         Comments.keepFromServer(chapter, payload)
         Comments.keepFromServer(chapter, payload)
         let r = Comments.saved(chapter)
         XCTAssertEqual(r?.items.count, 2)
-        XCTAssertEqual(r?.items.first?["who"] as? String, "هيفاء")
+        XCTAssertEqual(r?.items.first?["who"] as? String, "فؤاد")
         XCTAssertEqual(r?.total, 2)
+        // 2.5.1 (his order): a woman's name Jalees once gave a ملوك reader never shows; it reads as a man's name now
+        let renamed = r?.items.last?["who"] as? String ?? ""
+        XCTAssertFalse(renamed.isEmpty)
+        XCTAssertNotEqual(renamed, "هيفاء")
+        XCTAssertFalse(CommenterNames.isRetired(renamed))
+    }
+
+    /// 2.5.1: every site's comment times read (ملوك's PocketBase form, the ISO times of the others), a site's words are not a
+    /// time, and a form body is encoded the way WordPress's admin-ajax reads it (Arabic in the key included)
+    func testCommentTimesFromEverySiteAndFormBodies() {
+        XCTAssertNotNil(Comments.date("2026-01-02 03:04:05.678Z"))
+        XCTAssertNotNil(Comments.date("2025-06-21T05:31:29.162Z"))
+        XCTAssertNotNil(Comments.date("2026-10-18T18:34:09+01:00"))
+        XCTAssertNil(Comments.date("قبل 21 ساعات"))
+        let a = Comments.date("2026-10-18T18:34:09+01:00"), b = Comments.date("2026-10-18T17:34:09Z")
+        XCTAssertEqual(a, b, "an offset is honoured")
+        XCTAssertEqual(Fetcher.formBody(["offset": "0", "action": "rspc_load_more", "entity_key": "chapter:1:الفصل-2"]),
+                       "action=rspc_load_more&entity_key=chapter%3A1%3A%D8%A7%D9%84%D9%81%D8%B5%D9%84-2&offset=0")
     }
 }

@@ -74,23 +74,28 @@ struct BookPage: View {
         // the same skeleton as a novel's page: the top, «حالتك», everything it can do in one grid, then its parts;
         // a wide page (the iPad's page opened wide) puts the parts beside the rest
         GeometryReader { g in
-            if PadLayout.on && g.size.width >= 860 {
+            if Self.twoParts(g.size.width) {
+                // the iPad (2.5.1, his pick «صفحة بجزئين»): the book itself on one side (its cover, your state, what it
+                // can do), its notebook, sessions and details on the wider side, each scrolling on its own
                 HStack(alignment: .top, spacing: 0) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
                             hero(b)
-                            VStack(alignment: .leading, spacing: 24) { upper(b) }.padding(.horizontal, 16)
+                            VStack(alignment: .leading, spacing: 24) { upper(b); deleteRow(b) }.padding(.horizontal, 18)
                         }
                         .background(PullToClose(bookID: b.id))
-                        .padding(.bottom, 40)
+                        .padding(.bottom, 110)
                     }
-                    .frame(maxWidth: .infinity)
+                    .scrollIndicators(.hidden)
+                    .frame(width: Self.sideWidth(g.size.width))
                     Rectangle().fill(Color(L.line)).frame(width: 1).ignoresSafeArea()
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 24) { lower(b) }
-                            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 40)
+                            .frame(maxWidth: 760)
+                            .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 110)
+                            .frame(maxWidth: .infinity)
                     }
-                    .frame(width: min(520, g.size.width * 0.46))
+                    .frame(maxWidth: .infinity)
                 }
             } else {
                 ScrollView {
@@ -121,6 +126,11 @@ struct BookPage: View {
         .statusBarBackdrop(Color(L.bg))
         .background(Color(L.bg).ignoresSafeArea())
     }
+
+    /// An iPad window wide enough for the page in two parts (a narrow one, Split View or Slide Over, keeps the phone's).
+    static func twoParts(_ w: CGFloat) -> Bool { (UIDevice.current.userInterfaceIdiom == .pad && w >= 760) || (PadLayout.on && w >= 860) }
+    /// the book's own side: about two fifths of the window
+    static func sideWidth(_ w: CGFloat) -> CGFloat { min(460, max(330, w * 0.4)) }
 
     /// «حالتك», what it can do, its lists and review
     @ViewBuilder private func upper(_ b: Book) -> some View {
@@ -159,8 +169,7 @@ struct BookPage: View {
         JActionGrid {
             JActionTile(icon: "pencil", title: "تعديل الكتاب") { Flows.editBook(b.id) }
             JActionTile(icon: "square.and.pencil", title: "أضف للدفتر") { sheet = .note }
-            JActionTile(icon: "rectangle.portrait", title: "بطاقة الكتاب") { Flows.bookCard(b.id) }
-            JActionTile(icon: "doc", title: "ملخص PDF") { Flows.pdf(b.id) }
+            JActionTile(icon: "doc.richtext", title: "ملخص الكتاب") { Flows.summary(b.id) }
         }
     }
 
@@ -470,7 +479,7 @@ struct BookPage: View {
                 if !b.isbn.isEmpty { kv("ISBN", b.isbn) }
                 kv("أضفته", Words.date(b.added, year: true))
                 // (moved from the top's chips: how it is counted, and its genres)
-                kv("يُحسب بـ", (b.structure == "chapters" ? "فصول" : "مجلد") + " · " + b.unit.plu)
+                kv("يُحسب بـ", (b.structure == "chapters" ? "فصول" : (b.structure == "sections" ? "أقسام" : "مجلد")) + " · " + b.unit.plu)
             }
             if !b.genres.isEmpty {
                 Flow(spacing: 6) { ForEach(b.genres, id: \.self) { JMeta(look: L, text: $0) } }

@@ -1270,3 +1270,69 @@ struct NBPagingTargets: ViewModifier {
         }
     }
 }
+
+// MARK: - the home's passages of the day, one at a time (2.5.1)
+
+/// The passages of the day as pages: one card the whole width, swiped to the next, with dots under it. A fixed height (the
+/// card's own), so the page never measures itself again as cards are built.
+struct TodayDeck: View {
+    let list: [NBEntry]
+    let book: (String) -> Book?
+    let act: NBDo
+    @State private var page = 0
+    @Environment(\.look) private var L
+
+    var body: some View {
+        VStack(spacing: 10) {
+            TabView(selection: $page) {
+                ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
+                    TodayCard(e: e, book: book(e.book), act: act).padding(.horizontal, 1).tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: 260 * JFont.scale)
+            if list.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(list.indices, id: \.self) { i in
+                        Capsule().fill(Color(i == page ? L.primary : L.line)).frame(width: i == page ? 18 : 7, height: 7)
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: page)
+                .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: list.map(\.id)) { _ in page = 0 }
+    }
+}
+
+/// The words' review as one row on the home: how many are due, a thin bar of how they are doing, and «راجع» (on the side
+/// away from the «+»). The full panel stays on the words' list.
+struct NBReviewRow: View {
+    let stats: NBIndex.WordStats
+    let review: () -> Void
+    @Environment(\.look) private var L
+
+    var body: some View {
+        let srs = Library.shared.state.settings.raw.str("review", "srs") == "srs"
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "rectangle.on.rectangle").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color(L.primary))
+                    .frame(width: 40, height: 40).background(Circle().fill(Color(L.primary).opacity(0.14)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("مراجعة الكلمات").font(JFont.body(15.5, .semibold)).foregroundStyle(Color(L.ink))
+                    Text(srs && stats.due > 0 ? "\(stats.due) مستحقة اليوم" : "\(stats.total) كلمة · \(stats.known) حفظتها")
+                        .font(JFont.body(13)).foregroundStyle(Color(srs && stats.due > 0 ? L.accentInk : L.ink2)).monospacedDigit()
+                }
+                Spacer(minLength: 8)
+                Button(action: review) { Text("راجع").padding(.horizontal, 6) }
+                    .buttonStyle(JButtonStyle(look: L, primary: true, small: true))
+                    .accessibilityIdentifier("nb-review")
+            }
+            if stats.learning + stats.known > 0 { NBStageBar(stats: stats) }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(L.surface)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+    }
+}
+

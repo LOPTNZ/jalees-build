@@ -507,10 +507,11 @@ struct BookFormView: View {
                 JSeg(options: Vocab.speeds.map { ($0, "×" + ($0 == $0.rounded() ? String(Int($0)) : String($0))) }, value: $m.b.speed)
             }
         } else {
-            JSeg(options: [("volume", "بالصفحات"), ("chapters", "بالفصول")], value: $m.b.structure)
+            // 2.5.1: sections too (an EPUB whose parts are not chapters: a Hindawi book's «كلمة المؤلف», «افتتاح الستارة»)
+            JSeg(options: [("volume", "بالصفحات"), ("chapters", "بالفصول"), ("sections", "بالأقسام")], value: $m.b.structure)
         }
         Text(m.b.unit.time ? "مدة الكتاب ثابتة، والتقديرات تُحسب منها ومن سرعة الاستماع، مو من سرعة قراءتك."
-                           : "تسجّل وين وصلت ب" + (m.b.unit == .page ? "رقم الصفحة" : "رقم الفصل") + "، والتقديرات تُحسب من سرعتك.")
+                           : "تسجّل وين وصلت ب" + (m.b.unit == .page ? "رقم الصفحة" : (m.b.unit == .section ? "رقم القسم" : "رقم الفصل")) + "، والتقديرات تُحسب من سرعتك.")
             .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
     }
 
@@ -535,7 +536,7 @@ struct BookFormView: View {
                     Text("\(i + 1)").font(JFont.body(14, .semibold)).foregroundStyle(Color(L.ink2)).frame(width: 22)
                     TextField("اسم المجلد (اختياري)", text: Binding(get: { m.b.volumes.indices.contains(i) ? m.b.volumes[i].title : "" }, set: { m.setVolumeTitle(i, $0) }))
                         .font(JFont.body(15)).padding(.horizontal, 10).frame(height: 44).background(RoundedRectangle(cornerRadius: 10).fill(Color(L.bg)))
-                    numberField(m.b.unit.time ? "دقائق" : (m.b.unit == .page ? "صفحات" : "فصول"), Binding(get: { m.total(i) }, set: { m.setTotal(i, $0) })).frame(width: 90)
+                    numberField(m.b.unit.time ? "دقائق" : (m.b.unit == .page ? "صفحات" : (m.b.unit == .section ? "أقسام" : "فصول")), Binding(get: { m.total(i) }, set: { m.setTotal(i, $0) })).frame(width: 90)
                     if m.b.volumes.count > 1 {
                         Button { m.deleteVolume(i) } label: { Image(systemName: "xmark").foregroundStyle(Color(L.ink2)) }.buttonStyle(.plain).accessibilityLabel("حذف المجلد")
                     }
@@ -546,9 +547,9 @@ struct BookFormView: View {
             JLabel(text: "مدة الكتاب")
             DurationField(minutes: Binding(get: { m.total(0) ?? 0 }, set: { m.setTotal(0, $0) }))
         } else {
-            JLabel(text: m.b.unit == .page ? "عدد الصفحات *" : "عدد الفصول")
-            numberField(m.b.unit == .page ? "صفحات" : "فصول", Binding(get: { m.total(0) }, set: { m.setTotal(0, $0) }))
-            if m.b.unit == .chapter {
+            JLabel(text: m.b.unit == .page ? "عدد الصفحات *" : (m.b.unit == .section ? "عدد الأقسام" : "عدد الفصول"))
+            numberField(m.b.unit == .page ? "صفحات" : (m.b.unit == .section ? "أقسام" : "فصول"), Binding(get: { m.total(0) }, set: { m.setTotal(0, $0) }))
+            if m.b.unit.parts {
                 JSwitchRow(title: "مستمرة (العدد الكلي غير معروف)", sub: "تكتب رقم فصلك فقط، وتضيف العدد متى ما عرفته", on: $m.b.ongoing)
             }
         }

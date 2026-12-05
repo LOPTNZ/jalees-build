@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import WebKit
+import PDFKit
 
 // The book summary («ملخص الكتاب»): web/js/06-extras.js, PDF_SECS … pdfMake. The page itself is built as HTML,
 // character for character as the web app builds it, then PDFMaker turns it into an A4 PDF.
@@ -354,6 +355,8 @@ struct PDFSummarySheet: View {
     @State private var maker: PDFMaker?
     @State private var previewHTML = ""
     @State private var contentH: CGFloat = 842
+    /// how it is kept: a PDF file, or its pages as pictures (remembered)
+    @AppStorage("summary.format") private var format = "pdf"
 
     private var book: Book? { lib.state.book(bookID) }
 
@@ -377,11 +380,14 @@ struct PDFSummarySheet: View {
     var body: some View {
         JSheet(title: "ملخص الكتاب") {
             if let b = book {
-                (Text("ملف PDF مرتب بحجم A4 فيه كل اللي كتبته عن ").font(JFont.body(14))
+                (Text("ملخص مرتب فيه كل اللي كتبته عن ").font(JFont.body(14))
                     + Text(b.title).font(JFont.body(14, .semibold))
-                    + Text(". اختر وش يدخل فيه:").font(JFont.body(14)))
+                    + Text("، بألوان الكتاب. اختر وش يدخل فيه، وكيف تحفظه.").font(JFont.body(14)))
                     .foregroundStyle(Color(L.ink2))
                     .frame(maxWidth: .infinity, alignment: .leading)
+                JSeg(options: [("pdf", "ملف PDF"), ("image", "صور")], value: $format)
+                Text(format == "pdf" ? "صفحات A4 في ملف واحد، للطباعة أو كيندل." : "كل صفحة صورة بعرض 1080، تنحفظ في الصور أو تنرسل.")
+                    .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).frame(maxWidth: .infinity, alignment: .leading)
                 JPanel {
                     ForEach(PDFSummary.sections, id: \.0) { s in
                         let n = PDFSummary.count(b, s.0)
@@ -392,8 +398,8 @@ struct PDFSummarySheet: View {
                 }
                 Button { make() } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "doc")
-                        Text(busy ? "جاري التجهيز…" : "إنشاء ملف PDF")
+                        Image(systemName: format == "pdf" ? "doc" : "photo.on.rectangle")
+                        Text(busy ? "جاري التجهيز…" : (format == "pdf" ? "أنشئ ملف PDF" : "أنشئ الصور"))
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -431,16 +437,52 @@ struct PDFSummarySheet: View {
         let name = PDFSummary.fileName(b)
         let m = PDFMaker()
         maker = m // kept until it answers
+        let asPictures = format == "image"
         m.make(html: html, bg: PDFSummary.palette(b).bg, in: hostView) { data in
             Task { @MainActor in
                 maker = nil
                 guard let data = data else { busy = false; ToastCenter.shared.show("تعذّر إنشاء الملف"); return }
+                if asPictures {
+                    let files = PDFSummarySheet.pictures(data, name: name)
+                    busy = false
+                    guard !files.isEmpty else { ToastCenter.shared.show("تعذّر إنشاء الصور"); return }
+                    Share.files(files)
+                    return
+                }
                 Share.data(data, name: name) { shared in
                     busy = false
                     ToastCenter.shared.show(shared ? "تم حفظ الملف" : "تم الإلغاء")
                 }
             }
         }
+    }
+
+    /// The summary's pages as pictures, 1080 wide (the size of a phone picture), one file a page.
+    static func pictures(_ data: Data, name: String) -> [URL] {
+        guard let doc = PDFDocument(data: data), doc.pageCount > 0 else { return [] }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("summary-" + UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let base = (name as NSString).deletingPathExtension
+        var out: [URL] = []
+        for i in 0..<doc.pageCount {
+            guard let p = doc.page(at: i) else { continue }
+            let r = p.bounds(for: .mediaBox)
+            let k = 1080 / max(r.width, 1)
+            let size = CGSize(width: r.width * k, height: r.height * k)
+            let fmt = UIGraphicsImageRendererFormat()
+            fmt.scale = 1
+            let img = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+                UIColor.white.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+                ctx.cgContext.translateBy(x: 0, y: size.height)
+                ctx.cgContext.scaleBy(x: k, y: -k)
+                p.draw(with: .mediaBox, to: ctx.cgContext)
+            }
+            guard let jpg = img.jpegData(compressionQuality: 0.9) else { continue }
+            let u = dir.appendingPathComponent(doc.pageCount == 1 ? base + ".jpg" : base + " \(i + 1).jpg")
+            if (try? jpg.write(to: u)) != nil { out.append(u) }
+        }
+        return out
     }
 }
 

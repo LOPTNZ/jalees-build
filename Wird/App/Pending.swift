@@ -47,6 +47,9 @@ enum Flows {
     static func bookCard(_ id: String) { Present.shared.open(.card(CardRequest(kind: .book, book: id))) }
     static func quoteCard(_ id: String, quote: String) { Present.shared.open(.card(CardRequest(kind: .quote, book: id, quote: quote))) }
     static func pdf(_ id: String) { Present.shared.open(.pdf(id)) }
+    /// «ملخص الكتاب»: everything kept about a book, as a PDF or as pictures (2.5.1: the book card and the PDF summary were
+    /// two options for the same thing; the summary is the fuller one, and its pictures replace the card)
+    static func summary(_ id: String) { Present.shared.open(.pdf(id)) }
 
     /// A book's (or a novel's) status, from its page. Finishing opens the finish sheet (rating, review); a change that
     /// clears where you were or your rating can be taken back from its toast.

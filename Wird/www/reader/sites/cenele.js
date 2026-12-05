@@ -143,6 +143,9 @@
        (`var RSPC = {…}`), so the page is read first; then admin-ajax answers 10 comments at a time as HTML. Replies are asked
        for each comment that has them (`rspc_load_thread`). Names are the readers' own; the time is only words («قبل 3 ساعات»).
        Most chapters have none: the site's readers comment on the novel's page. */
+    /* its readers comment on the novel's page, almost never on a chapter: the comments are read when you open them in the
+       reader, never archived or fetched in the background (each would cost the chapter's page again) */
+    commentsRare: true,
     comments: function (doc, url, state) {
       var AJAX = HOME + 'wp-admin/admin-ajax.php';
       if (!state) return { needPage: true };

@@ -82,6 +82,9 @@ enum NovelLibrary {
     static func epubAdded(_ r: [String: Any]) {
         if let e = r["error"] as? String { Toaster.show(e); return }
         let id = ensureBook(r)
+        // its parts are chapters when its contents call them so, sections otherwise (changeable on its edit page)
+        let units = EpubUnits.guess(Novels.shared.chapters(NovelBridge.num(r["id"])).map(\.title))
+        lib.changeBook(id) { b in b.structure = units }
         if lib.state.book(id)?.cover == nil, let s = r["coverData"] as? String, let comma = s.firstIndex(of: ","),
            let d = Data(base64Encoded: String(s[s.index(after: comma)...])), let img = UIImage(data: d) {
             setCover(id, img)

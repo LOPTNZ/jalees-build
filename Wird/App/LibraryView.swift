@@ -91,6 +91,10 @@ struct LibraryView: View {
             HStack(spacing: 8) {
                 // adding stays a sheet: each row has a line of description, which a menu cannot show
                 headerButton("plus", "إضافة كتاب", over) { sheet = .add }
+                    .onReceive(NotificationCenter.default.publisher(for: .libraryAdd)) { n in
+                        AddMenu.novelFirst = (n.object as? String) == "novel"
+                        sheet = .add
+                    }
                 if !empty { viewMenu(over) }
                 Spacer()
                 Text("جَليس").font(JFont.display(27, .bold)).foregroundStyle(over ? Color.white : Color(L.ink))

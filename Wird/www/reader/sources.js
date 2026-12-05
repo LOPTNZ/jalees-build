@@ -300,7 +300,7 @@
   /* the sites whose definition reads chapter comments (README «Comments») */
   window.SourceCommentSites = function () {
     var out = [];
-    for (var k in S) if (typeof S[k].comments === 'function') out.push({ id: k, lang: S[k].lang || 'ar' });
+    for (var k in S) if (typeof S[k].comments === 'function') out.push({ id: k, lang: S[k].lang || 'ar', rare: !!S[k].commentsRare, browser: !!S[k].needsBrowser });
     return out;
   };
   window.SourceFor = function (url) {

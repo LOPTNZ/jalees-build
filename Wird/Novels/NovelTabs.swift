@@ -871,7 +871,8 @@ struct DownloadsTab: View {
         let bytes = rows.reduce(0) { $0 + $1.int("bytes") }
         let offline = rows.reduce(0) { $0 + $1.int("unread") }
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 0) {
+            // the figures on one line whatever their labels wrap to (an English label of two lines lifted its figure)
+            HStack(alignment: .top, spacing: 0) {
                 stat(NovelOffline.size(bytes), "على جوالك")
                 divider
                 stat("\(rows.count)", rows.count == 1 ? "رواية" : "روايات")

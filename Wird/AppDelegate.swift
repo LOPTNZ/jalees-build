@@ -5,18 +5,25 @@ import AVFoundation
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // the simulator's stall log first, so the launch's own steps are in it (2.5.1: «the first time it hung a little»)
+        if let f = ProcessInfo.processInfo.environment["JALEES_STALLS"] { StallWatch.start(f) }
+        StallWatch.mark("launch")
         UNUserNotificationCenter.current().delegate = self
         JFont.register()
+        StallWatch.mark("fonts registered")
         NewChapters.register()
         // EPUB books added before their sections followed the table of contents are rebuilt once (Epub.swift: upgrade)
-        DispatchQueue.main.async { Task { @MainActor in EpubStore.upgradeAll() } }
+        DispatchQueue.main.async { Task { @MainActor in
+            StallWatch.mark("epub upgrade")
+            EpubStore.upgradeAll()
+            StallWatch.mark("epub upgrade done")
+        } }
         // the phone's voices, read once in the background, so reading aloud starts without a wait
         DispatchQueue.global(qos: .utility).async { _ = AVSpeechSynthesisVoice.speechVoices() }
         // simulator pictures: -JaleesLang en shows the English interface; other checks run in Arabic
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-JaleesLang"), i + 1 < args.count { Lang.set(english: args[i + 1] == "en") }
         else if args.contains("-JaleesRoute") { Lang.set(english: false) }
-        if let f = ProcessInfo.processInfo.environment["JALEES_STALLS"] { StallWatch.start(f) }
         AppDirection.apply()
         LangState.onChange = { DispatchQueue.main.async { AppDirection.apply() } }
         // the system's search bars keep their clear button while there are words, not only while typing
@@ -61,6 +68,22 @@ final class StallWatch: NSObject {
     private var link: CADisplayLink?
 
     private init(_ path: String) { file = URL(fileURLWithPath: path) }
+
+    /// A named moment in the same log (the launch's steps), to see which step a stall belongs to.
+    static func mark(_ what: String) {
+        guard let w = watch else { return }
+        w.write(String(format: "mark %@ at %.3f\n", what, Date().timeIntervalSince1970))
+    }
+
+    private func write(_ line: String) {
+        if let h = try? FileHandle(forWritingTo: file) {
+            h.seekToEndOfFile()
+            h.write(Data(line.utf8))
+            h.closeFile()
+        } else {
+            try? line.write(to: file, atomically: true, encoding: .utf8)
+        }
+    }
 
     static func start(_ path: String) {
         let w = StallWatch(path)

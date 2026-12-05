@@ -25,6 +25,8 @@ struct NotebookView: View {
     @State private var askDeleteMany = false
     @State private var shuffle = 0
     @State private var fabOpen = false
+    /// the home's search field is open (2.5.1: it was always there, one more row in a crowded page)
+    @State private var searching = false
     @State private var fabDim = false
     @State private var lastY: CGFloat = 0
 
@@ -37,10 +39,11 @@ struct NotebookView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 18) {
                     header.id("nbTop")
-                    chips
-                    searchField
+                    // a kind's list: its chips to move between kinds, and its search; the home opens search on demand
+                    if tab != "home" { chips }
+                    if tab != "home" || searching || !query.isEmpty { searchField }
                     if tab == "home" {
                         if tokens.isEmpty { home } else { results }
                     } else {
@@ -107,9 +110,31 @@ struct NotebookView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text("دفتري").font(JFont.display(28, .bold)).foregroundStyle(Color(L.ink))
+            if tab == "home" {
+                Text("دفتري").font(JFont.display(28, .bold)).foregroundStyle(Color(L.ink))
+            } else {
+                // a kind's list goes back to the home
+                Button { pickTab("home") } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.backward").font(.system(size: 17, weight: .semibold))
+                        Text(Self.tabs.first { $0.0 == tab }?.1 ?? "").font(JFont.display(26, .bold))
+                    }
+                    .foregroundStyle(Color(L.ink))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("رجوع إلى دفتري"))
+                .accessibilityIdentifier("nb-back")
+            }
             HeaderSessionChip()
             Spacer()
+            if tab == "home" && !store.ix.all.isEmpty {
+                JCircle(look: L, symbol: "magnifyingglass", on: searching || !query.isEmpty, label: "ابحث في دفترك") {
+                    withAnimation(.easeOut(duration: 0.2)) { searching.toggle() }
+                    if !searching { query = "" }
+                }
+                .accessibilityIdentifier("nb-search")
+            }
             if tab != "home" && picked == nil && store.ix.n(NBEntry.Kind(rawValue: tab) ?? .quote) > 0 {
                 Button { withAnimation(.easeOut(duration: 0.2)) { picked = [] } } label: {
                     Text("تحديد").font(JFont.body(15, .medium)).foregroundStyle(Color(L.primary)).frame(minHeight: 36)
@@ -123,7 +148,7 @@ struct NotebookView: View {
         ScrollViewReader { row in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(Self.tabs, id: \.0) { t in
+                    ForEach(Self.tabs.filter { $0.0 != "home" }, id: \.0) { t in
                         // an empty kind shows no «0» (QA #3)
                         let n = t.0 == "home" ? 0 : store.ix.n(NBEntry.Kind(rawValue: t.0) ?? .quote)
                         NBChip(text: t.1, count: n > 0 ? n : nil,
@@ -166,24 +191,54 @@ struct NotebookView: View {
 
     // MARK: the home
 
+    /// The home (2.5.1, his note: «everything on top of everything», «موقع صيني»): one calm column in a clear order. What
+    /// the notebook holds, as tiles that open their lists; one passage of the day at a time; the words' review as one row;
+    /// the books' notebooks; what was kept last. Nothing sits under the «+» at rest.
     @ViewBuilder private var home: some View {
         let ix = store.ix
         if ix.all.isEmpty {
             welcome
         } else {
+            kindTiles
             today
             if ix.n(.word) > 0 {
-                NBReviewPanel(stats: ix.words(), review: { sheet = .review(nil) }, fabRoom: true)
+                NBReviewRow(stats: ix.words(), review: { sheet = .review(nil) })
             }
             shelf
             recent
         }
     }
 
+    /// What the notebook holds, kind by kind: three to a row, each opens its list (an empty one opens it too, to add to it).
+    private var kindTiles: some View {
+        let kinds: [(String, String, String)] = [("quote", "اقتباسات", "quote.opening"), ("mark", "تظليلات", "highlighter"),
+                                                 ("thought", "أفكار", "lightbulb"), ("word", "كلمات", "character.book.closed"),
+                                                 ("char", "شخصيات", "person.2")]
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            ForEach(kinds, id: \.0) { k in
+                let n = store.ix.n(NBEntry.Kind(rawValue: k.0) ?? .quote)
+                Button { pickTab(k.0) } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Image(systemName: k.2).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(L.primary))
+                        Text(k.1).font(JFont.body(14.5, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(verbatim: "\(n)").font(JFont.display(20, .bold)).foregroundStyle(Color(n > 0 ? L.ink : L.ink2)).monospacedDigit()
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(NBPress())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("nb-kind-" + k.0)
+            }
+        }
+    }
+
     @ViewBuilder private var today: some View {
         let list = store.today(shuffle: shuffle)
         if !list.isEmpty {
-            let w = min(UIScreen.main.bounds.width - 56, 520)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top) {
                     NBTitle(title: "من دفترك اليوم", sub: "مقاطع ترجع لك كل يوم، والمفضّلة أكثر")
@@ -197,16 +252,9 @@ struct NotebookView: View {
                         .accessibilityLabel("مقاطع أخرى")
                     }
                 }
-                // a plain row (a few cards): a lazy one's height followed whichever cards were built, and when the iPad's
-                // column narrowed (a book opened beside the library) it kept measuring itself again, for ever
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(list) { e in TodayCard(e: e, book: lib(e.book), act: act).modifier(NBCardWidth(max: w)) }
-                    }
-                    .modifier(NBPagingTargets())
-                }
-                .modifier(NBPagingRow())
-                .padding(.horizontal, -16)
+                // one passage at a time, the whole width (2.5.1: a row of cards showed the next one cut at the edge),
+                // swiped like pages; the dots say how many
+                TodayDeck(list: list, book: { lib($0) }, act: act)
             }
         }
     }
@@ -232,7 +280,7 @@ struct NotebookView: View {
     }
 
     private var recent: some View {
-        let list = Array(store.ix.all.prefix(10))
+        let list = Array(store.ix.all.prefix(6))
         return VStack(alignment: .leading, spacing: 10) {
             NBTitle(title: "آخر ما حفظت")
             VStack(spacing: 10) {

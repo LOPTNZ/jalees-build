@@ -194,21 +194,56 @@ private struct GoalStepper: View {
 private struct AchievementsList: View {
     let state: AppState
     @Environment(\.look) private var L
+    /// folded until asked (2.5.1, his note: the full list took the whole page): the two nearest to done, then
+    /// «إظهار كل الإنجازات»; folded again each time the page opens
+    @State private var open = false
+
     var body: some View {
         let on = Dictionary(uniqueKeysWithValues: Achievements.all.map { ($0.id, Achievements.isOn($0, state)) })
+        let two = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
         VStack(alignment: .leading, spacing: 18) {
             HStack { H2(text: "الإنجازات"); Spacer(); Small(text: "\(on.values.filter { $0 }.count) من \(Achievements.all.count)") }
-            ForEach(Achievements.groups, id: \.self) { g in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(g).font(JFont.body(15 * 1.02, .semibold)).foregroundStyle(Color(L.ink2))
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        ForEach(Achievements.all.filter { $0.group == g }) { a in
-                            BadgeView(a: a, state: state, on: on[a.id] ?? false)
+            if open {
+                ForEach(Achievements.groups, id: \.self) { g in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(g).font(JFont.body(15 * 1.02, .semibold)).foregroundStyle(Color(L.ink2))
+                        LazyVGrid(columns: two, spacing: 12) {
+                            ForEach(Achievements.all.filter { $0.group == g }) { a in
+                                BadgeView(a: a, state: state, on: on[a.id] ?? false)
+                            }
                         }
                     }
                 }
+                fold(title: "إخفاء الإنجازات", symbol: "chevron.up") { open = false }
+            } else {
+                let next = Array(Achievements.all.filter { !(on[$0.id] ?? false) }
+                    .sorted { min(1, $0.value(state) / $0.goal) > min(1, $1.value(state) / $1.goal) }.prefix(2))
+                if !next.isEmpty {
+                    Text("الأقرب لك").font(JFont.body(15 * 1.02, .semibold)).foregroundStyle(Color(L.ink2))
+                    LazyVGrid(columns: two, spacing: 12) {
+                        ForEach(next) { a in BadgeView(a: a, state: state, on: false) }
+                    }
+                }
+                fold(title: "إظهار كل الإنجازات", symbol: "chevron.down") { open = true }
             }
         }
+    }
+
+    private func fold(title: String, symbol: String, _ act: @escaping () -> Void) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.25)) { act() } } label: {
+            HStack {
+                Text(title).font(JFont.body(15, .medium))
+                Spacer()
+                Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(Color(L.primary))
+            .padding(.horizontal, 14).frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.surface)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("achievements-fold")
     }
 }
 

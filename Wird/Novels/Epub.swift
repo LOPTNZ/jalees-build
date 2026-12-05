@@ -609,3 +609,30 @@ extension EpubStore {
         for n in Novels.shared.list where n.source == "epub" { upgrade(n.id) }
     }
 }
+
+/// An EPUB's parts: chapters when its contents call them so («الفصل 3 - …», «Chapter 3»), sections otherwise («كلمة المؤلف»,
+/// «افتتاح الستارة», or untitled parts). 2.5.1: he reads EPUBs of both kinds; the book's edit page can change it.
+enum EpubUnits {
+    static func guess(_ titles: [String]) -> String {
+        let named = titles.filter { !$0.isEmpty }
+        guard !named.isEmpty else { return "sections" }
+        let chapterLike = named.filter { t in
+            t.range(of: #"^\s*(الفصل|فصل|chapter|ch\.?)\s*[0-9٠-٩]+"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }.count
+        return chapterLike * 2 >= named.count ? "chapters" : "sections"
+    }
+
+    /// Books added before 2.5.1 were all «chapters»: each EPUB gets its guess once (a choice made on its page stays).
+    @MainActor
+    static func settleOnce() {
+        guard DB.shared.get("epub.units.v1") == nil else { return }
+        let lib = Library.shared
+        for b in lib.state.books {
+            guard let n = b.novel, n.isEpub else { continue }
+            let units = guess(Novels.shared.chapters(n.novelID).map(\.title))
+            if units != b.structure { lib.changeBook(b.id) { x in x.structure = units } }
+        }
+        DB.shared.set("epub.units.v1", "1")
+    }
+}
+

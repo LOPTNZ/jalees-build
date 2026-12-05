@@ -297,7 +297,10 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         let t = try await Novels.shared.text(ch, source: novel.source)
         chapters[i].saved = true
         let words = t.words
-        var o: [String: Any] = ["id": ch.id, "label": ch.label, "title": shownTitle(ch, t), "paras": Replacer.apply(t.paras, novel: novel.id),
+        // an EPUB section with its book's look shows the book's own first heading where the book has it (2.5.1); the
+        // contents' name is not shown over it any more, so the heading is not a repeat
+        let title = novel.source == "epub" && EpubStore.hasLook(t) ? t.title : shownTitle(ch, t)
+        var o: [String: Any] = ["id": ch.id, "label": ch.label, "title": title, "paras": Replacer.apply(t.paras, novel: novel.id),
                                 "words": words, "minutes": max(1, Int((Double(words) / 220).rounded()))]
         if i + 1 < chapters.count { o["next"] = chapters[i + 1].line }
         if i > 0 { o["prev"] = "السابق · " + chapters[i - 1].line }
@@ -769,6 +772,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     }
 
     func toggleBookmark() {
+        guard bookID != nil else { askToAdd { [weak self] in self?.toggleBookmark() }; return }
         guard let b = bookID, chapters.indices.contains(index) else { return }
         let ch = chapters[index]
         let on = !bookmarkedHere
@@ -948,6 +952,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     static func isPlain(_ m: [String: Any]) -> Bool { ((m["item"] as? String) ?? "").isEmpty }
 
     func saveMark(_ m: [String: Any]) {
+        guard bookID != nil else { askToAdd { [weak self] in self?.saveMark(m) }; return }
         call("JR.putMark(m)", ["m": m])
         if let b = bookID { library("wirdNovelMark(b, m)", ["b": b, "m": m]) }
         if let c = m["color"] as? String, c != lastColor { lastColor = c; DB.shared.set("reader.lastColor", c) }
@@ -1003,7 +1008,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     /// own card, with its speaker), over the page.
     func passageCard(_ m: [String: Any]) {
         closeOverlays()
-        guard let b = bookID, Library.shared.state.book(b) != nil else { toast("افتح الرواية من مكتبتك عشان تنحفظ في دفترها"); return }
+        guard let b = bookID, Library.shared.state.book(b) != nil else { askToAdd { [weak self] in self?.passageCard(m) }; return }
         var req = CardRequest(kind: .quote, book: b, quote: nil, text: (m["text"] as? String) ?? "")
         if let book = Library.shared.state.book(b), let jm = JSONValue(any: m).object, let e = book.entry(of: jm), e.kind == .quote {
             req = CardRequest(kind: .quote, book: b, quote: e.item.id)
@@ -1100,7 +1105,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     /// once the form is saved: `item.mark` and `mark.kind` + `mark.item`. A highlight's note goes into the entry.
     func openNotebook(kind: String, text: String, sentence: String, at s: [String: Any], link: [String: Any]? = nil) {
         closeOverlays()
-        guard let b = bookID, chapters.indices.contains(index) else { toast("افتح الرواية من مكتبتك عشان تنحفظ في دفترها"); return }
+        guard bookID != nil else { askToAdd { [weak self] in self?.openNotebook(kind: kind, text: text, sentence: sentence, at: s, link: link) }; return }
+        guard let b = bookID, chapters.indices.contains(index) else { return }
         let ch = chapters.first { $0.id == NovelBridge.num(s["ch"]) } ?? chapters[index]
         let loc = Int(ch.num) ?? (ch.idx + 1)
         let nv: [String: Any] = ["ch": ch.id, "p": NovelBridge.num(s["p"]), "s": NovelBridge.num(s["s"]), "label": ch.line]
@@ -1284,7 +1290,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     func openNotebookList(filter: String = "all") {
         closeOverlays()
         setChrome(false)
-        guard let b = bookID else { toast("افتح الرواية من مكتبتك عشان تنحفظ في دفترها"); return }
+        guard let b = bookID else { askToAdd { [weak self] in self?.openNotebookList(filter: filter) }; return }
         let sheet = ReaderNotebookSheet(bookID: b, title: novel.title, chapters: chapters, labels: labelNames, bookmarkedHere: bookmarkedHere, filter: filter,
             open: { [weak self] ch, p in
                 self?.dismiss(animated: true)
@@ -1952,6 +1958,28 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
 
     func toast(_ s: String) { Toast.show(s, in: view, top: 64) }
 
+    /// A novel read without being in the library (2.5.1: reading never adds it): keeping something from it (a highlight, a
+    /// bookmark, a note) asks to add it first, then does what was asked. Nothing is lost silently any more.
+    func askToAdd(then: @escaping () -> Void) {
+        let a = UIAlertController(title: "الرواية مو في مكتبتك".tr,
+                                  message: "التظليل والعلامات والملاحظات تنحفظ في دفتر الرواية، والدفتر للروايات اللي في مكتبتك.".tr,
+                                  preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "أضفها لمكتبتي".tr, style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let n = self.novel.id
+            Task { @MainActor [weak self] in
+                let b = await NovelBridge.adopt(novel: n)
+                guard let self = self, !b.isEmpty else { return }
+                self.bookID = b
+                Haptics.play("success")
+                self.toast("انضافت لمكتبتك".tr)
+                then()
+            }
+        })
+        a.addAction(UIAlertAction(title: "لاحقًا".tr, style: .cancel))
+        present(a, animated: true)
+    }
+
     // MARK: test hooks (launch argument -JaleesRoute)
 
     func debug(_ what: String) {
@@ -2075,11 +2103,12 @@ extension ReaderViewController {
 
     /// a wide iPad window (not Slide Over, not a phone)
     var padWide: Bool {
-        PadLayout.on && traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular && view.bounds.width >= 700
+        // 2.5.1 (his pick): the panel is the iPad's own, whatever the library's layout (it was tied to the old one)
+        traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular && view.bounds.width >= 700
     }
 
     func buildPadChrome() {
-        guard PadLayout.on, traitCollection.userInterfaceIdiom == .pad || UIDevice.current.userInterfaceIdiom == .pad else { return }
+        guard traitCollection.userInterfaceIdiom == .pad || UIDevice.current.userInterfaceIdiom == .pad else { return }
         padButton.translatesAutoresizingMaskIntoConstraints = false
         padButton.alpha = 0
         view.addSubview(padButton)

@@ -264,6 +264,7 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
 
     private func boot() {
         guard web == nil else { return }
+        StallWatch.mark("engine boot")
         let cfg = WKWebViewConfiguration()
         cfg.setURLSchemeHandler(AppSchemeHandler(), forURLScheme: AppSchemeHandler.scheme)
         // the book search (lookup.js) asks Swift to fetch other sites for it
@@ -302,6 +303,10 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
 
     /// The sites whose definition reads chapter comments, with their language (README «Comments»), known once the engine is up.
     static var commentSites: [String: String] = [:]
+    /// Those whose readers almost never comment on a chapter (`commentsRare`): read when opened, never in the background.
+    static var rareCommentSites: Set<String> = []
+    /// Those asked through the browser (`needsBrowser`): never in the background, where their check would pop up unasked.
+    static var browserCommentSites: Set<String> = []
 
     private func markReady() {
         // sites asked through the browser (needsBrowser in their definition): told to WebFetcher
@@ -309,12 +314,18 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
             if let t = v as? String, let d = t.data(using: .utf8), let a = try? JSONSerialization.jsonObject(with: d) as? [String] { Task { @MainActor in WebFetcher.declare(hosts: a) } }
         }
         web?.evaluateJavaScript("JSON.stringify(window.SourceCommentSites ? SourceCommentSites() : [])") { v, _ in
-            guard let t = v as? String, let d = t.data(using: .utf8), let a = try? JSONSerialization.jsonObject(with: d) as? [[String: String]] else { return }
-            var m: [String: String] = [:]
-            for s in a { if let id = s["id"] { m[id] = s["lang"] ?? "ar" } }
-            Task { @MainActor in SourceEngine.commentSites = m }
+            guard let t = v as? String, let d = t.data(using: .utf8), let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return }
+            var m: [String: String] = [:], rare = Set<String>(), browser = Set<String>()
+            for s in a {
+                guard let id = s["id"] as? String else { continue }
+                m[id] = (s["lang"] as? String) ?? "ar"
+                if (s["rare"] as? Bool) == true { rare.insert(id) }
+                if (s["browser"] as? Bool) == true { browser.insert(id) }
+            }
+            Task { @MainActor in SourceEngine.commentSites = m; SourceEngine.rareCommentSites = rare; SourceEngine.browserCommentSites = browser }
         }
         ready = true
+        StallWatch.mark("engine ready")
         loadFailed = false
         let w = waiters
         waiters = [:]
@@ -490,10 +501,16 @@ final class Novels: ObservableObject {
     }
 
     func chapters(_ novel: Int) -> [ChapterRow] {
-        db.query("""
+        // an EPUB you added is all on the phone: every section is «saved» (2.5.1: it showed «13 of 14 downloaded»)
+        let whole = self.novel(novel)?.source == "epub"
+        return db.query("""
         SELECT c.*, (SELECT 1 FROM texts t WHERE t.chapter = c.id) AS saved
         FROM chapters c WHERE c.novel=? ORDER BY c.idx
-        """, [novel]).map(ChapterRow.init(row:))
+        """, [novel]).map { r in
+            var c = ChapterRow(row: r)
+            if whole { c.saved = true }
+            return c
+        }
     }
 
     func readCount(_ novel: Int) -> Int {
