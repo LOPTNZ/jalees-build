@@ -20,6 +20,8 @@ final class CarouselState: NSObject, ObservableObject {
     private(set) var finger: Double = 0
     @Published private(set) var ids: [String] = []
     private var link: CADisplayLink?
+    /// its clock is running (the audit: it must stop once the covers have settled)
+    var ticking: Bool { link != nil }
     private var last: CFTimeInterval = 0
 
     var count: Int { ids.count }

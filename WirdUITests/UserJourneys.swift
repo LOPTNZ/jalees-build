@@ -32,16 +32,26 @@ extension FlowTests {
                                          "تابع", "ابدأ", "العودة")).firstMatch
     }
 
-    /// back from a page: the edge swipe (Arabic: from the right edge)
+    /// back from a page: the edge swipe (Arabic: from the right edge); a page still there after it is closed by its own
+    /// «المكتبة» at the top, as a person would (build 104: the swipe left the page open once, and the steps after it
+    /// worked on the hidden library under it)
     func edgeBack() {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)))
         sleep(2)
+        let top = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "المكتبة")).allElementsBoundByIndex
+            .filter { $0.exists && $0.isHittable && $0.frame.minY < 300 }
+        if let back = top.first { back.tap(); sleep(2) }
     }
+
+    /// the library in front (its header's view menu can be tapped)
+    var libraryInFront: Bool { let b = button("طريقة العرض"); return b.exists && b.isHittable }
 
     /// The library's look from its header menu: «دائري», «رفوف» or «شبكة».
     @discardableResult
     func libraryView(_ name: String) -> Bool {
+        if !libraryInFront { edgeBack() }
+        XCTAssertTrue(libraryInFront, "the library is in front before its view menu")
         guard tap(button("طريقة العرض"), "the library's view menu") else { return false }
         sleep(1)
         let ok = tap(buttonStarting(name), "«\(name)»")
@@ -52,6 +62,7 @@ extension FlowTests {
     /// The library's books by its «عرض:» menu: «المحمّلة», «كل الكتب»…
     @discardableResult
     func libraryShows(_ name: String) -> Bool {
+        if !libraryInFront { edgeBack() }
         guard tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "عرض:")).firstMatch, "the «عرض» menu") else { return false }
         sleep(1)
         let ok = tap(buttonStarting(name), "«\(name)»")
@@ -110,7 +121,8 @@ extension FlowTests {
         audit("a book's page over the library")
         edgeBack()
         audit("back from the book's page")
-        XCTAssertTrue(middleWords.waitForExistence(timeout: 3), "the carousel's middle book after its page")
+        XCTAssertTrue(libraryInFront, "back on the library after the book's page")
+        XCTAssertTrue(carousel.exists && carousel.isHittable, "the carousel in front after the book's page")
 
         if libraryView("رفوف") {
             shot("j40-shelf")
@@ -216,9 +228,10 @@ extension FlowTests {
         shot("j42-row-menu")
         guard tap(app.buttons.matching(NSPredicate(format: "label == %@", "حذف")).firstMatch, "«حذف» in its menu") else { return }
         sleep(1)
-        XCTAssertFalse(row.waitForExistence(timeout: 2) && row.isHittable, "the quote left the list")
+        let gone = !(row.exists && row.isHittable)
         let undo = button("تراجع")
         if undo.waitForExistence(timeout: 3) { undo.tap(); sleep(2) } else { XCTFail("no undo for a deleted quote") }
+        XCTAssertTrue(gone, "the quote left the list")
         XCTAssertTrue(row.waitForExistence(timeout: 4), "the undo brought the quote back")
         audit("the quote back")
         tap(app.buttons["nb-back"], "back to the notebook's home")
@@ -256,11 +269,11 @@ extension FlowTests {
             ("a tab of Jalees", { pick(mainTabs) }),
             ("a tab of the novels", { pick(novelTabs) }),
             ("swipe the covers", {
-                guard self.carousel.exists else { return }
+                guard self.carousel.exists && self.carousel.isHittable else { return }
                 if next(2) == 0 { self.carousel.swipeLeft() } else { self.carousel.swipeRight() }
             }),
             ("a book's page and back", {
-                guard self.carousel.exists else { return }
+                guard self.carousel.exists && self.carousel.isHittable else { return }
                 self.carousel.swipeUp(); sleep(2); self.edgeBack()
             }),
             ("scroll the page", { if next(2) == 0 { self.app.swipeUp() } else { self.app.swipeDown() } }),
@@ -273,7 +286,7 @@ extension FlowTests {
                 if back.exists { back.tap() }
             }),
             ("the library's look", {
-                guard self.button("طريقة العرض").exists else { return }
+                guard self.libraryInFront else { return }
                 let looks = ["دائري", "رفوف", "شبكة", "دائري"]
                 let l = looks[next(looks.count)]; say("  look " + l); self.libraryView(l)
             }),

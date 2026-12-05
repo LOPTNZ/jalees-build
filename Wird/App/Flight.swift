@@ -318,6 +318,8 @@ final class BookLayer: ObservableObject {
     // MARK: the frames
 
     private var link: CADisplayLink?
+    /// a clock of the layer is running (the audit: they stop once the page has landed and the finger is gone)
+    var ticking: Bool { link != nil || follow != nil }
     private var from: CGFloat = 0
     private var to: CGFloat = 0
     private var duration: Double = 0.5

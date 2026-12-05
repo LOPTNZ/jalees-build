@@ -49,6 +49,18 @@ enum Audit {
             if placed.contains(where: { !have.contains($0) }) { out.append("the shelf holds a book that is gone") }
         }
 
+        // a clock left running with nothing moving: the screen redrawn every frame, the battery spent (build 104: once the
+        // app never went idle for a minute after a book's page was scrolled)
+        let quiet = TouchWindow.quietFor > 8
+        for (name, on) in [("the carousel's", CarouselState.shared.ticking), ("the book page's", BookLayer.shared.ticking)] {
+            if on && quiet {
+                let since = clockSince[name] ?? CACurrentMediaTime()
+                clockSince[name] = since
+                if CACurrentMediaTime() - since > 8 { out.append(name + " clock has run for \(Int(CACurrentMediaTime() - since)) s with nothing moving") }
+            } else {
+                clockSince[name] = nil
+            }
+        }
         // a sheet asked for and never shown (build 91's iPad edit form): over 3 s with nothing presented
         if Present.shared.modal != nil && NovelBridge.host?.presentedViewController == nil {
             if sheetWaiting == nil { sheetWaiting = CACurrentMediaTime() }
@@ -64,6 +76,7 @@ enum Audit {
     }
 
     private static var sheetWaiting: CFTimeInterval?
+    private static var clockSince: [String: CFTimeInterval] = [:]
 
     // MARK: where the walk reads it
 
