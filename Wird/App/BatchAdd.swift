@@ -42,8 +42,12 @@ final class Present: ObservableObject {
     private var next: Modal?
 
     func open(_ m: Modal) {
+        StallWatch.mark("present open " + m.id + (modal != nil ? " (after " + (modal?.id ?? "") + ")" : ""))
         if modal != nil { next = m; modal = nil; return }
-        Self.whenClear { self.modal = m }
+        Self.whenClear {
+            StallWatch.mark("present set " + m.id)
+            self.modal = m
+        }
     }
 
     /// The root sheet has closed: the next one in line, if any.
@@ -57,6 +61,7 @@ final class Present: ObservableObject {
     /// always opens. A sheet told to close starts closing on the run loop's next turn; then its transition is waited for.
     static func whenClear(_ f: @escaping () -> Void, hops: Int = 0) {
         guard let h = NovelBridge.host, let p = h.presentedViewController, hops < 60 else { f(); return }
+        if hops == 0 { StallWatch.mark("present waits for " + String(describing: type(of: p)) + (p.isBeingDismissed ? " (closing)" : "")) }
         if let c = p.transitionCoordinator {
             c.animate(alongsideTransition: nil) { _ in DispatchQueue.main.async { whenClear(f, hops: hops + 1) } }
         } else if p.isBeingDismissed || hops < 2 {

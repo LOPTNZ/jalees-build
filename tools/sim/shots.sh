@@ -23,6 +23,19 @@ xcrun simctl status_bar "$DEV" override --time "11:24" --batteryState charged --
 xcrun simctl install "$DEV" "$APP"
 # a sample EPUB in the app's Documents folder (the «جليس» folder in Files)
 DATA=$(xcrun simctl get_app_container "$DEV" "$BID" data 2>/dev/null) && mkdir -p "$DATA/Documents" && cp tools/sim/sample.epub "$DATA/Documents/" && echo "epub copied"
+# the first launch after an install, and the next one, with nothing driving the app: the walk's own queries run on the
+# app's main thread, so its stall log mixes them in (2.5.1: «the first time it hung a little»). Every frame the app was
+# late for, with the launch's steps and the tabs built quietly.
+if [ -z "${SHOTS_DEVICE:-}" ]; then
+  for run in first second; do
+    SIMCTL_CHILD_JALEES_STALLS="$PWD/$OUT/launch-$run-stalls.txt" xcrun simctl launch "$DEV" "$BID" -AppleLanguages "(ar)" -AppleLocale ar_SA > /dev/null || echo "launch failed: $run"
+    sleep 25
+    xcrun simctl io "$DEV" screenshot --type=jpeg "$OUT/launch-$run.jpg" > /dev/null 2>&1 || true
+    xcrun simctl terminate "$DEV" "$BID" > /dev/null 2>&1 || true
+    sleep 2
+    echo "launch $run:"; awk '$1=="mark" || $2>=100' "$OUT/launch-$run-stalls.txt" 2>/dev/null
+  done
+fi
 while read -r name wait args; do
   [ -z "${name:-}" ] && continue
   case "$name" in \#*) continue;; esac

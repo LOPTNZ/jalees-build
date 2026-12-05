@@ -83,7 +83,7 @@ struct RootView: View {
         .sheet(item: $present.modal, onDismiss: { present.dismissed() }) { m in
             Group {
                 switch m {
-                case .bookForm(let id): BookFormView(bookID: id)
+                case .bookForm(let id): BookFormView(bookID: id).onAppear { StallWatch.mark("book form appeared") }
                 case .multiAdd: MultiAddSheet().presentationDetents([.large])
                 case .batch(let codes): BatchAddSheet(codes: codes)
                 case .finish(let b, let v, let c): FinishSheet(bookID: b, volume: v, congrats: c).presentationDetents([.large])

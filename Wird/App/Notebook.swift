@@ -227,29 +227,32 @@ struct NotebookView: View {
         let kinds: [(String, String, String)] = [("quote", "اقتباسات", "quote.opening"), ("mark", "تظليلات", "highlighter"),
                                                  ("thought", "أفكار", "lightbulb"), ("word", "كلمات", "character.book.closed"),
                                                  ("char", "شخصيات", "person.2")]
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-            ForEach(kinds, id: \.0) { k in
-                let n = store.ix.n(NBEntry.Kind(rawValue: k.0) ?? .quote)
-                Button { pickTab(k.0) } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Image(systemName: k.2).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(L.primary))
-                        Text(k.1).font(JFont.body(14.5, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.8)
-                        Text(verbatim: "\(n)").font(JFont.display(20, .bold)).foregroundStyle(Color(n > 0 ? L.ink : L.ink2)).monospacedDigit()
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(NBPress())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(k.1))
-                .accessibilityValue(Text(verbatim: "\(n)"))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("nb-kind-" + k.0)
-            }
+        return VStack(spacing: 10) {
+            HStack(spacing: 10) { ForEach(kinds.prefix(3), id: \.0) { kindTile($0) } }
+            HStack(spacing: 10) { ForEach(kinds.suffix(2), id: \.0) { kindTile($0) } }
         }
+    }
+
+    private func kindTile(_ k: (String, String, String)) -> some View {
+        let n = store.ix.n(NBEntry.Kind(rawValue: k.0) ?? .quote)
+        return Button { pickTab(k.0) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: k.2).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(L.primary))
+                Text(k.1).font(JFont.body(14.5, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(verbatim: "\(n)").font(JFont.display(20, .bold)).foregroundStyle(Color(n > 0 ? L.ink : L.ink2)).monospacedDigit()
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NBPress())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(k.1))
+        .accessibilityValue(Text(verbatim: "\(n)"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("nb-kind-" + k.0)
     }
 
     @ViewBuilder private var today: some View {

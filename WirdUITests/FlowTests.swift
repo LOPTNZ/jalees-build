@@ -167,7 +167,7 @@ final class FlowTests: XCTestCase {
         if tap(button("تعديل الكتاب"), "edit book") {
             sleep(1)
             shot("ui15-edit-form")
-            tap(button("إغلاق"), "close form")
+            tap(button("إغلاق"), "close form", timeout: UIDevice.current.userInterfaceIdiom == .pad ? 25 : 6)
             sleep(1)
         }
         app.swipeUp()
@@ -248,15 +248,20 @@ final class FlowTests: XCTestCase {
     /// The notebook's floating +: its menu, then a thought from it.
     func test05bNotebookFab() {
         tab("دفتري")
-        if tap(button("إضافة للدفتر"), "notebook +") {
+        // 2.5.1: the home's «+» is in its header (floating, it sat on the day's card), a menu of what can be added
+        if tap(app.buttons["nb-add"], "the home's + in its header") {
             sleep(1)
             shot("ui25b-fab-menu")
             tap(buttonStarting("فكرة"), "thought from the menu")
             sleep(1)
             shot("ui25c-thought-form")
             tap(button("إغلاق"), "close the form")
+            sleep(1)
         }
-        // a long press on + adds to the list you are on (quotes here)
+        // in a kind's list the floating + stays: a long press on it adds to that list (quotes here)
+        tap(app.buttons["nb-kind-quote"], "the quotes' tile")
+        sleep(1)
+        XCTAssertFalse(app.buttons["nb-add"].exists, "the header's + is the home's only")
         let plus = button("إضافة للدفتر")
         if plus.waitForExistence(timeout: 4) {
             plus.press(forDuration: 0.9)
@@ -1069,8 +1074,11 @@ final class FlowTests: XCTestCase {
         }
         tap(button("رجوع"), "back to دفتري")
         sleep(1)
-        // several quotes picked at once: copy, share, delete
-        tap(chip("اقتباسات"), "quotes")
+        // several quotes picked at once: copy, share, delete (the home kept its place, down at the shelf: up to its tiles)
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        sleep(1)
+        tap(buttonStarting("اقتباسات"), "quotes")
         sleep(1)
         if tap(button("تحديد"), "pick several") {
             sleep(1)
