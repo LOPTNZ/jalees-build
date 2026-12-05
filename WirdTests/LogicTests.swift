@@ -337,6 +337,8 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(g?.sure, true, "every chapter before it is on the phone now")
         let h = await Novels.shared.firstMention(id, names: ["فنغ جيو جي"])
         XCTAssertEqual(h?.num, 4)
+        // what web pages put between words: a no-break space and a direction mark
+        XCTAssertEqual(Novels.mentionText("باي\u{00A0}\u{200F}تشينغ"), "باي تشينغ")
         XCTAssertEqual(Novels.mentionSource((num: 3, sure: false, server: false)), " (من الفصول اللي على جوالك)")
         XCTAssertEqual(Novels.mentionSource((num: 3, sure: true, server: true)), " (من أرشيف سيرفرك)")
     }

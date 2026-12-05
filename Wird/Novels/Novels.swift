@@ -834,7 +834,7 @@ final class Novels: ObservableObject {
         guard let re = Self.mentionPattern(terms) else { return nil }
         let local: (idx: Int, num: Int, sure: Bool)? = await Task.detached(priority: .userInitiated) { () -> (Int, Int, Bool)? in
             func has(_ s: String) -> Bool {
-                let t = Replacer.plain(s)
+                let t = Novels.mentionText(s)
                 return re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
             }
             let db = DB.shared
@@ -874,8 +874,20 @@ final class Novels: ObservableObject {
 
     /// The names as one pattern over text made plain (Replacer.plain): a whole word, also after و ف ب ل ك; the words end
     /// at any Arabic punctuation (، ؛ ؟).
+    /// Text as the first-mention search reads it: Replacer.plain (no diacritics, kashida, hamza forms), every kind of space
+    /// one space, and the invisible marks web pages carry (zero-width, direction marks) gone, so «باي تشينغ» is found
+    /// whatever sits between its two words.
+    nonisolated static func mentionText(_ s: String) -> String {
+        let t = Replacer.plain(s.replacingOccurrences(of: "ـ", with: "")).unicodeScalars.filter {
+            !(0x200B...0x200F).contains($0.value) && !(0x2066...0x2069).contains($0.value)
+                && $0.value != 0x061C && $0.value != 0xFEFF && $0.value != 0x2060
+        }
+        return String(String.UnicodeScalarView(t))
+            .replacingOccurrences(of: "[\\s\\u00A0\\u202F\\u2007\\u2009\\u200A]+", with: " ", options: .regularExpression)
+    }
+
     nonisolated static func mentionPattern(_ names: [String]) -> NSRegularExpression? {
-        let keys = names.map { Replacer.plain($0.replacingOccurrences(of: "ـ", with: "")).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let keys = names.map { mentionText($0).trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { $0.count > 1 }.sorted { $0.count > $1.count }
         guard !keys.isEmpty else { return nil }
         let alt = keys.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
