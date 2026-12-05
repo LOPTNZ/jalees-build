@@ -145,9 +145,10 @@ extension FlowTests {
         }
         libraryView("دائري")
         audit("the carousel again")
-        if libraryShows("المحمّلة") {
-            shot("j40-downloaded")
-            audit("only the downloaded novels")
+        // («المحمّلة» is listed only while a novel has chapters on the phone: the walk before took that one out)
+        if libraryShows("أقرأه الآن") {
+            shot("j40-reading-now")
+            audit("only the books being read")
             libraryShows("كل الكتب")
             audit("every book again")
         }

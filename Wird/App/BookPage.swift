@@ -90,7 +90,7 @@ struct BookPage: View {
                     .frame(width: Self.sideWidth(g.size.width))
                     Rectangle().fill(Color(L.line)).frame(width: 1).ignoresSafeArea()
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 24) { lower(b) }
+                        VStack(alignment: .leading, spacing: 24) { lower(b) }
                             .frame(maxWidth: 760)
                             .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 110)
                             .frame(maxWidth: .infinity)
@@ -101,8 +101,11 @@ struct BookPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         hero(b)
-                        // lazy: only the sections on screen are built (the rest as they scroll in)
-                        LazyVStack(alignment: .leading, spacing: 24) {
+                        // a plain stack (2.6): lazy, at the very bottom its last part (a placeholder until the page has
+                        // landed, then the notebook) changed height as it was built and the page kept laying itself out:
+                        // the walk's app never went idle for a minute after scrolling to the end. The lower part still
+                        // waits for the landing (`full`).
+                        VStack(alignment: .leading, spacing: 24) {
                             upper(b)
                             deleteRow(b)
                             lower(b)
