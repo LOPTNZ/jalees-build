@@ -34,6 +34,17 @@ struct RootView: View {
     @Environment(\.colorScheme) private var scheme
     /// tabs opened at least once stay alive, so each keeps its place
     @State private var opened: Set<Router.Tab> = [.library]
+
+    /// Builds the next main tab not built yet, quietly, when nobody is touching the screen; tries again until all are.
+    private func warmNext(after delay: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            guard let t = Router.Tab.main.first(where: { !opened.contains($0) }) else { return }
+            guard TouchWindow.quietFor > 1.5, !BookLayer.shared.travelling else { warmNext(after: 0.5); return }
+            StallWatch.mark("warm tab " + t.rawValue)
+            opened.insert(t)
+            warmNext(after: 0.6)
+        }
+    }
     /// grows each time a list tab is shown again, so its list is read afresh
     @State private var visits: [Router.Tab: Int] = [:]
     /// the launch splash, once per launch
@@ -128,9 +139,9 @@ struct RootView: View {
             SharedAdd.process()
             // the main tabs are built quietly once the library is up, so even a first visit opens at once
             // (one at a time, so no single moment is heavy)
-            for (i, t) in Router.Tab.main.enumerated() where !opened.contains(t) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 + Double(i) * 0.6) { StallWatch.mark("warm tab " + t.rawValue); opened.insert(t) }
-            }
+            // one at a time, and only when the screen has been left alone for 1.5 s (a tab built under a swipe was a
+            // hitch: 1 s for the notebook on the simulator)
+            warmNext(after: 2.5)
         }
         .onChange(of: router.tab) { t in
             opened.insert(t)

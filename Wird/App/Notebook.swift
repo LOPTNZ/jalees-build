@@ -69,8 +69,8 @@ struct NotebookView: View {
         }
         .overlay { if fabOpen { Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
         .overlay(alignment: .bottomLeading) {
-            if picked == nil {
-                NBFabGate { NotebookFab(open: $fabOpen, dim: fabDim, current: tab == "home" || tab == "mark" ? "quote" : tab) { k in fabPick(k) } }
+            if picked == nil && tab != "home" {
+                NBFabGate { NotebookFab(open: $fabOpen, dim: fabDim, current: tab == "mark" ? "quote" : tab) { k in fabPick(k) } }
             }
         }
         .overlay(alignment: .bottom) { if let p = picked { selectBar(p) } }
@@ -134,6 +134,19 @@ struct NotebookView: View {
                     if !searching { query = "" }
                 }
                 .accessibilityIdentifier("nb-search")
+            }
+            if tab == "home" && picked == nil {
+                // the home's «+» in its header: floating, it sat on the day's card at rest (the lists keep the floating one)
+                Menu {
+                    ForEach(NotebookFab.items.reversed(), id: \.0) { it in
+                        Button { fabPick(it.0) } label: { Label(it.1, systemImage: it.2) }
+                    }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color(L.onPrimary))
+                        .frame(width: 36, height: 36).background(Circle().fill(Color(L.primary)))
+                }
+                .accessibilityLabel("إضافة للدفتر")
+                .accessibilityIdentifier("nb-add")
             }
             if tab != "home" && picked == nil && store.ix.n(NBEntry.Kind(rawValue: tab) ?? .quote) > 0 {
                 Button { withAnimation(.easeOut(duration: 0.2)) { picked = [] } } label: {
@@ -230,7 +243,10 @@ struct NotebookView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(NBPress())
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(k.1))
+                .accessibilityValue(Text(verbatim: "\(n)"))
+                .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("nb-kind-" + k.0)
             }
         }

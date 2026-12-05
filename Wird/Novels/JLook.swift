@@ -144,7 +144,14 @@ struct JButtonStyle: ButtonStyle {
             .contentShape(shape)
             .hoverEffect(.highlight)
             .opacity(configuration.isPressed ? 0.7 : 1)
+            .modifier(JDimWhenDisabled())
     }
+}
+
+/// A button that cannot be used now reads so (QA 2.5.1: Jalees's buttons never dimmed when disabled).
+private struct JDimWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    func body(content: Content) -> some View { content.opacity(enabled ? 1 : 0.45) }
 }
 
 /// .cbtn: a round icon button

@@ -222,4 +222,43 @@ final class LogicTests: XCTestCase {
         if case NovelError.http(404) = NovelError.http(404) {} else { XCTFail() }
         XCTAssertEqual(NovelError.http(404).localizedDescription, "الصفحة مو موجودة في الموقع (404)")
     }
+
+    // MARK: his notes after 2.5.0 (2.5.1)
+
+    /// Reading a novel only looked at never adds it to the library (his note: one chapter read added it): the novel page's
+    /// «read» opens the reader without a book. Before the fix it called adopt, which made the book.
+    func testReadingANovelOnlyLookedAtDoesNotAddIt() {
+        let db = DB.shared
+        let url = "sample://preview-\(UUID().uuidString)"
+        let id = Int(db.run("INSERT INTO novels(source,url,title,author,cover,summary,status,total,added) VALUES('sample',?,'ضيف من موقع','',' ','','',3,?)",
+                            [url, Date().timeIntervalSince1970]))
+        for i in 0..<3 { db.run("INSERT INTO chapters(novel,idx,num,title,url) VALUES(?,?,?,?,?)", [id, i, String(i + 1), "فصل", url + "/\(i)"]) }
+        defer {
+            db.run("DELETE FROM chapters WHERE novel=?", [id])
+            db.run("DELETE FROM novels WHERE id=?", [id])
+        }
+        Novels.shared.reload()
+        guard let n = Novels.shared.novel(id) else { return XCTFail("the novel was not made") }
+        let before = Library.shared.state.books.count
+        let model = NovelPageModel(novel: n, book: "", look: Appearance.shared.look)
+        model.read(0)
+        let exp = expectation(description: "a moment for anything asynchronous")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exp.fulfill() }
+        wait(for: [exp], timeout: 3)
+        XCTAssertEqual(Library.shared.state.books.count, before, "reading it added a book")
+        XCTAssertFalse(Library.shared.state.books.contains { $0.novel?.novelID == id })
+    }
+
+    /// An EPUB's parts are chapters when its contents call them so, sections otherwise (his note: some EPUBs are chapters).
+    func testAnEpubIsCountedByChaptersOrSectionsAsItsContentsSay() {
+        XCTAssertEqual(EpubUnits.guess(["الفصل 1 - قرمزي", "الفصل 2 - الموقف", "الفصل 3 - ميليسا"]), "chapters")
+        XCTAssertEqual(EpubUnits.guess(["Chapter 1: Crimson", "Chapter 2", "Interlude"]), "chapters")
+        XCTAssertEqual(EpubUnits.guess(["كلمة المؤلف", "افتتاح الستارة", "بداية الرحلة"]), "sections")
+        XCTAssertEqual(EpubUnits.guess(["القسم 1", "القسم 2"]), "sections")
+        XCTAssertEqual(EpubUnits.guess([]), "sections")
+        // a book counted by sections says «القسم» and «الأقسام»
+        XCTAssertEqual(Unit.section.abbr, "القسم")
+        XCTAssertEqual(Unit.section.plu, "الأقسام")
+        XCTAssertTrue(Unit.section.parts && Unit.chapter.parts && !Unit.page.parts)
+    }
 }

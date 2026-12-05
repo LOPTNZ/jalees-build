@@ -520,7 +520,8 @@ struct NovelPageView: View {
             let at = model.status == "done" ? total : (here.map { $0.index + 1 } ?? model.readCount)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(here.map { "الفصل " + $0.pill } ?? "الفصل \(at) من \(total)").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
+                    let word = model.unit == .section ? "القسم " : "الفصل "
+                    Text(here.map { word + $0.pill } ?? word + "\(at) من \(total)").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
                         .accessibilityIdentifier("novel-place")
                     Spacer()
                     if total > 0 { Text(verbatim: Words.pct(Double(at) / Double(total))).font(JFont.body(13)).foregroundStyle(Color(L.ink2)).monospacedDigit() }

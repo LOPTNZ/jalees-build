@@ -272,17 +272,17 @@ final class FlowTests: XCTestCase {
         let car = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "مكتبتك")).firstMatch
         if car.waitForExistence(timeout: 4) { car.swipeUp() } else { app.swipeUp() }
         sleep(2)
-        reveal(buttonStarting("بطاقة الكتاب"))
-        if tap(buttonStarting("بطاقة الكتاب"), "book card") {
-            sleep(2)
-            shot("ui25d-book-card")
-            app.swipeDown(velocity: .fast)
-            sleep(1)
-        }
-        reveal(buttonStarting("ملخص PDF"))
-        if tap(buttonStarting("ملخص PDF"), "pdf summary") {
+        // 2.5.1 (his note): the book card and the PDF summary are one «ملخص الكتاب», kept as a PDF or as pictures
+        XCTAssertFalse(buttonStarting("بطاقة الكتاب").exists, "the card is no longer a separate option")
+        reveal(buttonStarting("ملخص الكتاب"))
+        if tap(buttonStarting("ملخص الكتاب"), "book summary") {
             sleep(3)
             shot("ui25e-pdf")
+            XCTAssertTrue(button("صور").exists, "the summary can be kept as pictures")
+            tap(button("صور"), "as pictures")
+            sleep(1)
+            XCTAssertTrue(buttonStarting("أنشئ الصور").exists, "its button says pictures")
+            shot("ui25d-summary-pictures")
             app.swipeUp()
             sleep(1)
             shot("ui25f-pdf-preview")
@@ -1294,9 +1294,10 @@ final class FlowTests: XCTestCase {
             if car.waitForExistence(timeout: 4) { car.swipeUp() } else { app.swipeUp() }
             sleep(2)
             shot("ui101-pad-book-" + name)
-            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "book-parts").firstMatch.waitForExistence(timeout: 4),
-                          "the book's parts beside it (\(name))")
-            XCTAssertTrue(button("تعديل الكتاب").exists, "the book's own side (\(name))")
+            // (the middle book may be a novel: its page has the same two parts)
+            let parts = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["book-parts", "novel-parts"])).firstMatch
+            XCTAssertTrue(parts.waitForExistence(timeout: 4), "the page's parts beside it (\(name))")
+            XCTAssertTrue(buttonStarting("تعديل").exists, "the page's own side (\(name))")
             // back: the edge swipe
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)))

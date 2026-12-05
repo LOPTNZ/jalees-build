@@ -6,7 +6,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
-        let window = UIWindow(windowScene: windowScene)
+        let window = TouchWindow(windowScene: windowScene)
         let vc = RootController()
         window.rootViewController = vc
         window.backgroundColor = UIColor(named: "LaunchBG")
@@ -117,3 +117,17 @@ enum DeepLink {
         if let t = q["tab"].flatMap(Router.Tab.init(rawValue:)), r.tab != t { r.select(t) }
     }
 }
+
+/// The app's window, which notes the moment of the last touch: work that can wait (building a tab quietly before its first
+/// visit) waits until the screen has been left alone, so it never lands in the middle of a swipe (2.5.1: «the first time it
+/// hung a little»: the notebook tab was built 5 s after launch, while the carousel was being swiped).
+final class TouchWindow: UIWindow {
+    static var lastTouch: CFTimeInterval = 0
+    override func sendEvent(_ event: UIEvent) {
+        if event.type == .touches { TouchWindow.lastTouch = CACurrentMediaTime() }
+        super.sendEvent(event)
+    }
+    /// how long the screen has been left alone
+    static var quietFor: CFTimeInterval { CACurrentMediaTime() - lastTouch }
+}
+

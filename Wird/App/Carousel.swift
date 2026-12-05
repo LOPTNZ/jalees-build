@@ -206,7 +206,7 @@ struct CarouselView: View {
     /// in one row, and the shelves of three of his states under it, each a row that scrolls sideways.
     @ViewBuilder private func padBody(W: CGFloat, H: CGFloat) -> some View {
         let landscape = W > H
-        let coverH = floor(max(200, min(H * (landscape ? 0.5 : 0.44), 560)))
+        let coverH = floor(max(200, min(H * (landscape ? 0.4 : 0.44), 560)))
         VStack(spacing: 18) {
             CarouselStage(books: books, W: W, coverH: coverH, flow: flow, ns: ns, pad: true)
                 .frame(width: W, height: coverH)
@@ -220,7 +220,7 @@ struct CarouselView: View {
             .animation(.easeOut(duration: 0.2), value: center.id)
             .contentShape(Rectangle())
             .highPriorityGesture(drag(W: W, coverH: coverH, H: H))
-            PadShelves()
+            PadShelves(coverH: landscape ? 122 : 150)
         }
     }
 
@@ -668,6 +668,8 @@ enum Actions {
 /// Three of his states as shelves (what he reads now, wants to read, finished), each a row of covers that scrolls
 /// sideways; a cover opens its book as the carousel's do, «الكل» shows the library filtered to that state.
 struct PadShelves: View {
+    /// a shelf's covers (smaller turned, so a whole shelf shows above the tab bar)
+    var coverH: CGFloat = 150
     @ObservedObject private var lib = Library.shared
     @Environment(\.look) private var L
     private static let states: [(BookStatus, String)] = [(.reading, "أقرأه الآن"), (.want, "أريد قراءته"), (.done, "أنهيته")]
@@ -693,10 +695,10 @@ struct PadShelves: View {
                                     ForEach(list) { b in
                                         Button { OpenBook.open(b) } label: {
                                             VStack(alignment: .leading, spacing: 6) {
-                                                BookCover(book: b, radius: 7).frame(height: 150).coverSpot(b.id)
+                                                BookCover(book: b, radius: 7).frame(height: coverH).coverSpot(b.id)
                                                     .shadow(color: .black.opacity(0.3), radius: 7, y: 5)
                                                 Text(b.title).font(JFont.body(13, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
-                                                    .frame(width: 150 * CGFloat(b.coverAspect), alignment: .leading)
+                                                    .frame(width: coverH * CGFloat(b.coverAspect), alignment: .leading)
                                             }
                                         }
                                         .buttonStyle(.plain)
