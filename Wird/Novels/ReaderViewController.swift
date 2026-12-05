@@ -110,6 +110,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     var padTab = DB.shared.get("reader.padTab") ?? "contents"
     /// its button, beside ✕ (only in a wide iPad window)
     let padButton = GlassButton(symbol: "sidebar.leading")
+    /// the reader on screen, for messages about its book from the forms over it (Novels.announce)
+    static weak var open: ReaderViewController?
     /// a keyboard attached while reading (takeKeys)
     private var keyboardWatch: NSObjectProtocol?
     deinit { if let w = keyboardWatch { NotificationCenter.default.removeObserver(w) } }
@@ -155,6 +157,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        ReaderViewController.open = self
         // the reader's own menus and sheets follow the app's language, whatever the phone's is
         if #available(iOS 17.0, *) { traitOverrides.layoutDirection = Lang.english ? .leftToRight : .rightToLeft }
         buildChrome()
@@ -1174,29 +1177,15 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             toast("في الدفتر، ومظلّل في النص")
         }
         guard (u["kind"] as? String) == "char" else { return }
+        // (a new character's first appearance is found by the form that saved it, and said here: announce)
         loadLabels()
-        if (u["new"] as? Bool) == true, let cid = u["id"] as? String, let name = u["name"] as? String {
-            let was = (u["first"] as? Double).map { Int($0) } ?? -1
-            findFirst(cid, names: [name, (u["alias"] as? String) ?? ""], was: was)
-        }
     }
 
-    /// A new character's first appearance becomes the chapter that first names it (unless it was changed meanwhile).
-    private func findFirst(_ cid: String, names: [String], was: Int) {
-        guard let b = bookID else { return }
-        Task { @MainActor [weak self] in
-            guard let self = self else { return }
-            guard let f = await Novels.shared.firstMention(self.novel.id, names: names) else {
-                Novels.shared.noMentionNote(self.novel.id, name: names.first ?? "", at: was)
-                return
-            }
-            guard f.num != was else { return }
-            self.library("wirdNovelCharFirst(b, c, n, w)", ["b": b, "c": cid, "n": f.num, "w": was]) { v in
-                guard NovelBridge.num(v) == 1 else { return }
-                self.toast("أول ذكر لها: الفصل \(f.num)" + Novels.mentionSource(f))
-                self.loadLabels()
-            }
-        }
+    /// A message about this book from elsewhere (a character's first appearance found): shown here, and the names on the
+    /// page read again.
+    func announce(_ text: String) {
+        toast(text)
+        loadLabels()
     }
 
     func sheetHost<V: View>(_ v: V, large: Bool = false) -> UIViewController {

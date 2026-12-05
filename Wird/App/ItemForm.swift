@@ -34,6 +34,7 @@ final class ItemFormModel: ObservableObject {
             item = blank
         }
         x = item
+        presetFirst = editing ? nil : item.optNum("first")
         showPassage = !item.str("passage").isEmpty
         oldImg = k == .char ? item.optStr("photo") : item.optStr("img")
         original = JSONValue.object(item).data()
@@ -50,6 +51,9 @@ final class ItemFormModel: ObservableObject {
     }
 
     var book: Book? { Library.shared.state.book(bookID) }
+    /// a new character's first appearance as the form began with it (the chapter it was added from, or nothing): left
+    /// as it was, the search puts the chapter that first names it; typed by him, it stays his
+    private(set) var presetFirst: Double?
     var dirty: Bool { !saved && (JSONValue.object(x).data() != original || !newImgs.isEmpty) }
 
     func str(_ k: String) -> Binding<String> { Binding(get: { self.x.str(k) }, set: { self.x.set(k, $0) }) }
@@ -150,19 +154,23 @@ final class ItemFormModel: ObservableObject {
         saved = true
         Achievements.check()
         ToastCenter.shared.show("تم الحفظ")
-        // a new character in a novel or e-book: its first appearance is the chapter that first names it
-        if k == .char && !editing && b.isNovel, let was = firstWas {
+        // a new character in a novel or e-book: its first appearance is the chapter that first names it. Saved with the
+        // chapter it was added from, then found and put right a moment later; the message says so where he is (2.6, his
+        // note: from the reader the message went behind it, so the change happened unseen). One search: the reader no
+        // longer runs its own. A first appearance he typed himself stays.
+        if k == .char && !editing && b.isNovel && firstWas == presetFirst {
+            let was = firstWas
             let names = [item.str("name"), item.str("alias")]
             Task { @MainActor in
                 guard let n = b.novel else { return }
                 guard let f = await Novels.shared.firstMention(n.novelID, names: names) else {
                     // not named anywhere Jalees can read: say why, rather than leave the chapter it was added in unexplained
-                    Novels.shared.noMentionNote(n.novelID, name: item.str("name"), at: Int(was))
+                    if let w = was { Novels.shared.noMentionNote(n.novelID, name: item.str("name"), at: Int(w), book: b.id) }
                     return
                 }
-                guard Double(f.num) != was else { return }
-                if NovelLibrary.charFirst(b.id, item.str("id"), f.num, was: Int(was)) {
-                    ToastCenter.shared.show("أول ذكر لـ«\(item.str("name"))»: الفصل \(f.num)" + Novels.mentionSource(f))
+                guard was.map({ Double(f.num) != $0 }) ?? true else { return }
+                if NovelLibrary.charFirst(b.id, item.str("id"), f.num, was: was.map { Int($0) }) {
+                    Novels.announce("أول ذكر لـ«\(item.str("name"))»: الفصل \(f.num)" + Novels.mentionSource(f), book: b.id)
                 }
             }
         }

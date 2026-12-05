@@ -903,10 +903,16 @@ final class Novels: ObservableObject {
 
     /// A new character named nowhere Jalees can read: when chapters before this one are not on the phone (nor on the
     /// server), the message says so, so the chapter it was added in is not taken for its first mention.
-    func noMentionNote(_ novel: Int, name: String, at chapter: Int) {
+    func noMentionNote(_ novel: Int, name: String, at chapter: Int, book: String) {
         let missing = missingBefore(novel, num: chapter)
         guard missing > 0, !name.isEmpty else { return }
-        ToastCenter.shared.show("ما لقيت «\(name)» قبل هذا الفصل: \(missing) \(Words.fasl(missing)) قبله مو على جوالك" + (ServerLink.isOn ? " ولا على سيرفرك" : ""))
+        Self.announce("ما لقيت «\(name)» قبل هذا الفصل: \(missing) \(Words.fasl(missing)) قبله مو على جوالك" + (ServerLink.isOn ? " ولا على سيرفرك" : ""), book: book)
+    }
+
+    /// A message about a book where he is: in its reader when it is open (the app's own messages sit behind the reader),
+    /// else as the app's message.
+    static func announce(_ text: String, book: String) {
+        if let r = ReaderViewController.open, r.bookID == book, r.view.window != nil { r.announce(text) } else { ToastCenter.shared.show(text) }
     }
 
     /// How many chapters before this one (by its number) have no text on the phone.
