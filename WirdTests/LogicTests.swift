@@ -261,4 +261,34 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Unit.section.plu, "الأقسام")
         XCTAssertTrue(Unit.section.parts && Unit.chapter.parts && !Unit.page.parts)
     }
+
+    /// The shelf (his note: it looked abandoned): a row never runs past the shelf, its books keep their order, a pile is
+    /// never split between rows; a book's drawn height is the same on every launch, and the books' heights differ.
+    @MainActor
+    func testShelfRowsFitTheShelfAndKeepTheirPiles() throws {
+        let books = Library.shared.state.books
+        try XCTSkipIf(books.count < 4, "the demo library has its books on the first run")
+        // every book standing, then the first two lying in one pile, then the rest standing again
+        var row = books.map { ShelfItem(["id": .string($0.id), "pose": .string("spine")]) }
+        row[0] = ShelfItem(["id": .string(books[0].id), "pose": .string("flat")])
+        row[1] = ShelfItem(["id": .string(books[1].id), "pose": .string("flat")])
+        let avail: CGFloat = 200
+        let rows = ShelfStore.fit(row, avail)
+        XCTAssertEqual(rows.flatMap { $0 }.map(\.id), row.map(\.id), "the books keep their order")
+        for r in rows {
+            let slots = ShelfEditor.slots(r)
+            let wide = (slots.last.map { $0.off + $0.w } ?? 0) * ShelfSize.K
+            XCTAssertTrue(wide <= avail || slots.count == 1, "a row of \(r.count) runs \(wide) over \(avail)")
+        }
+        XCTAssertTrue(rows.contains { r in r.contains { $0.id == books[0].id } && r.contains { $0.id == books[1].id } },
+                      "the pile stays on one row")
+        // a row that fits is left alone
+        XCTAssertEqual(ShelfStore.fit(Array(row.prefix(1)), avail).count, 1)
+        // heights: stable for a book, different between books
+        XCTAssertEqual(ShelfSize.seed("abc"), ShelfSize.seed("abc"))
+        XCTAssertEqual(ShelfSize.seed(""), 2166136261)
+        let heights = Set(books.map { ShelfSize.defH($0) })
+        XCTAssertGreaterThan(heights.count, 1, "every drawn book was the same height")
+        for b in books { XCTAssertTrue((17...26).contains(ShelfSize.defH(b)), "\(b.title): \(ShelfSize.defH(b)) cm") }
+    }
 }

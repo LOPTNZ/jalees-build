@@ -10,12 +10,20 @@ enum ShelfSize {
 
     static func autoThick(_ b: Book) -> Double {
         if b.unit == .page { return min(7.5, max(1.6, b.sumTotal * 0.0062 + 0.7)) }
+        // a web novel: thicker the more chapters it has (40 chapters 1.9 cm, 1,000 about 4 cm, 2,100 and over 6.4 cm)
+        if b.unit == .chapter && !b.series && b.sumTotal > 0 { return min(6.4, max(1.8, 1.8 + b.sumTotal * 0.0022)) }
         return min(7.5, max(1.8, 2.6 + Double(b.series ? b.volumes.count : 0) * 0.45))
     }
 
+    /// The same small number for a book on every launch (Swift's own hash changes each launch).
+    static func seed(_ id: String) -> UInt32 { id.utf8.reduce(2166136261 as UInt32) { ($0 ^ UInt32($1)) &* 16777619 } }
+
     static func defH(_ b: Book) -> Double {
-        guard b.unit == .page else { return 21 }
-        return ((21 + min(2.6, max(-1.6, (b.sumTotal - 300) / 220))) * 10).rounded() / 10
+        let s = seed(b.id)
+        // books differ in height on a real shelf: up to 0.6 cm either way around their size, or 19.6 to 23.1 cm
+        guard b.unit == .page else { return 19.6 + Double(s % 36) / 10 }
+        let jitter = Double(Int(s % 13) - 6) / 10
+        return ((21 + min(2.6, max(-1.6, (b.sumTotal - 300) / 220)) + jitter) * 10).rounded() / 10
     }
 
     /// height, width, thickness
@@ -76,7 +84,19 @@ enum ShelfStore {
             if used(rows[rows.count - 1]) + w > avail && !rows[rows.count - 1].isEmpty { rows.append([]) }
             rows[rows.count - 1].append(ShelfItem(["id": .string(b.id), "pose": .string("spine")]))
         }
+        rows = rows.flatMap { fit($0, avail) }
         if rows != old { save(rows) }
+    }
+
+    /// A row as wide as the shelf at most: its last places (a pile is one) move to a row of their own under it.
+    static func fit(_ r: [ShelfItem], _ avail: CGFloat) -> [[ShelfItem]] {
+        func wide(_ r: [ShelfItem]) -> CGFloat { (ShelfEditor.slots(r).last.map { $0.off + $0.w } ?? 0) * ShelfSize.K }
+        var head = r, tail: [ShelfItem] = []
+        while wide(head) > avail, ShelfEditor.slots(head).count > 1, let last = ShelfEditor.slots(head).last {
+            head.removeLast(last.items.count)
+            tail.insert(contentsOf: last.items, at: 0)
+        }
+        return tail.isEmpty ? [head] : [head] + fit(tail, avail)
     }
 }
 
@@ -301,19 +321,37 @@ struct Spine: View {
                     rule
                 }
                 .padding(.vertical, 10)
-                HStack(spacing: 6) {
-                    Text(book.title).font(JFont.display(min(14, max(9.5, width * 0.42)), .semibold)).lineLimit(1)
-                    if height > 160, !book.author.isEmpty { Text(book.author).font(JFont.body(min(10, max(7.5, width * 0.3)))).opacity(0.8).lineLimit(1) }
-                }
+                label
                 .foregroundStyle(.white)
-                .fixedSize()
-                .frame(width: height - 34)
+                .frame(width: height - 34, height: max(10, width - 6))
                 .rotationEffect(.degrees(lib.state.settings.spineUp ? -90 : 90))
             }
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
         .shadow(color: .black.opacity(0.35), radius: 1, x: -1)
+    }
+
+    /// The spine's words: the title with its author when there is room, the title alone, or the title on two lines and
+    /// smaller, ending in «…» (it was cut wherever the spine ended: «Soul Land: Koi Fish Martial Soul, Luck-»).
+    @ViewBuilder private var label: some View {
+        let size = min(14, max(9.5, width * 0.42))
+        let one = Text(book.title).font(JFont.display(size, .semibold)).lineLimit(1).fixedSize()
+        let wrapped = Text(book.title).font(JFont.display(size, .semibold))
+            .lineLimit(width >= 34 ? 2 : 1).minimumScaleFactor(0.7).truncationMode(.tail).multilineTextAlignment(.center)
+        if height > 160, !book.author.isEmpty {
+            ViewThatFits {
+                HStack(spacing: 6) {
+                    Text(book.title).font(JFont.display(size, .semibold))
+                    Text(book.author).font(JFont.body(min(10, max(7.5, width * 0.3)))).opacity(0.8)
+                }
+                .lineLimit(1).fixedSize()
+                one
+                wrapped
+            }
+        } else {
+            ViewThatFits { one; wrapped }
+        }
     }
 
     private var rule: some View {
