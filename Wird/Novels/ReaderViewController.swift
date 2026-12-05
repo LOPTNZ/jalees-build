@@ -1744,6 +1744,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             b.button.showsMenuAsPrimaryAction = true
             b.button.menu = guideMenu()
             b.button.accessibilityLabel = "دليل السطر".tr
+            b.button.addAction(UIAction { [weak self] _ in self?.menuOpens("guide") }, for: .menuActionTriggered)
             guideButton = b
         } else {
             guideButton?.removeFromSuperview()
@@ -2136,6 +2137,18 @@ extension ReaderViewController {
         }
     }
 
+    /// QA 2.6: on the iPad the line guide's menu brought up the on-screen keyboard (builds 89 to 95), and not because of
+    /// the reader holding the keys. When one of the reader's menus opens, whatever holds the typing focus lets it go, and
+    /// the walk's log says what it was.
+    func menuOpens(_ what: String) {
+        func name(_ r: UIResponder?) -> String { r.map { String(describing: type(of: $0)) } ?? "none" }
+        StallWatch.mark("menu " + what + " opens; focus: " + name(UIResponder.jaleesFirst))
+        view.window?.endEditing(true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            StallWatch.mark("menu " + what + " open; focus: " + name(UIResponder.jaleesFirst))
+        }
+    }
+
     /// The reader holds the keys (pages, chapters, the panel) only when a keyboard is attached: without one there are no
     /// keys to hold, and holding them brought up the on-screen keyboard the moment a menu opened (QA 2.6, the line
     /// guide's menu on the iPad).
@@ -2322,4 +2335,15 @@ extension ReaderViewController {
         let y = min(maxY, max(0, s.contentOffset.y + CGFloat(dir) * s.bounds.height * 0.86))
         s.setContentOffset(CGPoint(x: s.contentOffset.x, y: y), animated: true)
     }
+}
+
+extension UIResponder {
+    private static weak var jaleesFound: UIResponder?
+    /// What holds the typing focus now (the responder an action sent to nobody reaches first).
+    @MainActor static var jaleesFirst: UIResponder? {
+        jaleesFound = nil
+        UIApplication.shared.sendAction(#selector(jaleesFind), to: nil, from: nil, for: nil)
+        return jaleesFound
+    }
+    @objc private func jaleesFind() { UIResponder.jaleesFound = self }
 }

@@ -905,6 +905,7 @@ final class FlowTests: XCTestCase {
         func open(_ route: String) -> XCUIApplication {
             let a = XCUIApplication()
             a.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-JaleesRoute", route]
+            a.launchEnvironment = app.launchEnvironment
             a.launch()
             sleep(9)
             return a
@@ -915,12 +916,14 @@ final class FlowTests: XCTestCase {
         // as on the owner's iPad: the device in English and no language given to the app (it runs in its own Arabic)
         let plain = XCUIApplication()
         plain.launchArguments = ["-JaleesRoute", "reader-reading"]
+        plain.launchEnvironment = app.launchEnvironment
         plain.launch()
         sleep(9)
         shot("ui90b-plain-reading")
         plain.terminate()
         let plainGuide = XCUIApplication()
         plainGuide.launchArguments = ["-JaleesRoute", "reader-guide"]
+        plainGuide.launchEnvironment = app.launchEnvironment
         plainGuide.launch()
         sleep(9)
         let pg = plainGuide.buttons["دليل السطر"].firstMatch
