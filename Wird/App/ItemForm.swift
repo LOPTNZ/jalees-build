@@ -154,9 +154,15 @@ final class ItemFormModel: ObservableObject {
         if k == .char && !editing && b.isNovel, let was = firstWas {
             let names = [item.str("name"), item.str("alias")]
             Task { @MainActor in
-                guard let n = b.novel, let f = await Novels.shared.firstMention(n.novelID, names: names), Double(f.num) != was else { return }
+                guard let n = b.novel else { return }
+                guard let f = await Novels.shared.firstMention(n.novelID, names: names) else {
+                    // not named anywhere Jalees can read: say why, rather than leave the chapter it was added in unexplained
+                    Novels.shared.noMentionNote(n.novelID, name: item.str("name"), at: Int(was))
+                    return
+                }
+                guard Double(f.num) != was else { return }
                 if NovelLibrary.charFirst(b.id, item.str("id"), f.num, was: Int(was)) {
-                    ToastCenter.shared.show("أول ذكر لـ«\(item.str("name"))»: الفصل \(f.num)" + (f.sure ? "" : " (من الفصول المحفوظة)"))
+                    ToastCenter.shared.show("أول ذكر لـ«\(item.str("name"))»: الفصل \(f.num)" + Novels.mentionSource(f))
                 }
             }
         }

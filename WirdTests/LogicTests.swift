@@ -304,4 +304,40 @@ final class LogicTests: XCTestCase {
         XCTAssertGreaterThan(heights.count, 1, "every drawn book was the same height")
         for b in books { XCTAssertTrue((17...26).contains(ShelfSize.defH(b)), "\(b.title): \(ShelfSize.defH(b)) cm") }
     }
+
+    /// His note (2.6): a character's first mention became the chapter he added her in. The saved chapters are read in
+    /// order, her name as written (diacritics, before «،», after «و»); a longer word is not her; a chapter before it that
+    /// is not on the phone makes the answer unsure, and once it is there the answer is sure.
+    func testFirstMentionReadsTheSavedChaptersAsWritten() async {
+        let db = DB.shared
+        let url = "sample://first-\(UUID().uuidString)"
+        let id = Int(db.run("INSERT INTO novels(source,url,title,author,cover,summary,status,total,added) VALUES('sample',?,'أول ذكر','',' ','','',4,?)",
+                            [url, Date().timeIntervalSince1970]))
+        var ch: [Int] = []
+        for i in 0..<4 { ch.append(Int(db.run("INSERT INTO chapters(novel,idx,num,title,url) VALUES(?,?,?,?,?)", [id, i, String(i + 1), "فصل", url + "/\(i)"]))) }
+        defer {
+            db.run("DELETE FROM texts WHERE chapter IN (SELECT id FROM chapters WHERE novel=?)", [id])
+            db.run("DELETE FROM chapters WHERE novel=?", [id])
+            db.run("DELETE FROM novels WHERE id=?", [id])
+        }
+        func save(_ i: Int, _ paras: [String]) {
+            let json = String(data: (try? JSONSerialization.data(withJSONObject: paras)) ?? Data(), encoding: .utf8) ?? "[]"
+            db.run("INSERT INTO texts(chapter,title,paras,removed,fetched) VALUES(?,?,?,?,?)", [ch[i], "", json, 0, 0])
+        }
+        save(1, ["باي تشينغي ليست اسمًا."])
+        save(2, ["ورثت الوديع لأمها، الجنية بَاي تشِينغ، وبسالة أبيها."])
+        save(3, ["انكب فنغ جيو جي وباي تشينغ على التفكير."])
+        let f = await Novels.shared.firstMention(id, names: ["باي تشينغ"])
+        XCTAssertEqual(f?.num, 3, "the first chapter that names her, before «،» and with diacritics")
+        XCTAssertEqual(f?.sure, false, "chapter 1 is not on the phone")
+        XCTAssertEqual(Novels.shared.missingBefore(id, num: 4), 1)
+        save(0, ["لا أحد هنا."])
+        let g = await Novels.shared.firstMention(id, names: ["باي تشينغ"])
+        XCTAssertEqual(g?.num, 3)
+        XCTAssertEqual(g?.sure, true, "every chapter before it is on the phone now")
+        let h = await Novels.shared.firstMention(id, names: ["فنغ جيو جي"])
+        XCTAssertEqual(h?.num, 4)
+        XCTAssertEqual(Novels.mentionSource((num: 3, sure: false, server: false)), " (من الفصول اللي على جوالك)")
+        XCTAssertEqual(Novels.mentionSource((num: 3, sure: true, server: true)), " (من أرشيف سيرفرك)")
+    }
 }

@@ -1185,10 +1185,15 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     private func findFirst(_ cid: String, names: [String], was: Int) {
         guard let b = bookID else { return }
         Task { @MainActor [weak self] in
-            guard let self = self, let f = await Novels.shared.firstMention(self.novel.id, names: names), f.num != was else { return }
+            guard let self = self else { return }
+            guard let f = await Novels.shared.firstMention(self.novel.id, names: names) else {
+                Novels.shared.noMentionNote(self.novel.id, name: names.first ?? "", at: was)
+                return
+            }
+            guard f.num != was else { return }
             self.library("wirdNovelCharFirst(b, c, n, w)", ["b": b, "c": cid, "n": f.num, "w": was]) { v in
                 guard NovelBridge.num(v) == 1 else { return }
-                self.toast("أول ذكر لها: الفصل \(f.num)" + (f.sure ? "" : " (من الفصول المحفوظة)"))
+                self.toast("أول ذكر لها: الفصل \(f.num)" + Novels.mentionSource(f))
                 self.loadLabels()
             }
         }
@@ -2041,7 +2046,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 let f = await Novels.shared.firstMention(self.novel.id, names: ["سالم"])
-                let a = UIAlertController(title: f.map { "أول ذكر لسالم: الفصل \($0.num)" + ($0.sure ? " (أكيد)" : " (من المحفوظ)") } ?? "ما لقيت سالم", message: nil, preferredStyle: .alert)
+                let a = UIAlertController(title: f.map { "أول ذكر لسالم: الفصل \($0.num)" + ($0.sure ? " (أكيد)" : " (من المحفوظ)") + ($0.server ? " · السيرفر" : "") } ?? "ما لقيت سالم", message: nil, preferredStyle: .alert)
                 a.addAction(UIAlertAction(title: "تمام".tr, style: .cancel))
                 self.present(a, animated: true)
             }

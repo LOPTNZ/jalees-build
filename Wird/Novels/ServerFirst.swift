@@ -161,6 +161,24 @@ enum ServerFirst {
         }
     }
 
+    /// The first chapter in the server's whole archive that names a character (the chapters before it on the phone are
+    /// missing): its address, its number there, its place, and whether every chapter before it is in the archive.
+    static func firstMention(novel url: String, names: [String]) async -> (url: String, num: Int, index: Int, sure: Bool)? {
+        guard usable, archived(url), !names.isEmpty else { return nil }
+        let body = try? JSONSerialization.data(withJSONObject: ["url": url, "names": names])
+        do {
+            let d = try await ServerLink.request("/first-mention", method: "POST", body: body, timeout: 40)
+            guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let u = o["url"] as? String, !u.isEmpty else { return nil }
+            let num = (o["num"] as? Int) ?? Int(String(describing: o["num"] ?? "")) ?? 0
+            return (u, num, (o["index"] as? Int) ?? 0, (o["sure"] as? Bool) ?? false)
+        } catch {
+            // «none» (404) is an answer about the names, not the novel: only a novel the server lacks is remembered
+            if let f = error as? ServerLink.Failure, case .status(404) = f { return nil }
+            failed(error, novel: url)
+            return nil
+        }
+    }
+
     // MARK: adding a novel
 
     /// The novel's page as the server holds it: its facts and the whole chapter list (rows as the site's definition gives them).

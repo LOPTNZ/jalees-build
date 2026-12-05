@@ -2383,5 +2383,15 @@
 "نزلت {} فصول من {} روايات": "{} new chapters from {} novels",
 "السيرفر بيأرشف {} روايات جديدة": "The server will archive {} new novels",
 "عند السيرفر {} روايات من هذا الموقع": "The server has {} novels from this site",
-"{} كلمات · {} حفظتها": "{} words · {} known"
+"{} كلمات · {} حفظتها": "{} words · {} known",
+"أول ذكر لـ«{}»: الفصل {} (من أرشيف سيرفرك)": "First mention of “{}”: chapter {} (from your server's archive)",
+"أول ذكر لـ«{}»: الفصل {} (من أرشيف سيرفرك، وفيه فصول قبله ناقصة)": "First mention of “{}”: chapter {} (from your server's archive, which lacks some chapters before it)",
+"أول ذكر لـ«{}»: الفصل {} (من الفصول اللي على جوالك)": "First mention of “{}”: chapter {} (among the chapters on your phone)",
+"أول ذكر لها: الفصل {} (من أرشيف سيرفرك)": "First mention: chapter {} (from your server's archive)",
+"أول ذكر لها: الفصل {} (من أرشيف سيرفرك، وفيه فصول قبله ناقصة)": "First mention: chapter {} (from your server's archive, which lacks some chapters before it)",
+"أول ذكر لها: الفصل {} (من الفصول اللي على جوالك)": "First mention: chapter {} (among the chapters on your phone)",
+"ما لقيت «{}» قبل هذا الفصل: {} فصول قبله مو على جوالك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone",
+"ما لقيت «{}» قبل هذا الفصل: {} فصول قبله مو على جوالك ولا على سيرفرك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone or your server",
+"ما لقيت «{}» قبل هذا الفصل: {} فصل قبله مو على جوالك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone",
+"ما لقيت «{}» قبل هذا الفصل: {} فصل قبله مو على جوالك ولا على سيرفرك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone or your server"
 }

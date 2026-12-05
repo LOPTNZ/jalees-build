@@ -821,40 +821,86 @@ final class Novels: ObservableObject {
     }
 
     /// Where a character is first named: the earliest chapter whose text holds the name (or alias) as a word, also after
-    /// و ف ب ل ك. Web novels: among the chapters saved on the phone (`sure` when every chapter before it is saved).
-    /// EPUB: read from the file. Words the replacement rules turn into the name count too.
-    func firstMention(_ novel: Int, names: [String]) async -> (num: Int, sure: Bool)? {
+    /// و ف ب ل ك, with or without diacritics, kashida and hamza forms, before any punctuation. Web novels: the chapters
+    /// saved on the phone (`sure` when every chapter before it is saved); when some before it are not, the owner's server
+    /// is asked (its archive has them: 2.6, his note: Bai Qing's first mention became the chapter he added her in, the
+    /// chapters before it never read in Jalees). EPUB: read from the file. Words the replacement rules turn into the name
+    /// count too. `server`: the answer came from the server's archive.
+    func firstMention(_ novel: Int, names: [String]) async -> (num: Int, sure: Bool, server: Bool)? {
         var keys = names.map { $0.replacingOccurrences(of: "ـ", with: "").trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 1 }
         guard !keys.isEmpty, let n = self.novel(novel) else { return nil }
         for r in Replacer.rules(String(novel)) + Replacer.rules("all") where !r.from.isEmpty && keys.contains(where: { r.to.contains($0) }) { keys.append(r.from) }
-        let alt = keys.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
-        let letters = Replacer.wordLetters
-        guard let re = try? NSRegularExpression(pattern: "(^|[^\(letters)])[وفبلك]?(?:\(alt))(?=$|[^\(letters)])") else { return nil }
         let terms = keys
-        let found: (Int, Bool)? = await Task.detached(priority: .userInitiated) { () -> (Int, Bool)? in
+        guard let re = Self.mentionPattern(terms) else { return nil }
+        let local: (idx: Int, num: Int, sure: Bool)? = await Task.detached(priority: .userInitiated) { () -> (Int, Int, Bool)? in
             func has(_ s: String) -> Bool {
-                let t = s.replacingOccurrences(of: "ـ", with: "")
+                let t = Replacer.plain(s)
                 return re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil
             }
             let db = DB.shared
-            let rows = db.query("SELECT id, idx, num, url FROM chapters WHERE novel=? ORDER BY idx", [novel])
             func num(_ r: [String: Any]) -> Int { Int(r.str("num")) ?? (r.int("idx") + 1) }
             if n.source == "epub" {
-                for r in rows {
-                    if let t = try? EpubStore.rawText(url: r.str("url")), has(t) { return (num(r), true) }
+                for r in db.queryAside("SELECT id, idx, num, url FROM chapters WHERE novel=? ORDER BY idx", [novel]) {
+                    if let t = try? EpubStore.rawText(url: r.str("url")), has(t) { return (r.int("idx"), num(r), true) }
                 }
                 return nil
             }
-            let like = terms.map { _ in "t.paras LIKE ?" }.joined(separator: " OR ")
-            // the long scan runs on its own connection, so the main one stays free for the screens
-            let hits = db.queryAside("SELECT c.idx, c.num, t.paras FROM chapters c JOIN texts t ON t.chapter=c.id WHERE c.novel=? AND (\(like)) ORDER BY c.idx",
-                                     ([novel] as [Any?]) + terms.map { "%" + $0 + "%" })
-            guard let first = hits.first(where: { has($0.str("paras")) }) else { return nil }
-            let missing = db.queryAside("SELECT COUNT(*) AS k FROM chapters c WHERE c.novel=? AND c.idx < ? AND NOT EXISTS (SELECT 1 FROM texts t WHERE t.chapter=c.id)",
-                                   [novel, first.int("idx")]).first?.int("k") ?? 1
-            return (num(first), missing == 0)
-        }.value
-        return found.map { (num: $0.0, sure: $0.1) }
+            // every saved chapter in reading order, a hundred at a time, until one names it (its own connection, so the
+            // main one stays free for the screens)
+            var offset = 0
+            while true {
+                let page = db.queryAside("SELECT c.idx, c.num, t.paras FROM chapters c JOIN texts t ON t.chapter=c.id WHERE c.novel=? ORDER BY c.idx LIMIT 100 OFFSET ?",
+                                         [novel, offset])
+                if page.isEmpty { return nil }
+                if let first = page.first(where: { has($0.str("paras")) }) {
+                    let missing = db.queryAside("SELECT COUNT(*) AS k FROM chapters c WHERE c.novel=? AND c.idx < ? AND NOT EXISTS (SELECT 1 FROM texts t WHERE t.chapter=c.id)",
+                                                [novel, first.int("idx")]).first?.int("k") ?? 1
+                    return (first.int("idx"), num(first), missing == 0)
+                }
+                offset += page.count
+            }
+        }.value.map { (idx: $0.0, num: $0.1, sure: $0.2) }
+        if let l = local, l.sure { return (l.num, true, false) }
+        // chapters before it (or before the end, when none named it) are not on the phone: the server's archive has them
+        guard n.source != "epub", let s = await ServerFirst.firstMention(novel: n.url, names: terms) else {
+            return local.map { (num: $0.num, sure: $0.sure, server: false) }
+        }
+        let row = db.query("SELECT idx, num FROM chapters WHERE novel=? AND url=?", [novel, s.url]).first
+        let sIdx = row?.int("idx") ?? s.index
+        if let l = local, l.idx <= sIdx { return (l.num, l.sure || s.sure, false) }
+        let sNum = row.map { Int($0.str("num")) ?? ($0.int("idx") + 1) } ?? s.num
+        return (sNum, s.sure, true)
+    }
+
+    /// The names as one pattern over text made plain (Replacer.plain): a whole word, also after و ف ب ل ك; the words end
+    /// at any Arabic punctuation (، ؛ ؟).
+    nonisolated static func mentionPattern(_ names: [String]) -> NSRegularExpression? {
+        let keys = names.map { Replacer.plain($0.replacingOccurrences(of: "ـ", with: "")).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { $0.count > 1 }.sorted { $0.count > $1.count }
+        guard !keys.isEmpty else { return nil }
+        let alt = keys.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+        let letters = Replacer.wordLetters
+        return try? NSRegularExpression(pattern: "(^|[^\(letters)])[وفبلك]?(?:\(alt))(?=$|[^\(letters)])")
+    }
+
+    /// Where a first mention was found, for its message: «» when every chapter before it was read, else from what.
+    static func mentionSource(_ f: (num: Int, sure: Bool, server: Bool)) -> String {
+        if f.server { return f.sure ? " (من أرشيف سيرفرك)" : " (من أرشيف سيرفرك، وفيه فصول قبله ناقصة)" }
+        return f.sure ? "" : " (من الفصول اللي على جوالك)"
+    }
+
+    /// A new character named nowhere Jalees can read: when chapters before this one are not on the phone (nor on the
+    /// server), the message says so, so the chapter it was added in is not taken for its first mention.
+    func noMentionNote(_ novel: Int, name: String, at chapter: Int) {
+        let missing = missingBefore(novel, num: chapter)
+        guard missing > 0, !name.isEmpty else { return }
+        ToastCenter.shared.show("ما لقيت «\(name)» قبل هذا الفصل: \(missing) \(Words.fasl(missing)) قبله مو على جوالك" + (ServerLink.isOn ? " ولا على سيرفرك" : ""))
+    }
+
+    /// How many chapters before this one (by its number) have no text on the phone.
+    func missingBefore(_ novel: Int, num: Int) -> Int {
+        db.query("SELECT COUNT(*) AS k FROM chapters c WHERE c.novel=? AND c.idx < COALESCE((SELECT MIN(idx) FROM chapters WHERE novel=? AND CAST(num AS INTEGER)=?), 0) AND NOT EXISTS (SELECT 1 FROM texts t WHERE t.chapter=c.id)",
+                 [novel, novel, num]).first?.int("k") ?? 0
     }
 
     func delete(_ novel: Novel) {
