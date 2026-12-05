@@ -59,6 +59,17 @@ struct CharacterCard: View {
                             }
                         }
                     }
+                    // the book's whole map of relations, here where he looks for it (2.6: he couldn't find it, it was only
+                    // in the book's notebook under «الشخصيات»); a face opens that character's card
+                    let map = RelationMap.of(b)
+                    if map.nodes.count > 1 {
+                        Text("خريطة العلاقات").font(JFont.display(17, .semibold))
+                        RelationMap(nodes: map.nodes, links: map.links) { id in charID = id; reveal = false }
+                            .padding(10)
+                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(L.surface)))
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                            .accessibilityIdentifier("char-card-map")
+                    }
                 }
                 let quotes = b.quotes.filter { $0.raw.str("speakerId") == c.id }
                 if !quotes.isEmpty {
