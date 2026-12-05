@@ -875,9 +875,9 @@ struct DownloadsTab: View {
             HStack(alignment: .top, spacing: 0) {
                 stat(NovelOffline.size(bytes), "على جوالك")
                 divider
-                stat("\(rows.count)", rows.count == 1 ? "رواية" : "روايات")
+                stat("\(rows.count)", rows.count == 1 || rows.count > 10 && !Words.few(rows.count) ? "رواية" : "روايات")
                 divider
-                stat("\(offline)", "فصل تقرأه بدون نت")
+                stat("\(offline)", Words.few(offline) ? "فصول تقرأها بدون نت" : "فصل تقرأه بدون نت")
             }
             if downloads.active {
                 let total = downloads.done + downloads.waiting.count
@@ -924,7 +924,7 @@ struct DownloadsTab: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(r.str("title")).font(JFont.body(16, .semibold)).foregroundStyle(Color(look.ink)).lineLimit(2).multilineTextAlignment(.leading)
                     bar(saved, total)
-                    Text("\(saved) فصل محفوظ من \(total)")
+                    Text("محفوظ \(saved) من \(total)")
                         .font(JFont.body(12.5)).foregroundStyle(Color(look.ink2)).monospacedDigit()
                     HStack(spacing: 6) {
                         if waitingHere > 0 {

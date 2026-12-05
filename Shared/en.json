@@ -2369,5 +2369,19 @@
 "موقع جديد على جليس: يحاول يقرأ صفحتها بشكل عام": "A site new to Jalees: it will try to read the page in a general way",
 "المواقع اللي يقرأها جليس": "Sites Jalees reads",
 "يفتح رواياته في تصفّح": "Opens its novels in Browse",
-"موقع مو هنا؟ الصق رابط رواية منه وجليس يحاول يقرأها بشكل عام. القراءة الكاملة (تصفّح وبحث وتعليقات) تحتاج تعريف خاص للموقع، يوصل جليس من مستودع المواقع بدون تحديث.": "A site not here? Paste a novel's link from it and Jalees tries to read it in a general way. Full reading (browse, search, comments) needs the site's own definition, which reaches Jalees from the sites repository without an update."
+"موقع مو هنا؟ الصق رابط رواية منه وجليس يحاول يقرأها بشكل عام. القراءة الكاملة (تصفّح وبحث وتعليقات) تحتاج تعريف خاص للموقع، يوصل جليس من مستودع المواقع بدون تحديث.": "A site not here? Paste a novel's link from it and Jalees tries to read it in a general way. Full reading (browse, search, comments) needs the site's own definition, which reaches Jalees from the sites repository without an update.",
+"محفوظ {} من {}": "{} of {} chapters saved",
+"فصول تقرأها بدون نت": "chapters to read offline",
+"انضافت «{}»: {} فصول محفوظة": "Added “{}”: {} chapters saved",
+"{} فصول · {}": "{} chapters · {}",
+"محمّل {} من {} فصول · {}": "{} of {} chapters downloaded · {}",
+"تقدر تقرأ {} فصول بدون نت، وتنفتح على طول.": "You can read {} chapters offline, and they open at once.",
+"{} فصول · {}. لو خليتها، تبقى في «التحميلات» وترجع معها لو أضفتها مرة ثانية.": "{} chapters · {}. If you keep them, they stay under Downloads and come back if you add it again.",
+"نزلت {} فصل من {} رواية": "{} new chapters from {} novels",
+"نزلت {} فصول من {} رواية": "{} new chapters from {} novels",
+"نزلت {} فصل من {} روايات": "{} new chapters from {} novels",
+"نزلت {} فصول من {} روايات": "{} new chapters from {} novels",
+"السيرفر بيأرشف {} روايات جديدة": "The server will archive {} new novels",
+"عند السيرفر {} روايات من هذا الموقع": "The server has {} novels from this site",
+"{} كلمات · {} حفظتها": "{} words · {} known"
 }

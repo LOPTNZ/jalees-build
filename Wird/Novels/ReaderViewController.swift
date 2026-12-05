@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import SwiftUI
 import Combine
+import GameController
 
 /// The page's text view. It adds Jalees's own items to the system selection menu (تظليل، ملاحظة، للدفتر), before the
 /// system's own (نسخ، ترجمة، بحث…).
@@ -109,6 +110,9 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     var padTab = DB.shared.get("reader.padTab") ?? "contents"
     /// its button, beside ✕ (only in a wide iPad window)
     let padButton = GlassButton(symbol: "sidebar.leading")
+    /// a keyboard attached while reading (takeKeys)
+    private var keyboardWatch: NSObjectProtocol?
+    deinit { if let w = keyboardWatch { NotificationCenter.default.removeObserver(w) } }
 
     /// EPUB books have their own reading mode (an endless scroll by default).
     private var mode: String { novel.source == "epub" ? settings.prefs.epubMode : settings.prefs.mode }
@@ -2122,9 +2126,22 @@ extension ReaderViewController {
         // the keys need the reader in the responder chain before the first tap; the panel comes back as it was left
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
             guard let self = self, self.presentedViewController == nil else { return }
-            self.becomeFirstResponder()
+            self.takeKeys()
             if DB.shared.get("reader.padPanel") == "1", self.padWide, self.padPanel == nil { self.openPadPanel() }
         }
+        // a keyboard attached while reading: its keys turn the pages from then on
+        keyboardWatch = NotificationCenter.default.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, self.view.window != nil, self.presentedViewController == nil else { return }
+            self.takeKeys()
+        }
+    }
+
+    /// The reader holds the keys (pages, chapters, the panel) only when a keyboard is attached: without one there are no
+    /// keys to hold, and holding them brought up the on-screen keyboard the moment a menu opened (QA 2.6, the line
+    /// guide's menu on the iPad).
+    private func takeKeys() {
+        guard GCKeyboard.coalesced != nil else { return }
+        becomeFirstResponder()
     }
 
     func padSizeWillChange(_ size: CGSize) {

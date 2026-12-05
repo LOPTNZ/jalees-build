@@ -25,13 +25,13 @@ struct NovelStorageCard: View {
             HStack(spacing: 8) {
                 Image(systemName: saved > 0 && missing.isEmpty ? "checkmark.circle.fill" : "arrow.down.circle")
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(saved > 0 ? L.primary : L.ink2))
-                Text(saved == 0 ? "ما فيه فصول محمّلة" : "محمّل \(saved) من \(chs.count) فصل · " + NovelOffline.size(bytes))
+                Text(saved == 0 ? "ما فيه فصول محمّلة" : "محمّل \(saved) من \(chs.count) \(Words.fasl(chs.count)) · " + NovelOffline.size(bytes))
                     .font(JFont.body(14.5, .medium)).foregroundStyle(Color(L.ink))
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("novel-storage")
-            Text(ready > 0 ? "تقدر تقرأ \(ready) فصل بدون نت، وتنفتح على طول." : "الفصول المحمّلة تنقرأ بدون نت وتنفتح على طول.")
+            Text(ready > 0 ? "تقدر تقرأ \(ready) \(Words.fasl(ready)) بدون نت، وتنفتح على طول." : "الفصول المحمّلة تنقرأ بدون نت وتنفتح على طول.")
                 .font(JFont.body(13)).foregroundStyle(Color(L.ink2))
             Flow(spacing: 8) {
                 if !missing.isEmpty {
@@ -157,7 +157,7 @@ struct NovelRemoveSheet: View {
                     .font(JFont.body(13.5)).foregroundStyle(Color(L.ink2))
             } else if saved > 0 {
                 JSwitchRow(title: "احذف الفصول المحمّلة أيضًا",
-                           sub: "\(saved) فصل · " + NovelOffline.size(bytes) + ". لو خليتها، تبقى في «التحميلات» وترجع معها لو أضفتها مرة ثانية.",
+                           sub: "\(saved) \(Words.fasl(saved)) · " + NovelOffline.size(bytes) + ". لو خليتها، تبقى في «التحميلات» وترجع معها لو أضفتها مرة ثانية.",
                            on: $choice.dropDownloads)
             }
             if server {

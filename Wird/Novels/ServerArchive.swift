@@ -497,7 +497,7 @@ private struct ArchiveSiteSheet: View {
             if loading { ProgressView() }
             ForEach(sites) { s in
                 JMenuRow(icon: "building.columns", title: Novel.siteNames[s.id] ?? s.name,
-                         sub: s.job != nil ? "فيه أرشفة شغّالة" : (s.novels > 0 ? "عند السيرفر \(s.novels) رواية من هذا الموقع" : nil),
+                         sub: s.job != nil ? "فيه أرشفة شغّالة" : (s.novels > 0 ? "عند السيرفر \(s.novels) \(Words.riwaya(s.novels)) من هذا الموقع" : nil),
                          checked: picked?.id == s.id) { choose(s) }
             }
             if let p = picked {
@@ -696,7 +696,7 @@ struct ServerFollowSection: View {
             Button("نزّل الجديد من السيرفر") {
                 model.act {
                     let r = try await ServerLink.pullNew { m in model.note = m }
-                    return r.chapters == 0 ? "ما فيه جديد عند السيرفر" : "نزلت \(r.chapters) فصل من \(r.novels) رواية"
+                    return r.chapters == 0 ? "ما فيه جديد عند السيرفر" : "نزلت \(r.chapters) \(Words.fasl(r.chapters)) من \(r.novels) \(Words.riwaya(r.novels))"
                 }
             }
             .buttonStyle(JButtonStyle(look: L, primary: true))
@@ -790,7 +790,7 @@ struct ServerStorageSection: View {
                 Button("استورد من النسخ") {
                     model.act {
                         let n = try await ServerLink.importList(UIPasteboard.general.string ?? "")
-                        return "السيرفر بيأرشف \(n) رواية جديدة"
+                        return "السيرفر بيأرشف \(n) " + (Words.few(n) ? "روايات جديدة" : "رواية جديدة")
                     }
                 }
             }

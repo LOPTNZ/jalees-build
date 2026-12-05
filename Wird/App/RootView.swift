@@ -39,7 +39,9 @@ struct RootView: View {
     private func warmNext(after delay: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard let t = Router.Tab.main.first(where: { !opened.contains($0) }) else { return }
-            guard TouchWindow.quietFor > 1.5, !BookLayer.shared.travelling else { warmNext(after: 0.5); return }
+            // nor under the reader or a sheet: read aloud or scrolling by itself, the reader moves with nobody touching
+            guard TouchWindow.quietFor > 1.5, !BookLayer.shared.travelling, NovelBridge.host?.presentedViewController == nil
+            else { warmNext(after: 0.5); return }
             StallWatch.mark("warm tab " + t.rawValue)
             opened.insert(t)
             warmNext(after: 0.6)

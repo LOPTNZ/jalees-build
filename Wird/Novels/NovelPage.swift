@@ -803,7 +803,7 @@ struct NovelPageView: View {
                     .buttonStyle(JButtonStyle(look: L))
                     .disabled(model.chapters.isEmpty)
             }
-            Text("\(model.chapters.count) فصل · \(model.novel.siteName)").font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+            Text("\(model.chapters.count) \(Words.fasl(model.chapters.count)) · \(model.novel.siteName)").font(JFont.body(13)).foregroundStyle(Color(L.ink2))
         }
     }
 

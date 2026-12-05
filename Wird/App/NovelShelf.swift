@@ -86,9 +86,10 @@ enum NovelOffline {
         chapters.filter { $0.saved && !$0.read }.count
     }
 
-    /// «3.2 م.ب»
+    /// «3.2 م.ب»; nothing on the phone is «0 ك.ب» (QA 2.6: the empty downloads tab said «1 ك.ب» with no novel)
     static func size(_ bytes: Int) -> String {
-        bytes > 1_000_000 ? String(format: "%.1f م.ب", Double(bytes) / 1_000_000) : "\(max(1, bytes / 1000)) ك.ب"
+        if bytes <= 0 { return "0 ك.ب" }
+        return bytes > 1_000_000 ? String(format: "%.1f م.ب", Double(bytes) / 1_000_000) : "\(max(1, bytes / 1000)) ك.ب"
     }
 }
 

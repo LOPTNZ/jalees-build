@@ -1320,7 +1320,7 @@ struct NBReviewRow: View {
                     .frame(width: 40, height: 40).background(Circle().fill(Color(L.primary).opacity(0.14)))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("مراجعة الكلمات").font(JFont.body(15.5, .semibold)).foregroundStyle(Color(L.ink))
-                    Text(srs && stats.due > 0 ? "\(stats.due) مستحقة اليوم" : "\(stats.total) كلمة · \(stats.known) حفظتها")
+                    Text(srs && stats.due > 0 ? "\(stats.due) مستحقة اليوم" : "\(stats.total) \(Words.few(stats.total) ? "كلمات" : "كلمة") · \(stats.known) حفظتها")
                         .font(JFont.body(13)).foregroundStyle(Color(srs && stats.due > 0 ? L.accentInk : L.ink2)).monospacedDigit()
                 }
                 Spacer(minLength: 8)

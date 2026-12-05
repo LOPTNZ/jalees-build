@@ -924,7 +924,11 @@ final class FlowTests: XCTestCase {
         plainGuide.launch()
         sleep(9)
         let pg = plainGuide.buttons["دليل السطر"].firstMatch
-        if pg.waitForExistence(timeout: 4) { pg.tap(); sleep(1); shot("ui90c-plain-guide-menu") }
+        if pg.waitForExistence(timeout: 4) {
+            pg.tap(); sleep(1); shot("ui90c-plain-guide-menu")
+            // QA 2.6: on the iPad the menu brought up the on-screen keyboard (the reader held the keys with none attached)
+            XCTAssertFalse(plainGuide.keyboards.firstMatch.exists, "a keyboard came up with the line guide's menu")
+        }
         plainGuide.terminate()
         a = open("reader-themes")
         shot("ui91-enphone-themes")
@@ -934,7 +938,10 @@ final class FlowTests: XCTestCase {
         a.terminate()
         a = open("reader-guide")
         let guide = a.buttons["دليل السطر"].firstMatch
-        if guide.waitForExistence(timeout: 4) { guide.tap(); sleep(1); shot("ui93-enphone-guide-menu") }
+        if guide.waitForExistence(timeout: 4) {
+            guide.tap(); sleep(1); shot("ui93-enphone-guide-menu")
+            XCTAssertFalse(a.keyboards.firstMatch.exists, "a keyboard came up with the line guide's menu")
+        }
         a.terminate()
         // two pages: sideways, an English book and an Arabic one with the guide on
         XCUIDevice.shared.orientation = .landscapeLeft
