@@ -158,9 +158,21 @@ struct RootView: View {
                     // once, the moment the page closed)
                     .opacity(router.tab == t ? 1 : 0)
                     .allowsHitTesting(router.tab == t)
-                    .accessibilityHidden(router.tab != t)
+                    .modifier(UnderLayer(tab: t, away: router.tab != t))
             }
         }
+    }
+}
+
+/// A tab is heard only when it is the one shown and no book page covers it (2.5.1: with a page open, VoiceOver still
+/// reached the library under it, its buttons and covers, and so did the walks' queries). Only this modifier watches the
+/// book layer, so its opening and closing never draw the tabs again.
+private struct UnderLayer: ViewModifier {
+    let tab: Router.Tab
+    let away: Bool
+    @ObservedObject private var layer = BookLayer.shared
+    func body(content: Content) -> some View {
+        content.accessibilityHidden(away || (layer.covering && layer.tab == tab))
     }
 }
 
