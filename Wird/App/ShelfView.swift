@@ -265,6 +265,7 @@ struct ShelfBoard: View {
         .onDrag { editor.dragIDs = [b.id]; return NSItemProvider(object: b.id as NSString) }
         .padding(.leading, CGFloat(it.gap) * ShelfSize.K)
         .accessibilityLabel(b.title)
+        .accessibilityIdentifier("shelf-book-" + b.id)
     }
 
     private func pile(_ g: [ShelfItem]) -> some View {
@@ -278,6 +279,7 @@ struct ShelfBoard: View {
                     .buttonStyle(.plain)
                     .onDrag { editor.dragIDs = [b.id]; return NSItemProvider(object: b.id as NSString) }
                     .accessibilityLabel(b.title)
+                    .accessibilityIdentifier("shelf-book-" + b.id)
                 }
             }
         }

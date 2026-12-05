@@ -593,6 +593,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     func setChrome(_ on: Bool) {
         guard on != chromeShown else { return }
         chromeShown = on
+        // the keys back after a menu let them go (menuOpens), with a keyboard attached
+        if traitCollection.userInterfaceIdiom == .pad, !isFirstResponder, presentedViewController == nil { takeKeys() }
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             for v in [self.closeButton, self.menuButton, self.topPill, self.bottomPill] as [UIView] { v.alpha = on ? 1 : 0 }
             self.padButton.alpha = on && self.padWide ? 1 : 0

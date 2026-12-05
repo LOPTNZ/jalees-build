@@ -4,8 +4,8 @@ import XCTest
 /// step. Pictures go to the folder in the SHOTS environment value (set with TEST_RUNNER_SHOTS on the build machine)
 /// and into the test results. Tests run in name order on one install: the demo library first, then what they add.
 final class FlowTests: XCTestCase {
-    private var app: XCUIApplication!
-    private static var dir: URL? { ProcessInfo.processInfo.environment["SHOTS"].map { URL(fileURLWithPath: $0) } }
+    var app: XCUIApplication!
+    static var dir: URL? { ProcessInfo.processInfo.environment["SHOTS"].map { URL(fileURLWithPath: $0) } }
 
     override func setUp() {
         continueAfterFailure = true
@@ -20,7 +20,7 @@ final class FlowTests: XCTestCase {
 
     // MARK: helpers
 
-    private func shot(_ name: String) {
+    func shot(_ name: String) {
         let s = XCUIScreen.main.screenshot()
         let a = XCTAttachment(screenshot: s)
         a.name = name
@@ -33,7 +33,7 @@ final class FlowTests: XCTestCase {
     }
 
     @discardableResult
-    private func tap(_ e: XCUIElement, _ what: String, timeout: Double = 6) -> Bool {
+    func tap(_ e: XCUIElement, _ what: String, timeout: Double = 6) -> Bool {
         guard e.waitForExistence(timeout: timeout) else { XCTFail("not found: \(what)"); return false }
         // (isHittable is only asked of an element on screen: off it, in a row that scrolls sideways, it fails the test)
         if !onScreen(e) || !e.isHittable { sleep(1) }
@@ -42,7 +42,7 @@ final class FlowTests: XCTestCase {
     }
 
     /// The whole element inside the screen (its frame, not isHittable, which fails for one off the screen sideways).
-    private func onScreen(_ e: XCUIElement) -> Bool {
+    func onScreen(_ e: XCUIElement) -> Bool {
         guard e.exists else { return false }
         let f = e.frame, w = app.frame
         return !f.isEmpty && f.minX >= w.minX - 1 && f.maxX <= w.maxX + 1 && f.minY >= w.minY && f.maxY <= w.maxY
@@ -50,7 +50,7 @@ final class FlowTests: XCTestCase {
 
     /// Drags a row that scrolls sideways, at the height of `y` (0…1 of the screen), until `e` is wholly on screen. When
     /// `e` is not built yet (a lazy row), the row is dragged the way its later items are (right, in Arabic), then back.
-    private func dragRow(until e: XCUIElement, y: CGFloat, tries: Int = 8) {
+    func dragRow(until e: XCUIElement, y: CGFloat, tries: Int = 8) {
         var n = 0
         while !onScreen(e) && n < tries {
             // off the left edge: drag the row to the right; off the right edge: to the left
@@ -65,7 +65,7 @@ final class FlowTests: XCTestCase {
 
     /// The button on screen with this name: on the iPad the tabs are in the sidebar, and the hidden tab bar keeps its own
     /// buttons (never laid out, at infinity), which the first match would be.
-    private func button(_ label: String) -> XCUIElement {
+    func button(_ label: String) -> XCUIElement {
         let all = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", label, label))
         let n = all.count
         if n > 1 {
@@ -78,12 +78,12 @@ final class FlowTests: XCTestCase {
         return app.buttons[label].firstMatch
     }
 
-    private func buttonStarting(_ prefix: String) -> XCUIElement {
+    func buttonStarting(_ prefix: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
     /// A moment the build machine's recording is cut at (tools/sim/frames.swift): the name and the time now.
-    private func mark(_ name: String) {
+    func mark(_ name: String) {
         guard let d = Self.dir else { return }
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         let f = d.appendingPathComponent("marks.txt")
@@ -98,15 +98,15 @@ final class FlowTests: XCTestCase {
     }
 
     /// The page's own back button (the tab bar has a button with the same name, lower down).
-    private func pageBack() {
+    func pageBack() {
         let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "المكتبة")).allElementsBoundByIndex.filter { $0.isHittable }
         if let top = all.min(by: { $0.frame.minY < $1.frame.minY }), top.frame.minY < 300 { top.tap() } else { XCTFail("no back button") }
     }
 
-    private func tab(_ name: String) { tap(button(name), "tab " + name); sleep(1) }
+    func tab(_ name: String) { tap(button(name), "tab " + name); sleep(1) }
 
     /// A chip in a row that scrolls sideways (the notebook's lists): the row is dragged until the chip is on screen.
-    private func chip(_ label: String) -> XCUIElement {
+    func chip(_ label: String) -> XCUIElement {
         let e = buttonStarting(label)
         guard e.waitForExistence(timeout: 4) else { return e }
         dragRow(until: e, y: e.frame.midY / max(1, app.frame.height), tries: 6)
@@ -114,7 +114,7 @@ final class FlowTests: XCTestCase {
     }
 
     /// Scrolls until the element sits clear of the tab bar (a tap under it would land on a tab).
-    private func reveal(_ e: XCUIElement) {
+    func reveal(_ e: XCUIElement) {
         var n = 0
         while n < 10 && (!e.exists || e.frame.maxY > app.frame.maxY - 170) { app.swipeUp(velocity: .slow); n += 1 }
     }
@@ -483,7 +483,7 @@ final class FlowTests: XCTestCase {
     }
 
     /// Back from a settings page on the phone (on the iPad the page sits beside the topics, with no bar).
-    private func settingsBack() {
+    func settingsBack() {
         let b = app.navigationBars.buttons.firstMatch
         if b.waitForExistence(timeout: 2) { b.tap() }
         sleep(1)
@@ -492,7 +492,7 @@ final class FlowTests: XCTestCase {
     // MARK: the owner's notes after 2.1.3, one walk each (2.2)
 
     /// The reader opened on the sample novel, its buttons hidden.
-    private func openReader() -> XCUIElement {
+    func openReader() -> XCUIElement {
         app.terminate()
         app.launchArguments += ["-JaleesRoute", "reader", "-JaleesSilent"]
         app.launch()
@@ -503,7 +503,7 @@ final class FlowTests: XCTestCase {
     }
 
     /// The chapter the reader says it is in: its bottom pill «4 من 40», shown with its buttons.
-    private func readerChapter() -> Int? {
+    func readerChapter() -> Int? {
         let pill = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ من [0-9]+$")).firstMatch
         // the buttons show with a tap; a tap that only ends a selection needs one more (the menu button tells)
         // tapped low on the page: a selection (and its menu) sits where the walks hold the text, mid-screen
@@ -1259,6 +1259,46 @@ final class FlowTests: XCTestCase {
         // (the row's line «مو في مكتبتك» is its own text, not always part of the row's label)
         let notIn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "مو في مكتبتك")).firstMatch
         if row.exists { XCTAssertTrue(row.label.contains("مو في مكتبتك") || notIn.exists, "and it says it is no longer in the library") }
+    }
+
+    /// His note (2.6): a web novel deleted from its page left an empty place in the carousel, there even while swiping,
+    /// until Jalees was opened again. The middle book's page from the carousel, «حذف» there, back on the carousel: a
+    /// book in the middle with its words, after a swipe too; then the undo puts it back for the walks after this one.
+    func test31bCarouselAfterRemoval() {
+        tab("المكتبة")
+        let car = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "مكتبتك")).firstMatch
+        guard car.waitForExistence(timeout: 6) else { XCTFail("no carousel"); return }
+        let words = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+                                                     "تابع", "ابدأ", "العودة"))
+        XCTAssertTrue(words.firstMatch.waitForExistence(timeout: 4), "the middle book's words, before")
+        car.swipeUp()
+        sleep(3)
+        shot("ui127-page-before-removal")
+        let novelRemove = buttonStarting("حذف من المكتبة"), bookRemove = buttonStarting("حذف الكتاب")
+        if novelRemove.waitForExistence(timeout: 3) {
+            reveal(novelRemove)
+            guard tap(novelRemove, "«حذف من المكتبة»") else { return }
+            sleep(2)
+            guard tap(app.buttons["remove-confirm"], "«احذف من المكتبة» in the sheet") else { return }
+        } else {
+            reveal(bookRemove)
+            guard tap(bookRemove, "«حذف الكتاب»") else { return }
+            sleep(1)
+            guard tap(app.buttons.matching(NSPredicate(format: "label == %@", "حذف")).firstMatch, "«حذف» in the question") else { return }
+        }
+        sleep(3)
+        shot("ui128-carousel-after-removal")
+        XCTAssertTrue(car.waitForExistence(timeout: 4), "back on the carousel")
+        XCTAssertTrue(words.firstMatch.waitForExistence(timeout: 4), "a book in the middle with its words after the removal (an empty place had none)")
+        car.swipeLeft()
+        sleep(2)
+        car.swipeRight()
+        sleep(2)
+        shot("ui129-carousel-swiped")
+        XCTAssertTrue(words.firstMatch.waitForExistence(timeout: 4), "a book in the middle after swiping")
+        // the book comes back for the walk after this one, if its undo is still there (only test99English follows)
+        let undo = button("تراجع")
+        if undo.waitForExistence(timeout: 2) { undo.tap(); sleep(2) }
     }
 
     /// The owner: the chapter number outside the book differed from the one inside. The reader moves one chapter and

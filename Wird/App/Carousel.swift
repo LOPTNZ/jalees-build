@@ -18,7 +18,7 @@ final class CarouselState: NSObject, ObservableObject {
     /// where the finger has the carousel: the covers follow it on the display's own clock (touches arrive unevenly,
     /// the screen draws evenly), so a drag never moves in one lump
     private(set) var finger: Double = 0
-    private(set) var ids: [String] = []
+    @Published private(set) var ids: [String] = []
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
 
@@ -29,6 +29,7 @@ final class CarouselState: NSObject, ObservableObject {
     /// for with `focus` (just added) comes to the middle as soon as it is in the list.
     func setBooks(_ list: [String], start: String?) {
         guard list != ids else { return }
+        StallWatch.mark("carousel books \(list.count) (was \(ids.count))")
         let keep = pending.flatMap { list.firstIndex(of: $0) } ?? centerID.flatMap { list.firstIndex(of: $0) }
             ?? start.flatMap { list.firstIndex(of: $0) } ?? 0
         if let p = pending { NSLog("jalees carousel: books %d, waiting for %@: %@", list.count, p, list.contains(p) ? "here" : "not yet") }
@@ -195,7 +196,7 @@ struct CarouselView: View {
             }
         }
         .onAppear { sync() }
-        .onChange(of: books.map(\.id)) { _ in sync() }
+        .onChange(of: books.map(\.id)) { list in car.setBooks(list, start: lib.state.lastBookId()) }
     }
 
     /// An iPad window wide enough for its own library (2.5.1, his pick: the carousel, giant and arranged for the iPad, with
@@ -445,6 +446,12 @@ private struct CarouselStage: View {
         let tilt = flow ? min(12, max(-12, -car.vel * 4)) : 0
         // every card is placed first, then drawn in depth order (the middle one last, on top)
         // positions come from the carousel's own list, so a card and the words under it always agree
+        let listed = books.map(\.id)
+        if listed != car.ids {
+            // out of step with the library (a book gone or come while the list was not looked at): the carousel takes
+            // the library's list as soon as this drawing is done
+            DispatchQueue.main.async { CarouselState.shared.setBooks(listed, start: Library.shared.state.lastBookId()) }
+        }
         let at = Dictionary(car.ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         let cards: [(i: Int, b: Book, p: Place, show: Bool)] = books.enumerated().map { n, b in
             let i = at[b.id] ?? n

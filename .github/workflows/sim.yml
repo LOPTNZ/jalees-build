@@ -12,7 +12,7 @@ concurrency:
 jobs:
   sim:
     runs-on: macos-26
-    timeout-minutes: 160
+    timeout-minutes: 190
     steps:
       - uses: actions/checkout@v4
       - name: Runner
@@ -49,7 +49,7 @@ jobs:
       - name: Walk through the app (UI tests)
         # a commit named "… quick" (QUICK=1 bash tools/push_build.sh) stops after the pictures
         if: always() && !contains(github.event.head_commit.message, 'quick') && !contains(github.event.head_commit.message, 'padonly')
-        timeout-minutes: 70
+        timeout-minutes: 95
         run: |
           mkdir -p out-sim/ui
           # a fresh install: the demo library, not what the pictures above changed
@@ -83,7 +83,7 @@ jobs:
           mkdir -p out-sim/ipad/samples
           ( while true; do sleep 30; for pid in $(pgrep -f "Wird.app/Wird"); do sample "$pid" 1 -file "out-sim/ipad/samples/$(date +%H%M%S)-$pid.txt" > /dev/null 2>&1; done; done ) &
           SAMPLER=$!
-          TEST_RUNNER_SHOTS="$PWD/out-sim/ipad" xcodebuild test -project Wird.xcodeproj -scheme Wird             -destination 'platform=iOS Simulator,name=JaleesPad' -derivedDataPath build             -only-testing:WirdUITests/FlowTests/test01Tabs -only-testing:WirdUITests/FlowTests/test03BookPage             -only-testing:WirdUITests/FlowTests/test05NotebookQuote -only-testing:WirdUITests/FlowTests/test10ReaderChapters             -only-testing:WirdUITests/FlowTests/test14BrowseSites -only-testing:WirdUITests/FlowTests/test20EnglishDevice -only-testing:WirdUITests/FlowTests/test23RulesBack -only-testing:WirdUITests/FlowTests/test24PadShell -only-testing:WirdUITests/FlowTests/test19ReaderNotebook             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=""             2>&1 | tee test-ipad.log | grep -E "error:|Test Case .*(passed|failed)|: error|XCTAssert|not found|TEST (SUCCEEDED|FAILED)" || true
+          TEST_RUNNER_SHOTS="$PWD/out-sim/ipad" xcodebuild test -project Wird.xcodeproj -scheme Wird             -destination 'platform=iOS Simulator,name=JaleesPad' -derivedDataPath build             -only-testing:WirdUITests/FlowTests/test01Tabs -only-testing:WirdUITests/FlowTests/test03BookPage             -only-testing:WirdUITests/FlowTests/test05NotebookQuote -only-testing:WirdUITests/FlowTests/test10ReaderChapters             -only-testing:WirdUITests/FlowTests/test14BrowseSites -only-testing:WirdUITests/FlowTests/test20EnglishDevice -only-testing:WirdUITests/FlowTests/test23RulesBack -only-testing:WirdUITests/FlowTests/test24PadShell -only-testing:WirdUITests/FlowTests/test19ReaderNotebook -only-testing:WirdUITests/FlowTests/test40JourneyBrowsingTheLibrary             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=""             2>&1 | tee test-ipad.log | grep -E "error:|Test Case .*(passed|failed)|: error|XCTAssert|not found|TEST (SUCCEEDED|FAILED)" || true
           kill $SAMPLER 2>/dev/null || true
           if grep -qE "Test Case .*failed|\*\* TEST FAILED \*\*" test-ipad.log; then grep -E "error: -\[" test-ipad.log | head -20; echo "::error::the iPad walks failed"; exit 1; fi
       - uses: actions/upload-artifact@v4

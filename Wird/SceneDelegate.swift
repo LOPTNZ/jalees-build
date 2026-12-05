@@ -13,6 +13,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         AppDirection.apply(to: window)
         window.makeKeyAndVisible()
         self.window = window
+        // the walks read what the app holds after each step (Audit.swift; only under a walk)
+        Audit.attach(to: windowScene)
         // simulator pictures: an iPad turned sideways (the reader's two pages)
         if ProcessInfo.processInfo.arguments.contains("-JaleesLandscape"), #available(iOS 16.0, *) {
             windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { e in NSLog("jalees landscape: %@", e.localizedDescription) }
