@@ -23,6 +23,42 @@ final class LogicTests: XCTestCase {
 
     private func apply(_ s: String) -> String { Replacer.apply([s], novel: Int(scope)!)[0] }
 
+    // MARK: undo (2.6.1: a walk tapped «تراجع» as the message faded: nothing came back, and it said «تم التراجع»)
+
+    func testAnUndoWorksWhileOfferedAndAnExpiredOneDoesNothingAndSaysNothing() {
+        let c = ToastCenter()
+        var undone = 0
+        c.show("تم حذف «أ»", undo: { undone += 1 })
+        guard let first = c.current?.id else { return XCTFail("no message") }
+        XCTAssertTrue(c.doUndo(first))
+        XCTAssertEqual(undone, 1)
+        XCTAssertEqual(c.current?.text, "تم التراجع")
+        XCTAssertFalse(c.doUndo(first), "an undo is done once")
+        XCTAssertEqual(undone, 1)
+        // its time is up, and the button is still fading: it still undoes
+        c.show("تم حذف «ب»", undo: { undone += 10 })
+        guard let second = c.current?.id else { return XCTFail("no message") }
+        c.expire(second)
+        XCTAssertTrue(c.doUndo(second), "tapped as it fades out")
+        XCTAssertEqual(undone, 11)
+        // gone: nothing undone, and «تم التراجع» not said
+        c.show("تم حذف «ج»", undo: { undone += 100 })
+        guard let third = c.current?.id else { return XCTFail("no message") }
+        c.expire(third)
+        let gone = expectation(description: "the faded button is gone")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { gone.fulfill() }
+        wait(for: [gone], timeout: 2)
+        let said = c.current?.text
+        XCTAssertFalse(c.doUndo(third))
+        XCTAssertEqual(undone, 11)
+        XCTAssertEqual(c.current?.text, said, "nothing claimed")
+        // another message's undo is never run by this one's button
+        c.show("تم حذف «د»", undo: { undone += 1000 })
+        XCTAssertFalse(c.doUndo(UUID()))
+        XCTAssertEqual(undone, 11)
+        XCTAssertEqual(ToastCenter.undoSeconds, 8)
+    }
+
     // MARK: replacement rules
 
     /// «اميليا» catches «إميليا» (the owner's example): hamza and alef forms don't matter.

@@ -363,13 +363,17 @@ final class ToastCenter: ObservableObject {
     }
     @Published private(set) var current: Item?
     private var queue: [Item] = []
-    private var undoRun: (() -> Void)?
+    /// the undo of the message that offers it (2.6.1: it was one for whichever came last, cleared the moment its time ran
+    /// out while its button was still on screen fading, and «تم التراجع» was said even when nothing was undone)
+    private var undoRun: (id: UUID, run: () -> Void)?
     private var timer: DispatchWorkItem?
+    /// how long an undo is offered (5.2 s was easy to miss)
+    static let undoSeconds = 8.0
 
     func show(_ text: String, achievement: Bool = false, undo: (() -> Void)? = nil) {
-        let it = Item(text: text, undo: undo != nil, achievement: achievement, seconds: undo != nil ? 5.2 : (achievement ? 3.4 : 2.4))
-        if undo != nil {
-            undoRun = undo
+        let it = Item(text: text, undo: undo != nil, achievement: achievement, seconds: undo != nil ? Self.undoSeconds : (achievement ? 3.4 : 2.4))
+        if let undo = undo {
+            undoRun = (it.id, undo)
             // an undo goes first; a plain message showing now is cut short, an achievement waits its turn
             if let c = current, c.achievement { queue.insert(c, at: 0) }
             queue.insert(it, at: 0)
@@ -380,12 +384,25 @@ final class ToastCenter: ObservableObject {
         if current == nil { next() }
     }
 
-    func doUndo() {
-        let f = undoRun
+    /// The undo of this message, while it is offered (also as it fades out: its button is still there). Done once; an undo
+    /// no longer offered does nothing and says nothing. Whether it undid.
+    @discardableResult
+    func doUndo(_ id: UUID) -> Bool {
+        guard let u = undoRun, u.id == id else { return false }
         undoRun = nil
-        f?()
-        show("تم التراجع")
+        u.run()
+        // said at once, in its place (show() then next() hid it again when the message had already gone)
+        queue.insert(Item(text: "تم التراجع", undo: false, achievement: false, seconds: 2.4), at: 0)
         next()
+        return true
+    }
+
+    /// Its time is up: the message goes, and its undo a moment later (once the button has faded out).
+    func expire(_ id: UUID) {
+        if current?.id == id { next() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            if self?.undoRun?.id == id { self?.undoRun = nil }
+        }
     }
 
     private func next() {
@@ -393,10 +410,7 @@ final class ToastCenter: ObservableObject {
         guard !queue.isEmpty else { withAnimation(.easeOut(duration: 0.2)) { current = nil }; return }
         let it = queue.removeFirst()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { current = it }
-        let w = DispatchWorkItem { [weak self] in
-            if self?.current?.undo == true { self?.undoRun = nil }
-            self?.next()
-        }
+        let w = DispatchWorkItem { [weak self] in self?.expire(it.id) }
         timer = w
         DispatchQueue.main.asyncAfter(deadline: .now() + it.seconds, execute: w)
     }
@@ -414,7 +428,7 @@ struct ToastView: View {
                 Text(t.text).font(JFont.body(14.5, .medium)).foregroundStyle(t.achievement ? Color(hex: "#ffe6b0") : Color(L.bg)).lineLimit(2)
                 if t.undo {
                     Spacer(minLength: 0)
-                    Button("تراجع") { center.doUndo() }.font(JFont.body(14.5, .bold)).foregroundStyle(Color(L.primary.withAlphaComponent(1))).buttonStyle(.plain)
+                    Button("تراجع") { center.doUndo(t.id) }.font(JFont.body(14.5, .bold)).foregroundStyle(Color(L.primary.withAlphaComponent(1))).buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 18).frame(minHeight: 46)
