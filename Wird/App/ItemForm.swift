@@ -410,6 +410,9 @@ struct ItemForm: View {
         JSeg(options: [("m", "ذكر"), ("f", "أنثى"), ("", "غير محدد")], value: m.str("gender"))
         JLabel(text: "العمر"); box(m.str("age"))
         location("أول ظهور (" + (m.book?.unit.name ?? "الفصل") + ")", key: "first", volKey: "firstVol")
+        if let b = m.book, b.isNovel, let n = b.novel {
+            FirstMentionFinder(novel: n.novelID, names: [m.x.str("name"), m.x.str("alias")]) { m.x.set("first", optional: Double($0)) }
+        }
         Text("الوصف").font(JFont.display(17, .semibold))
         JLabel(text: "الوصف"); editor(m.str("desc"), quoteFont: false, placeholder: "", height: 60)
         JLabel(text: "الأهمية"); box(m.str("importance"))
@@ -533,5 +536,41 @@ struct NumberBox: View {
     private static func show(_ v: Double?) -> String {
         guard let v = v else { return "" }
         return v == v.rounded() ? String(safeInt(v)) : String(v)
+    }
+}
+
+/// «دوّر على أول ظهور في الفصول»: the novel's chapters (on the phone, then the owner's server) read for the character's
+/// first mention, put in the field (2.6, his note: a character he added later kept the chapter he added her in; a new
+/// character is looked up by itself when saved, this is for the ones already there).
+private struct FirstMentionFinder: View {
+    let novel: Int
+    let names: [String]
+    let found: (Int) -> Void
+    @Environment(\.look) private var L
+    @State private var busy = false
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                busy = true
+                note = ""
+                Task { @MainActor in
+                    let f = await Novels.shared.firstMention(novel, names: names)
+                    busy = false
+                    if let f = f {
+                        found(f.num)
+                        note = "الفصل \(f.num)" + Novels.mentionSource(f)
+                    } else {
+                        note = "ما لقيته في الفصول اللي يقدر جليس يقراها"
+                    }
+                }
+            } label: {
+                Label(busy ? "يدوّر…" : "دوّر على أول ظهور في الفصول", systemImage: "text.magnifyingglass")
+            }
+            .buttonStyle(JButtonStyle(look: L, small: true))
+            .disabled(busy || names.allSatisfy { $0.trimmingCharacters(in: .whitespaces).count < 2 })
+            if !note.isEmpty { Text(note).font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)) }
+        }
     }
 }

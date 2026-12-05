@@ -2393,5 +2393,11 @@
 "ما لقيت «{}» قبل هذا الفصل: {} فصول قبله مو على جوالك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone",
 "ما لقيت «{}» قبل هذا الفصل: {} فصول قبله مو على جوالك ولا على سيرفرك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone or your server",
 "ما لقيت «{}» قبل هذا الفصل: {} فصل قبله مو على جوالك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone",
-"ما لقيت «{}» قبل هذا الفصل: {} فصل قبله مو على جوالك ولا على سيرفرك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone or your server"
+"ما لقيت «{}» قبل هذا الفصل: {} فصل قبله مو على جوالك ولا على سيرفرك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone or your server",
+"دوّر على أول ظهور في الفصول": "Find the first mention in the chapters",
+"يدوّر…": "Searching…",
+"ما لقيته في الفصول اللي يقدر جليس يقراها": "Not found in the chapters Jalees can read",
+"الفصل {} (من أرشيف سيرفرك)": "Chapter {} (from your server's archive)",
+"الفصل {} (من أرشيف سيرفرك، وفيه فصول قبله ناقصة)": "Chapter {} (from your server's archive, which lacks some chapters before it)",
+"الفصل {} (من الفصول اللي على جوالك)": "Chapter {} (among the chapters on your phone)"
 }
