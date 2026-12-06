@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Using Jalees as a person does (2.6, his order: a whole part of the tests uses the app like a real user, to find the
 /// flaws reading the code never shows). Long journeys across screens, and a run of random steps from a fixed seed. After
@@ -238,6 +239,154 @@ extension FlowTests {
         tap(app.buttons["nb-back"], "back to the notebook's home")
         sleep(1)
         XCTAssertEqual(kindCount("quote"), before + 1, "the tile counts it again")
+    }
+
+    /// Selecting words as a reader does (2.6.2, his note: iOS folded «نسخ» behind «›»; nothing should be folded, pages
+    /// to swipe between, copy first and read aloud last). The bar shows Jalees's own actions near the words and never on
+    /// them, every one a finger wide; «نسخ» is on the first page and «اقرأ من هنا» behind; the pages swipe both ways and
+    /// the arrow goes back; «للدفتر» opens its kinds in place and comes back; «نسخ» copies and the bar goes with the
+    /// selection. The system's own menu never shows.
+    func test44JourneySelectingWords() {
+        let web = openReader()
+        let at = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        let copy = app.buttons["sel-copy"]
+        for _ in 0..<3 where !copy.exists {
+            at.press(forDuration: 1.3)
+            if copy.waitForExistence(timeout: 3) { break }
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+            sleep(2)
+        }
+        guard copy.waitForExistence(timeout: 3) else { shot("j44-no-bar"); XCTFail("no selection bar over the selected words"); return }
+        sleep(1)
+        shot("j44-bar")
+        XCTAssertEqual(app.menuItems.count, 0, "the system's menu showed with the bar")
+        // where it is: wholly on the screen, and off the words held (the bar is 8 points over its buttons, 18 under)
+        let held = at.screenPoint, f = copy.frame
+        XCTAssertTrue(onScreen(copy), "the bar is off the screen")
+        XCTAssertTrue(held.y < f.minY - 8 - 10 || held.y > f.maxY + 18 + 10, "the bar is on the words held (\(held.y) in \(f))")
+        // the first page: what is used most, each a finger wide
+        for id in ["sel-highlight", "sel-copy", "sel-note", "sel-notebook", "sel-replace"] {
+            let b = app.buttons[id]
+            XCTAssertTrue(b.exists && b.isHittable, "\(id) is not on the first page")
+            if b.exists {
+                XCTAssertGreaterThanOrEqual(b.frame.height, 44, "\(id) is smaller than a finger")
+                XCTAssertGreaterThanOrEqual(b.frame.width, 44, "\(id) is narrower than a finger")
+            }
+        }
+        let aloud = app.buttons["sel-aloud"], lookup = app.buttons["sel-lookup"]
+        XCTAssertFalse(aloud.exists && aloud.isHittable, "«اقرأ من هنا» is on the first page (it goes last)")
+        // the next page, swiped the way an Arabic book turns (to the right)
+        copy.swipeRight()
+        sleep(1)
+        XCTAssertTrue(lookup.waitForExistence(timeout: 3) && lookup.isHittable, "a swipe did not bring the second page")
+        XCTAssertFalse(copy.exists && copy.isHittable, "the first page stayed after the swipe")
+        shot("j44-page2")
+        lookup.swipeRight()
+        sleep(1)
+        XCTAssertTrue(aloud.waitForExistence(timeout: 3) && aloud.isHittable, "«اقرأ من هنا» is not on the last page")
+        XCTAssertTrue(app.buttons["sel-card"].exists && app.buttons["sel-card"].isHittable, "«بطاقة صورة» is not on the last page")
+        shot("j44-page3")
+        // back a page with the arrow, then to the first with a swipe the other way
+        tap(app.buttons["sel-prev"], "the arrow back")
+        sleep(1)
+        XCTAssertTrue(lookup.exists && lookup.isHittable, "the arrow did not go back a page")
+        if lookup.exists { lookup.swipeLeft() }
+        sleep(1)
+        XCTAssertTrue(copy.exists && copy.isHittable, "a swipe the other way did not come back to the first page")
+        // «للدفتر»: its kinds in place, and back
+        tap(app.buttons["sel-notebook"], "«للدفتر»")
+        sleep(1)
+        let quote = app.buttons["sel-kind:quote"]
+        XCTAssertTrue(quote.waitForExistence(timeout: 2) && quote.isHittable, "«للدفتر» did not show its kinds")
+        shot("j44-kinds")
+        tap(app.buttons["sel-kinds-back"], "back from the kinds")
+        sleep(1)
+        XCTAssertTrue(copy.exists && copy.isHittable, "back from the kinds did not show the first page")
+        // «نسخ»: the words copied, the bar gone with the selection
+        tap(copy, "«نسخ»")
+        XCTAssertTrue(app.staticTexts["انتسخ النص"].waitForExistence(timeout: 3), "nothing said the text was copied")
+        sleep(1)
+        XCTAssertFalse(copy.exists && copy.isHittable, "the bar stayed after copying")
+        XCTAssertTrue(UIPasteboard.general.hasStrings, "nothing on the pasteboard")
+        shot("j44-copied")
+        audit("the selection bar")
+    }
+
+    /// A character's face (2.6.2, his note: the circle sat oddly high and was awkward to move). The circle is in the
+    /// middle of its area, a finger wide or more; the picture moves under it and settles back so the circle is always
+    /// full; a pinch zooms; «تم» gives a square cut no larger than 520.
+    func test45JourneyFaceCircle() {
+        app.terminate()
+        app.launchArguments += ["-JaleesRoute", "facecrop", "-JaleesSilent"]
+        app.launch()
+        let area = app.descendants(matching: .any)["face-crop"].firstMatch
+        guard area.waitForExistence(timeout: 15) else { shot("j45-no-crop"); XCTFail("the face circle did not open"); return }
+        sleep(2)
+        shot("j45-circle")
+        func state() -> (full: Bool, d: CGFloat, cx: CGFloat, cy: CGFloat) {
+            let v = (area.value as? String) ?? ""
+            let parts = v.split(separator: " ")
+            let d = CGFloat(Double(parts.first { $0.hasPrefix("d") }?.dropFirst() ?? "") ?? 0)
+            let c = (parts.first { $0.hasPrefix("c") }?.dropFirst() ?? "").split(separator: ",").map { CGFloat(Double($0) ?? 0) }
+            return (v.hasPrefix("full"), d, c.first ?? 0, c.count > 1 ? c[1] : 0)
+        }
+        let s0 = state()
+        let f = area.frame
+        XCTAssertTrue(s0.full, "the picture does not fill the circle when it opens")
+        XCTAssertGreaterThanOrEqual(s0.d, 200, "the circle is small (\(s0.d))")
+        XCTAssertEqual(s0.cx, f.width / 2, accuracy: 2, "the circle is not in the middle across")
+        XCTAssertEqual(s0.cy, f.height / 2, accuracy: 2, "the circle is not in the middle up and down (his note: it sat oddly high)")
+        XCTAssertTrue(f.minY > 40 && f.maxY < app.frame.maxY - 60, "the circle's area runs under the title or the button")
+        // the picture dragged far to one side: it settles back with the circle full
+        area.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
+        sleep(1)
+        XCTAssertTrue(state().full, "dragged away, the picture left part of the circle empty")
+        // a pinch out and in
+        area.pinch(withScale: 2.2, velocity: 2)
+        sleep(1)
+        XCTAssertTrue(state().full, "after zooming in, the circle is not full")
+        area.pinch(withScale: 0.3, velocity: -2)
+        sleep(1)
+        XCTAssertTrue(state().full, "zoomed out past the circle, the picture did not come back to fill it")
+        shot("j45-moved")
+        tap(button("تم"), "«تم»")
+        let result = app.staticTexts["face-result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 4), "«تم» gave nothing")
+        let size = result.label.split(separator: "x").compactMap { Int($0) }
+        XCTAssertEqual(size.count, 2, "the cut's size: \(result.label)")
+        if size.count == 2 {
+            XCTAssertEqual(size[0], size[1], "the cut is not square: \(result.label)")
+            XCTAssertLessThanOrEqual(size[0], 520, "the cut is larger than a face needs: \(result.label)")
+            XCTAssertGreaterThanOrEqual(size[0], 100, "the cut is tiny: \(result.label)")
+        }
+        shot("j45-cut")
+    }
+
+    /// «من النت» (2.6.2, his note): the search opens with the character's name typed; a long press on a small preview
+    /// says to open it first, a long press on a picture (even under something laid over it) takes it. A page of the
+    /// walk's own stands in for the search (the build machine's walk has no internet).
+    func test46JourneyPictureFromTheWeb() {
+        app.terminate()
+        app.launchArguments += ["-JaleesRoute", "webpic-local", "-JaleesSilent"]
+        app.launch()
+        let field = app.textFields["web-pic-query"]
+        guard field.waitForExistence(timeout: 15) else { shot("j46-no-picker"); XCTFail("«من النت» did not open"); return }
+        XCTAssertEqual(field.value as? String, "فانغ يوان القس المجنون", "the search is not the character's name")
+        sleep(3)
+        shot("j46-picker")
+        let page = app.webViews.firstMatch
+        XCTAssertTrue(page.exists, "no page in the picker")
+        // the small preview (90 points, 20 from the top-left of the page)
+        let pf = page.frame
+        page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 65, dy: 65)).press(forDuration: 1.0)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "مصغّرة")).firstMatch.waitForExistence(timeout: 3),
+                      "a small preview was taken as the picture")
+        // the big one, under a layer laid over it (the way image searches cover their pictures)
+        page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 170, dy: 130 + 150)).press(forDuration: 1.0)
+        let result = app.staticTexts["face-result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 6), "a long press on the picture gave nothing (page \(pf))")
+        XCTAssertEqual(result.label, "400x400", "the picture taken is not the one pressed")
+        shot("j46-taken")
     }
 
     /// A run of random steps from a fixed seed (the same run every build, so a fault can be walked again): tabs of both

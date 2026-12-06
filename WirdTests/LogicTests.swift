@@ -175,6 +175,11 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(ServerLink.normalized(" http://100.75.48.114:8790/ "), "http://100.75.48.114:8790")
         XCTAssertEqual(ServerLink.normalized("100.75.48.114:8790/novels"), "http://100.75.48.114:8790")
         XCTAssertEqual(ServerLink.normalized("https://jalees.example.com"), "https://jalees.example.com")
+        // a domain of its own is https (2.6.2); Tailscale and home names stay http on the server's port
+        XCTAssertEqual(ServerLink.normalized("jalees.example.com"), "https://jalees.example.com")
+        XCTAssertEqual(ServerLink.normalized("Jalees.Example.com/novels"), "https://jalees.example.com")
+        XCTAssertEqual(ServerLink.normalized("dell-server.tail1234.ts.net"), "http://dell-server.tail1234.ts.net:8790")
+        XCTAssertEqual(ServerLink.normalized("dell-server"), "http://dell-server:8790")
         XCTAssertEqual(ServerLink.normalized(""), "")
     }
 
@@ -377,5 +382,33 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Novels.mentionText("باي\u{00A0}\u{200F}تشينغ"), "باي تشينغ")
         XCTAssertEqual(Novels.mentionSource((num: 3, sure: false, server: false)), " (من الفصول اللي على جوالك)")
         XCTAssertEqual(Novels.mentionSource((num: 3, sure: true, server: true)), " (من أرشيف سيرفرك)")
+    }
+
+    /// NovelUpdates' words in Jalees's (2.6.2): its fields read in Arabic, the name matched however it is written, and
+    /// what it said kept with the novel and read back the same.
+    func testNovelUpdatesWordsAndStore() {
+        XCTAssertEqual(NUWords.status("2334 Chapters (Completed)"), "2334 فصل (مكتملة)")
+        XCTAssertEqual(NUWords.status("1 Volume (Ongoing)"), "1 مجلد (مستمرة)")
+        XCTAssertEqual(NUWords.type("Web Novel"), "رواية ويب")
+        XCTAssertEqual(NUWords.lang("Chinese"), "الصينية")
+        XCTAssertEqual(NUWords.yesNo("No"), "لا")
+        XCTAssertEqual(NUWords.yesNo("Yes (Wuxiaworld)"), "نعم")
+        XCTAssertEqual(NUWords.genre("Martial Arts"), "فنون قتالية")
+        XCTAssertEqual(NUWords.genre("Something New"), "Something New", "a genre it does not know stays as it is")
+        XCTAssertEqual(NUWords.number(1234567), "1,234,567")
+        XCTAssertEqual(NUStore.key("Reverend Insanity"), NUStore.key("reverend-insanity"))
+        XCTAssertNotEqual(NUStore.key("Reverend Insanity"), NUStore.key("Reverend Insanity 2"))
+        XCTAssertFalse(NUSection.when(0).contains { "٠١٢٣٤٥٦٧٨٩".contains($0) }, "the date is in Western digits")
+        let id = 987_654
+        NUStore.remove(id)
+        XCTAssertNil(NUStore.get(id))
+        var i = NUInfo(url: "https://www.novelupdates.com/series/reverend-insanity/", title: "Reverend Insanity")
+        i.names = ["Gu Zhen Ren", "蛊真人"]
+        i.rating = 4.5; i.votes = 12_345; i.readers = 60_000
+        i.related = [NUInfo.Link(title: "Reverend Insanity 2", url: "https://www.novelupdates.com/series/x/", note: "sequel")]
+        NUStore.save(i, novel: id)
+        XCTAssertEqual(NUStore.get(id), i)
+        NUStore.remove(id)
+        XCTAssertNil(NUStore.get(id))
     }
 }

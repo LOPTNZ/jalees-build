@@ -4,15 +4,16 @@ import SwiftUI
 import Combine
 import GameController
 
-/// The page's text view. It adds Jalees's own items to the system selection menu (تظليل، ملاحظة، للدفتر), before the
-/// system's own (نسخ، ترجمة، بحث…).
+/// The page's text view. A selection's actions are Jalees's own bar (SelectionBar, 2.6.2: the system's menu folded
+/// «نسخ» behind «›»), so the system's menu over the page is left empty and does not show.
 final class ReaderWebView: WKWebView {
     weak var owner: ReaderViewController?
 
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
-        guard let o = owner else { return }
-        builder.insertChild(o.selectionMenu(), atStartOfMenu: .root)
+        // the edit menu only: the iPad's menu bar (the main system) keeps its commands
+        guard owner != nil, builder.system != .main else { return }
+        builder.replaceChildren(ofMenu: .root) { _ in [] }
     }
 }
 
@@ -439,7 +440,16 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             jumpRow.semanticContentAttribute = bookRTL ? .forceRightToLeft : .forceLeftToRight
         case "sel":
             selecting = (o["on"] as? Bool) == true
-            if selecting { setChrome(false); closeOverlays() }
+            if !selecting {
+                selBar?.dismiss(); selBar = nil
+            } else if o["rect"] != nil {
+                // the handles rest: the bar over the words
+                showSelectionBar(rect(o["rect"]), inBook: (o["book"] as? Bool) == true)
+            } else if selBar == nil {
+                setChrome(false); closeOverlays()
+            }
+        case "selMove":
+            selBar?.stepAside()
         case "markTap":
             openMarkBar(id: o["id"] as? String ?? "", chapter: NovelBridge.num(o["ch"]), rect: rect(o["rect"]))
         case "drop":
@@ -745,6 +755,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             UIView.animate(withDuration: 0.16) { self.bottomPill.alpha = self.chromeShown ? 1 : 0 }
         }
         markBar?.removeFromSuperview(); markBar = nil
+        selBar?.removeFromSuperview(); selBar = nil
     }
 
     /// Two fingers resize the text, as in Apple Books; the size is kept with the theme.
@@ -793,39 +804,108 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
 
     // MARK: highlights and the notebook, from the selection
 
-    func selectionMenu() -> UIMenu {
+    // MARK: the selection bar (2.6.2, his note: nothing folded, pages to swipe between, copy first, read aloud last)
+
+    private var selBar: SelectionBar?
+    private var translateHost: UIViewController?
+
+    /// The bar's pages. In the chapter's text: what is used most first, looking up and sending next, then the picture
+    /// card, his named colours (معلومة، مضحك…) and «اقرأ من هنا». Elsewhere (a comment): copying, looking up, sending.
+    func selectionPages(inBook: Bool) -> [[SelectionBar.Item]] {
+        typealias I = SelectionBar.Item
+        var look: [I] = [I(id: "lookup", symbol: "text.book.closed", title: "المعجم")]
+        if #available(iOS 17.4, *) { look.append(I(id: "translate", symbol: "translate", title: "ترجمة")) }
+        look += [I(id: "web", symbol: "globe", title: "الويب"), I(id: "share", symbol: "square.and.arrow.up", title: "مشاركة")]
+        guard inBook else { return [[I(id: "copy", symbol: "doc.on.doc", title: "نسخ")] + look] }
         let color = MarkBar.colors.first { $0.id == lastColor } ?? MarkBar.colors[0]
-        let hl = UIAction(title: "تظليل".tr, image: UIImage(systemName: "highlighter")?.withTintColor(color.ui, renderingMode: .alwaysOriginal)) { [weak self] _ in self?.fromSelection("highlight") }
-        let note = UIAction(title: "ملاحظة".tr, image: UIImage(systemName: "note.text")) { [weak self] _ in self?.fromSelection("note") }
-        // the notebook's kinds; then his named colours (معلومة، مضحك، تلميح…), the categories of the notebook's «تظليلات»
-        var kept: [UIMenuElement] = NoteKind.allCases.map { k -> UIMenuElement in
-            UIAction(title: k.name.tr, image: UIImage(systemName: k.symbol)) { [weak self] _ in self?.fromSelection(k.rawValue) }
-        }
-        let named = MarkBar.colors.compactMap { c -> UIAction? in
+        let first: [I] = [
+            I(id: "highlight", symbol: "highlighter", title: "تظليل", tint: color.ui),
+            I(id: "copy", symbol: "doc.on.doc", title: "نسخ"),
+            I(id: "note", symbol: "note.text", title: "ملاحظة"),
+            I(id: "notebook", symbol: "book.closed", title: "للدفتر"),
+            I(id: "replace", symbol: "character.cursor.ibeam", title: "استبدال")
+        ]
+        var last: [I] = [I(id: "card", symbol: "photo", title: "بطاقة صورة")]
+        for c in MarkBar.colors {
             let n = (labelNames[c.id] ?? "").trimmingCharacters(in: .whitespaces)
-            guard !n.isEmpty else { return nil }
-            return UIAction(title: n, image: UIImage(systemName: "circle.fill")?.withTintColor(c.ui, renderingMode: .alwaysOriginal)) { [weak self] _ in
-                self?.fromSelection("color:" + c.id)
-            }
+            if !n.isEmpty { last.append(I(id: "color:" + c.id, symbol: "circle.fill", title: n, tint: c.ui)) }
         }
-        if !named.isEmpty { kept.append(UIMenu(title: "تظليل باسم".tr, options: .displayInline, children: named)) }
-        let nb = UIMenu(title: "للدفتر".tr, image: UIImage(systemName: "book.closed"), children: kept)
-        let aloud = UIAction(title: "اقرأ من هنا".tr, image: UIImage(systemName: "speaker.wave.2")) { [weak self] _ in
-            self?.ask("JR.selection()") { v in
-                guard let self = self, let s = v as? [String: Any], let i = self.chapters.firstIndex(where: { $0.id == NovelBridge.num(s["ch"]) }) else { return }
-                self.call("JR.clearSelection()")
-                self.startReadAloud(chapter: i, para: NovelBridge.num(s["p"]))
-            }
+        last.append(I(id: "aloud", symbol: "speaker.wave.2", title: "اقرأ من هنا"))
+        let tail = stride(from: 0, to: last.count, by: 5).map { Array(last[$0..<min($0 + 5, last.count)]) }
+        return [first, look] + tail
+    }
+
+    private func showSelectionBar(_ r: CGRect, inBook: Bool) {
+        if let b = selBar, b.inBook == inBook {
+            b.place(near: r, in: view)
+            return
         }
-        // a name the translation spells its own way: this novel's rules, with the word's rule started
-        let replace = UIAction(title: "استبدال الكلمة".tr, image: UIImage(systemName: "character.cursor.ibeam")) { [weak self] _ in
-            self?.ask("JR.selection()") { v in
-                guard let self = self, let s = v as? [String: Any], let text = s["text"] as? String else { return }
-                self.call("JR.clearSelection()")
+        closeOverlays()
+        setChrome(false)
+        let kinds = NoteKind.allCases.map { SelectionBar.Item(id: "kind:" + $0.rawValue, symbol: $0.symbol, title: $0.name) }
+        let b = SelectionBar(pages: selectionPages(inBook: inBook), kinds: kinds, inBook: inBook,
+                             rtl: view.effectiveUserInterfaceLayoutDirection == .rightToLeft) { [weak self] id in self?.selectionDo(id) }
+        selBar = b
+        b.place(near: r, in: view)
+    }
+
+    /// One of the bar's actions on the selected words.
+    private func selectionDo(_ id: String) {
+        selBar?.dismiss(); selBar = nil
+        if id == "highlight" || id == "note" || id.hasPrefix("color:") { fromSelection(id); return }
+        if id.hasPrefix("kind:") { fromSelection(String(id.dropFirst(5))); return }
+        ask("JR.selWords()") { [weak self] v in
+            guard let self = self, let s = v as? [String: Any], let text = s["text"] as? String, !text.isEmpty else { return }
+            let r = self.rect(s["rect"])
+            self.call("JR.clearSelection()")
+            switch id {
+            case "copy":
+                UIPasteboard.general.string = text
+                self.toast("انتسخ النص")
+            case "replace":
+                // a name the translation spells its own way: this novel's rules, with the word's rule started
                 self.openRules(seed: String(text.prefix(60)))
+            case "lookup":
+                self.presentOnTop(UIReferenceLibraryViewController(term: String(text.prefix(200))))
+            case "translate":
+                self.translate(text, near: r)
+            case "web":
+                var q = URLComponents(string: "https://www.google.com/search")!
+                q.queryItems = [URLQueryItem(name: "q", value: String(text.prefix(300)))]
+                if let u = q.url?.absoluteString { NovelBridge.openSite(u) }
+            case "share":
+                self.shareQuote(text, chapter: (s["chLabel"] as? String) ?? "")
+            case "card":
+                self.passageCard(s)
+            case "aloud":
+                guard let i = self.chapters.firstIndex(where: { $0.id == NovelBridge.num(s["ch"]) }) else { return }
+                self.startReadAloud(chapter: i, para: NovelBridge.num(s["p"]))
+            default:
+                break
             }
         }
-        return UIMenu(title: "", options: .displayInline, children: [hl, note, nb, aloud, replace])
+    }
+
+    /// «ترجمة»: the system's translation card, anchored at the words (iOS 17.4 and later).
+    private func translate(_ text: String, near r: CGRect) {
+        guard #available(iOS 17.4, *) else { return }
+        dropTranslateHost()
+        let h = UIHostingController(rootView: TranslateAnchor(text: text) { [weak self] in self?.dropTranslateHost() })
+        h.view.backgroundColor = .clear
+        h.view.isUserInteractionEnabled = false
+        h.view.frame = r.width > 0 && r.height > 0 ? r : CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        addChild(h)
+        view.addSubview(h.view)
+        h.didMove(toParent: self)
+        translateHost = h
+    }
+
+    private func dropTranslateHost() {
+        guard let h = translateHost else { return }
+        translateHost = nil
+        h.willMove(toParent: nil)
+        h.view.removeFromSuperview()
+        h.removeFromParent()
     }
 
     /// «الفصل من مصدر ثاني»: this chapter again from a backup source, kept as its text (س56).

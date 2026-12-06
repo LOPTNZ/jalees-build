@@ -101,6 +101,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.abdullah.wird.reader
         PRODUCT_NAME: Wird
+        OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "Translation"]
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:

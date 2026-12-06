@@ -7,6 +7,8 @@ import PhotosUI
 struct PhotoTarget: Identifiable {
     let id = UUID()
     let kind: String
+    /// what «من النت» searches for (a character's face: its name and its book's)
+    var query: String = ""
 }
 
 /// «من صورك أو بالكاميرا»: a small sheet with both ways.
@@ -16,6 +18,7 @@ struct ImageSource: View {
     @Environment(\.look) private var L
     @State private var item: PhotosPickerItem?
     @State private var camera = false
+    @State private var web = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -27,10 +30,20 @@ struct ImageSource: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button { camera = true } label: { Label("بالكاميرا", systemImage: "camera").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L))
             }
+            // a character's face from an image search, without leaving Jalees (2.6.2, his note)
+            if target.kind == "photo" {
+                Button { web = true } label: { Label("من النت", systemImage: "globe").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L))
+            }
             Button("إلغاء") { done(nil) }.font(JFont.body(15)).foregroundStyle(Color(L.ink2))
         }
         .padding(20)
-        .presentationDetents([.height(250)])
+        .presentationDetents([.height(target.kind == "photo" ? 310 : 250)])
+        .sheet(isPresented: $web) {
+            // the picture goes on to the face circle (this sheet and the search close together)
+            WebImagePicker(query: target.query) { img in
+                if let i = img { done(i) } else { web = false }
+            }
+        }
         .onChange(of: item) { it in
             guard let it = it else { return }
             Task {
@@ -117,6 +130,14 @@ struct CropView: View {
     private var title: String { ["spine": "قص الكعب", "photo": "حدد مكان الوجه", "ocr": "حدد النص"][request.kind] ?? "قص الغلاف" }
 
     var body: some View {
+        if request.kind == "photo" {
+            FaceCropView(image: request.image, done: done)
+        } else {
+            framed
+        }
+    }
+
+    private var framed: some View {
         VStack(spacing: 14) {
             HStack {
                 Button { done(nil) } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 40, height: 40) }

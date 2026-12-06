@@ -11,13 +11,20 @@ enum ServerLink {
         set { DB.shared.set("server.url", normalized(newValue)) }
     }
 
-    /// What was typed, as an address the app can use: http:// added when missing, the server's port (8790) when none
-    /// is given, and nothing after it («100.75.48.114» → «http://100.75.48.114:8790»).
+    /// What was typed, as an address the app can use: an address on Tailscale or the home network gets http:// and the
+    /// server's port (8790) when none is given («100.75.48.114» → «http://100.75.48.114:8790»); a domain of its own gets
+    /// https:// («jalees.example.com» → «https://jalees.example.com», 2.6.2: ready for the domain); nothing after it.
     static func normalized(_ s: String) -> String {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !t.isEmpty else { return "" }
-        if !t.contains("://") { t = "http://" + t }
+        if !t.contains("://") {
+            let host = String(t.split(separator: "/").first ?? "").split(separator: ":").first.map(String.init)?.lowercased() ?? ""
+            let near = host.split(separator: ".").allSatisfy { Int($0) != nil } || host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".ts.net") || !host.contains(".")
+            t = (near ? "http://" : "https://") + t
+        }
         guard var c = URLComponents(string: t), let host = c.host, !host.isEmpty else { return t }
+        c.host = host.lowercased()
+        c.scheme = c.scheme?.lowercased()
         if c.port == nil && c.scheme == "http" { c.port = 8790 }
         c.path = ""
         c.query = nil

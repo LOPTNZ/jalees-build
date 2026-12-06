@@ -203,6 +203,8 @@ struct ItemForm: View {
     @State private var askLeave = false
     @State private var askDelete = false
     @State private var photo: PhotoTarget?
+    /// the crop to open once the picture's sheet has closed
+    @State private var nextCrop: CropRequest?
     @State private var crop: CropRequest?
     @State private var ocrSource: PhotoTarget?
 
@@ -265,10 +267,12 @@ struct ItemForm: View {
             Button("حذف", role: .destructive) { m.delete(); dismiss() }
             Button("إلغاء", role: .cancel) {}
         }
-        .sheet(item: $photo) { t in
+        // the crop opens once the sheet has gone (a timer could ask for it while the sheets were still closing, and it
+        // was lost: a picture from the web closes two sheets)
+        .sheet(item: $photo, onDismiss: { if let c = nextCrop { nextCrop = nil; crop = c } }) { t in
             ImageSource(target: t) { img in
+                if let i = img { nextCrop = CropRequest(image: i, kind: t.kind) }
                 photo = nil
-                if let i = img { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { crop = CropRequest(image: i, kind: t.kind) } }
             }
         }
         .fullScreenCover(item: $crop) { r in
@@ -279,10 +283,10 @@ struct ItemForm: View {
                 if r.kind == "ocr" { pendingOCR = i } else { m.setPicture(i) }
             }
         }
-        .sheet(item: $ocrSource) { t in
+        .sheet(item: $ocrSource, onDismiss: { if let c = nextCrop { nextCrop = nil; crop = c } }) { t in
             ImageSource(target: t) { img in
+                if let i = img { nextCrop = CropRequest(image: i, kind: "ocr") }
                 ocrSource = nil
-                if let i = img { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { crop = CropRequest(image: i, kind: "ocr") } }
             }
         }
         .confirmationDialog("الصورة", isPresented: Binding(get: { pendingOCR != nil && crop == nil }, set: { if !$0 { pendingOCR = nil } })) {
@@ -402,7 +406,11 @@ struct ItemForm: View {
 
     @ViewBuilder private var character: some View {
         HStack(spacing: 14) {
-            Button { photo = PhotoTarget(kind: "photo") } label: { Avatar(name: m.x.str("name"), photo: m.x.optStr("photo"), size: 72) }.buttonStyle(.plain)
+            Button { photo = PhotoTarget(kind: "photo", query: [m.x.str("name"), m.book?.title ?? ""].filter { !$0.isEmpty }.joined(separator: " ")) } label: {
+                Avatar(name: m.x.str("name"), photo: m.x.optStr("photo"), size: 72)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(m.x.optStr("photo") == nil ? "أضف صورة" : "غيّر الصورة")
             VStack(alignment: .leading, spacing: 6) { JLabel(text: "الاسم *"); box(m.str("name")) }
         }
         if let p = m.x.optStr("photo"), let i = Library.shared.image(p) {

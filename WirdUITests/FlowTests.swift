@@ -592,8 +592,19 @@ final class FlowTests: XCTestCase {
             sleep(1)
             if tap(buttonStarting("قواعد الاستبدال"), "the rules' row") {
                 sleep(1)
-                tap(buttonStarting("حذف القاعدة"), "delete the rule")
+                shot("ui65b-rules-list")
+                // 2.6.2: each rule is one line («اخر ← زمرد») that opens to edit; a lone rule opens by itself
+                let delete = buttonStarting("حذف القاعدة")
+                if !delete.waitForExistence(timeout: 2) {
+                    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "زمرد")).firstMatch
+                    XCTAssertTrue(row.waitForExistence(timeout: 3), "the new rule is not a line in the list (newest first)")
+                    if row.exists { XCTAssertLessThan(row.frame.minY, app.frame.height * 0.6, "the newest rule is not near the top") }
+                    tap(row, "the rule's line")
+                    sleep(1)
+                }
+                tap(delete, "delete the rule")
                 sleep(1)
+                XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "زمرد")).firstMatch.exists, "the rule stayed after deleting it")
                 tap(button("تم"), "done")
             }
         }
@@ -766,7 +777,8 @@ final class FlowTests: XCTestCase {
         let at = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
         at.press(forDuration: 1.3)
         sleep(2)
-        let toNotebook = app.menuItems["للدفتر"].firstMatch
+        // (2.6.2: the selection's actions are Jalees's own bar, «للدفتر» on its first page)
+        let toNotebook = app.buttons["sel-notebook"]
         if !toNotebook.waitForExistence(timeout: 4) {
             web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
             sleep(2)
@@ -777,7 +789,7 @@ final class FlowTests: XCTestCase {
         if toNotebook.waitForExistence(timeout: 5) {
             toNotebook.tap()
             sleep(1)
-            let word = app.buttons["كلمة"].firstMatch.exists ? app.buttons["كلمة"].firstMatch : app.menuItems["كلمة"].firstMatch
+            let word = app.buttons["sel-kind:word"]
             if tap(word, "as a word") {
                 sleep(2)
                 shot("ui81-word-form-from-reader")
@@ -785,8 +797,7 @@ final class FlowTests: XCTestCase {
                 sleep(2)
             }
         } else {
-            // the system's menu may show the app's items behind «›»
-            XCTExpectFailure("the selection menu's items were not found", strict: false) { XCTFail("no «للدفتر» in the selection menu") }
+            XCTFail("no «للدفتر» on the selection bar")
         }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(1)
@@ -852,7 +863,7 @@ final class FlowTests: XCTestCase {
         let at = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
         at.press(forDuration: 1.3)
         sleep(2)
-        let noteItem = app.menuItems["ملاحظة"].firstMatch
+        let noteItem = app.buttons["sel-note"]
         if !noteItem.waitForExistence(timeout: 4) {
             web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
             sleep(2)
@@ -860,7 +871,7 @@ final class FlowTests: XCTestCase {
             sleep(2)
         }
         guard noteItem.waitForExistence(timeout: 5) else {
-            XCTExpectFailure("the selection menu's items were not found", strict: false) { XCTFail("no «ملاحظة» in the selection menu") }
+            XCTFail("no «ملاحظة» on the selection bar")
             return
         }
         noteItem.tap()

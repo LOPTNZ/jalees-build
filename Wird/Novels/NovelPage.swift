@@ -644,6 +644,8 @@ struct NovelPageView: View {
     @ViewBuilder private var aboutPart: some View {
         if !model.novel.summary.isEmpty { summary }
         details
+        // what NovelUpdates says about it, kept with it (2.6.2, his note: the information here, not a link)
+        if !model.isBook && model.novel.source != "epub" && model.novel.source != "sample" { NUSection(novel: model.novel) }
         if model.novel.source != "epub" && model.novel.source != "sample" { sourcesSection }
     }
 

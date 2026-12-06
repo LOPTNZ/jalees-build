@@ -1,6 +1,6 @@
 /* The reading surface. Native code owns every control and calls JR.*; this page lays out chapter text and talks back
    through the "reader" message handler:
-   {t:'ready'} {t:'loaded',id} {t:'pos',id,p,o,frac,left,end,top} {t:'tap',x,y} {t:'sel',on,rect}
+   {t:'ready'} {t:'loaded',id} {t:'pos',id,p,o,frac,left,end,top} {t:'tap',x,y} {t:'sel',on,rect,book} {t:'selMove'}
    {t:'act',a,id} {t:'need',dir,id} {t:'markTap',id,ch,rect} {t:'page',i,n}
 
    Highlight offsets count characters of the paragraph's text without tatweel (ـ), so they stay valid whether the
@@ -473,7 +473,8 @@
   }
   function paraOf(node) { var el = node.nodeType === 1 ? node : node.parentElement; return el && el.closest ? el.closest('.body p') : null; }
   /* the selected text as a highlight-to-be: {ch, chLabel, p, s, pe, e, text, rect} */
-  JR.selection = function () {
+  /* asIs: the selected words only (to copy, look up, share), not widened to a highlight under them */
+  JR.selection = function (asIs) {
     var sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
     var r = sel.getRangeAt(0), a = paraOf(r.startContainer), b = paraOf(r.endContainer);
     if (!a) return null; if (!b) b = a;
@@ -492,7 +493,7 @@
     var rc = r.getBoundingClientRect();
     var out = { ch: sec.id, chLabel: sec.ch.label, p: p, s: s, pe: pe, e: e, rect: { x: rc.left, y: rc.top, w: rc.width, h: rc.height } };
     /* an existing highlight under the selection grows to cover both, and any other one it touches goes */
-    var over = (marks[sec.id] || []).filter(function (m) { return before(m.p, m.s, out.pe, out.e) && before(out.p, out.s, m.pe == null ? m.p : m.pe, m.e); });
+    var over = asIs ? [] : (marks[sec.id] || []).filter(function (m) { return before(m.p, m.s, out.pe, out.e) && before(out.p, out.s, m.pe == null ? m.p : m.pe, m.e); });
     if (over.length) {
       var m0 = over[0];
       over.forEach(function (m) {
@@ -514,6 +515,15 @@
     for (var i = p; i <= pe; i++) { var t = plain(sec.text[i]); parts.push(t.slice(i === p ? s : 0, i === pe ? e : t.length)); }
     return parts.join('\n').replace(//g, '').trim();   // footnote markers are not part of the quoted words
   }
+  /* the selected words as they are, for copying, looking up, translating, sharing: the book's own text in the chapter
+     (whole words, without the footnote markers or the joiners Jalees adds), the page's text elsewhere (a comment) */
+  JR.selWords = function () {
+    var o = JR.selection(true);
+    if (o) return o;
+    var s = window.getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return null;
+    var rc = s.getRangeAt(0).getBoundingClientRect();
+    return { text: s.toString().replace(/‍/g, '').trim(), rect: { x: rc.left, y: rc.top, w: rc.width, h: rc.height } };
+  };
   JR.clearSelection = function () { var s = window.getSelection(); if (s) s.removeAllRanges(); return 1; };
   /* the sentence around a selection, for a word's example */
   JR.sentence = function () {
@@ -872,12 +882,29 @@
     post({ t: 'tap', x: +(e.clientX / window.innerWidth).toFixed(3), y: +(e.clientY / window.innerHeight).toFixed(3),
            pid: tsec ? +tsec.getAttribute('data-id') : null, pp: tp ? +tp.getAttribute('data-i') : null });
   });
+  /* the selection (2.6.2): Jalees's own bar shows over it, so the page says where the words are once the handles
+     rest; while they are dragged (or the page scrolls) the bar steps aside ({t:'selMove'}) */
+  var selTimer = 0, selShown = false;
+  function selSoon(wait) {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(function () {
+      var s = window.getSelection(); if (!selOn || !s || s.isCollapsed || !s.rangeCount) return;
+      var r = s.getRangeAt(0), rc = r.getBoundingClientRect();
+      selShown = true;
+      post({ t: 'sel', on: true, book: !!paraOf(r.startContainer), rect: { x: rc.left, y: rc.top, w: rc.width, h: rc.height } });
+    }, wait);
+  }
+  function selAside() { if (selShown) { selShown = false; post({ t: 'selMove' }); } }
   document.addEventListener('selectionchange', function () {
     var s = window.getSelection && window.getSelection(), on = !!(s && !s.isCollapsed);
-    if (on !== selOn) { selOn = on; post({ t: 'sel', on: on }); }
+    if (!on) { clearTimeout(selTimer); selShown = false; if (selOn) { selOn = false; post({ t: 'sel', on: false }); } return; }
+    if (!selOn) { selOn = true; post({ t: 'sel', on: true }); } else selAside();
+    selSoon(280);
   });
+  window.addEventListener('scroll', function () { if (selOn) { selAside(); selSoon(350); } }, { passive: true });
   window.addEventListener('resize', function () {
     report(true);
+    if (selOn) { selAside(); selSoon(350); }
     if (guide) { guide.y = Math.min(guide.y, window.innerHeight - 60); guideRefresh(true); setTimeout(function () { guideRefresh(true); }, 250); }
   });
 

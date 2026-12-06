@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 
 /// Screens for pictures and checks on the simulator. Launch with `-JaleesRoute <route>`:
 /// `tab-<tab>` (a tab: library, notebook, progress, settings, browse, updates, downloads, history), `notebook-home`,
@@ -125,6 +126,12 @@ enum DebugRoute {
                 Router.shared.select(.library)
                 try? await Task.sleep(nanoseconds: 900_000_000)
                 NotificationCenter.default.post(name: .libraryAdd, object: route == "addnovel" ? "novel" : "menu")
+            } else if route == "webpic" || route == "webpic-local" {
+                // «من النت» (2.6.2): the search with a character's name; -local: a page of the walk's own with a picture
+                if let h = NovelBridge.host { NovelBridge.top(h).present(UIHostingController(rootView: WebPicCheck(local: route == "webpic-local")), animated: true) }
+            } else if route == "facecrop" {
+                // «حدد مكان الوجه» (2.6.2) on a drawn picture, wider than tall; «تم» shows the cut and its size
+                if let h = NovelBridge.host { NovelBridge.top(h).present(UIHostingController(rootView: FaceCropCheck()), animated: true) }
             } else if route == "multi" {
                 Flows.multiAdd()
             } else if route == "shelfedit" {
@@ -312,5 +319,76 @@ enum DebugRoute {
         if !n.book.isEmpty, Library.shared.state.book(n.book) != nil { return n.book }
         return NovelLibrary.ensureBook(["id": n.id, "title": n.title, "author": n.author, "url": n.url, "site": n.source,
                                         "total": n.total, "complete": n.complete, "translator": n.translator, "genres": n.genres])
+    }
+}
+
+/// The face circle on a drawn picture for the walk (route facecrop): after «تم», the cut picture and its size.
+struct FaceCropCheck: View {
+    @State private var cut: UIImage?
+    @State private var cancelled = false
+    private static let picture: UIImage = {
+        let size = CGSize(width: 900, height: 600)
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: f).image { c in
+            UIColor(hex: "#2f6b5f").setFill(); c.fill(CGRect(origin: .zero, size: size))
+            UIColor(hex: "#f0ae48").setFill(); c.cgContext.fillEllipse(in: CGRect(x: 520, y: 140, width: 220, height: 280))
+            UIColor(hex: "#16211e").setFill()
+            c.cgContext.fillEllipse(in: CGRect(x: 575, y: 230, width: 30, height: 22))
+            c.cgContext.fillEllipse(in: CGRect(x: 655, y: 230, width: 30, height: 22))
+        }
+    }()
+
+    var body: some View {
+        if let i = cut {
+            VStack(spacing: 16) {
+                Image(uiImage: i).resizable().scaledToFill().frame(width: 160, height: 160).clipShape(Circle())
+                Text(verbatim: "\(Int(i.size.width))x\(Int(i.size.height))").accessibilityIdentifier("face-result")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black)
+        } else if cancelled {
+            Text(verbatim: "cancelled").accessibilityIdentifier("face-result")
+        } else {
+            FaceCropView(image: Self.picture) { img in if let i = img { cut = i } else { cancelled = true } }
+        }
+    }
+}
+
+/// «من النت» for the walk (routes webpic, webpic-local): the picture a long press gives, and its size.
+struct WebPicCheck: View {
+    let local: Bool
+    @State private var got: UIImage?
+    @State private var cancelled = false
+    /// a page with a 400-point picture and a 90-point one (a result's preview), drawn here
+    private static let page: String = {
+        func png(_ side: CGFloat, _ hex: String) -> String {
+            let f = UIGraphicsImageRendererFormat()
+            f.scale = 1
+            let img = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: f).image { c in
+                UIColor(hex: hex).setFill(); c.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            }
+            return img.pngData()?.base64EncodedString() ?? ""
+        }
+        return """
+        <html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+        <body style="margin:0;background:#111">
+        <img id="small" src="data:image/png;base64,\(png(90, "#a98bf0"))" style="display:block;width:90px;height:90px;margin:20px">
+        <div style="position:relative;width:300px;height:300px;margin:20px">
+        <img id="big" src="data:image/png;base64,\(png(400, "#f0ae48"))" style="width:300px;height:300px">
+        <div style="position:absolute;inset:0"></div>
+        </div></body></html>
+        """
+    }()
+
+    var body: some View {
+        if let i = got {
+            Text(verbatim: "\(Int(i.size.width))x\(Int(i.size.height))").accessibilityIdentifier("face-result")
+        } else if cancelled {
+            Text(verbatim: "cancelled").accessibilityIdentifier("face-result")
+        } else {
+            WebImagePicker(query: "فانغ يوان القس المجنون", testPage: local ? Self.page : nil) { img in
+                if let i = img { got = i } else { cancelled = true }
+            }
+        }
     }
 }

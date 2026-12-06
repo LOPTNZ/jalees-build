@@ -94,6 +94,8 @@
           return src ? encodeURI(decodeURI(abs(src, url))) : '';
         })(),
         summary: txt(syn).slice(0, 4000), status: info['الحالة'] || '', total: count, listPages: list, rows: this.list(doc, url),
+        /* its English names under the Arabic one («Reverend Insanity | Master of GU»): NovelUpdates is searched by them */
+        alt: txt(doc.querySelector('.kol-series-editorial__alt-title')),
         translator: Array.prototype.map.call(doc.querySelectorAll('.kol-series-translators__label strong'), txt).filter(Boolean).slice(0, 4).join('، '),
         genres: Array.prototype.map.call(doc.querySelectorAll('a[href*="/genre/"]'), txt).filter(function (g, i, all) { return g && all.indexOf(g) === i; }).slice(0, 10)
       };
