@@ -575,7 +575,7 @@ struct NovelPageView: View {
                 JActionTile(icon: "textformat.alt", title: "قواعد الاستبدال") { model.rules = true }
             }
             JActionTile(icon: "pencil", title: "تعديل المعلومات") { model.edit() }
-            JActionTile(icon: "doc.richtext", title: "ملخص الكتاب") { Flows.summary(model.bookID) }
+            JActionTile(icon: "doc.richtext", title: model.isBook ? "ملخص الكتاب" : "ملخص الرواية") { Flows.summary(model.bookID) }
             if model.isEpub {
                 // an EPUB you added is already a file: nothing to export
             } else if model.isBook {

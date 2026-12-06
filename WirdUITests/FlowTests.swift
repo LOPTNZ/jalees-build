@@ -279,8 +279,10 @@ final class FlowTests: XCTestCase {
         sleep(2)
         // 2.5.1 (his note): the book card and the PDF summary are one «ملخص الكتاب», kept as a PDF or as pictures
         XCTAssertFalse(buttonStarting("بطاقة الكتاب").exists, "the card is no longer a separate option")
-        reveal(buttonStarting("ملخص الكتاب"))
-        if tap(buttonStarting("ملخص الكتاب"), "book summary") {
+        // (a web novel's page says «ملخص الرواية», 2.6.2)
+        let summary = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "ملخص الكتاب", "ملخص الرواية")).firstMatch
+        reveal(summary)
+        if tap(summary, "book summary") {
             sleep(3)
             shot("ui25e-pdf")
             XCTAssertTrue(button("صور").exists, "the summary can be kept as pictures")
@@ -1299,6 +1301,8 @@ final class FlowTests: XCTestCase {
         }
         sleep(3)
         shot("ui128-carousel-after-removal")
+        // the app's own look at itself: the carousel draws the library's list, nothing points at the book just gone
+        audit("the carousel right after «حذف من المكتبة»")
         XCTAssertTrue(car.waitForExistence(timeout: 4), "back on the carousel")
         XCTAssertTrue(words.firstMatch.waitForExistence(timeout: 4), "a book in the middle with its words after the removal (an empty place had none)")
         car.swipeLeft()

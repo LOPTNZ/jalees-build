@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import QuartzCore
+import Combine
 
 /// The carousel's position, moved by a spring (02-library.js: stiffness 240, damping 2√k·0.96), so a flick glides and
 /// settles on a book the way the web app's did.
@@ -26,6 +27,26 @@ final class CarouselState: NSObject, ObservableObject {
 
     var count: Int { ids.count }
     var wraps: Bool { count >= 3 }
+
+    /// A book gone from the library leaves the carousel at once, whatever the screen is doing (2.6.2, build 109's walk
+    /// and his note before it: after «حذف من المكتبة» from a book's page the removed book stayed in the middle, with no
+    /// words under it, until a swipe; the carousel only heard of the change when the library's screen was drawn again).
+    private var gone: AnyCancellable?
+
+    override init() {
+        super.init()
+        gone = Library.shared.$state
+            .map { Set($0.books.map(\.id)) }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] alive in self?.drop(notIn: alive) }
+    }
+
+    private func drop(notIn alive: Set<String>) {
+        guard ids.contains(where: { !alive.contains($0) }) else { return }
+        NSLog("jalees carousel: %d gone from the library", ids.filter { !alive.contains($0) }.count)
+        setBooks(ids.filter { alive.contains($0) }, start: Library.shared.state.lastBookId())
+    }
 
     /// The books shown; keeps the one in the middle if it is still there, else starts at the last one read. A book asked
     /// for with `focus` (just added) comes to the middle as soon as it is in the list.
@@ -448,6 +469,9 @@ private struct CarouselStage: View {
         let tilt = flow ? min(12, max(-12, -car.vel * 4)) : 0
         // every card is placed first, then drawn in depth order (the middle one last, on top)
         // positions come from the carousel's own list, so a card and the words under it always agree
+        // (a book gone from the library is never drawn, even before the carousel's list has caught up)
+        let alive = Set(Library.shared.state.books.map(\.id))
+        let books = self.books.filter { alive.contains($0.id) }
         let listed = books.map(\.id)
         if listed != car.ids {
             // out of step with the library (a book gone or come while the list was not looked at): the carousel takes

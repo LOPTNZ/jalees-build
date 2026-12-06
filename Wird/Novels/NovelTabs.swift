@@ -924,19 +924,21 @@ struct DownloadsTab: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(r.str("title")).font(JFont.body(16, .semibold)).foregroundStyle(Color(look.ink)).lineLimit(2).multilineTextAlignment(.leading)
                     bar(saved, total)
-                    Text("محفوظ \(saved) من \(total)")
-                        .font(JFont.body(12.5)).foregroundStyle(Color(look.ink2)).monospacedDigit()
+                    // one line: what is saved and its size (a whole novel says so); a download still going under it
                     HStack(spacing: 6) {
-                        if waitingHere > 0 {
-                            Label("يحمّل · باقي \(waitingHere)", systemImage: "arrow.down.circle").foregroundStyle(Color(look.primary))
-                            Text("·").foregroundStyle(Color(look.ink2))
-                        } else if saved >= total && total > 0 {
+                        if saved >= total && total > 0 {
                             Label("كلها على جوالك", systemImage: "checkmark.circle.fill").foregroundStyle(Color(look.primary))
-                            Text("·").foregroundStyle(Color(look.ink2))
+                        } else {
+                            Text("محفوظ \(saved) من \(total)").foregroundStyle(Color(look.ink2))
                         }
-                        Text(NovelOffline.size(r.int("bytes"))).foregroundStyle(Color(look.ink2)).monospacedDigit()
+                        Text("·").foregroundStyle(Color(look.ink2))
+                        Text(NovelOffline.size(r.int("bytes"))).foregroundStyle(Color(look.ink2))
                     }
-                    .font(JFont.body(12.5)).lineLimit(1)
+                    .font(JFont.body(12.5)).monospacedDigit().lineLimit(1)
+                    if waitingHere > 0 {
+                        Label("يحمّل · باقي \(waitingHere)", systemImage: "arrow.down.circle")
+                            .font(JFont.body(12.5)).foregroundStyle(Color(look.primary)).monospacedDigit()
+                    }
                     if book == nil {
                         Text("مو في مكتبتك").font(JFont.body(11.5, .medium)).foregroundStyle(Color(look.ink2))
                             .padding(.horizontal, 8).padding(.vertical, 3)

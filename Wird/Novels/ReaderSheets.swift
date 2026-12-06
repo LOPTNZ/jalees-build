@@ -518,33 +518,46 @@ struct ReplaceRulesView: View {
     // MARK: one rule: its line, and its editor when open
 
     /// «الكلمة ← تصير», how many family words, whether it is off; a tap opens it, a swipe deletes it
-    private func header(_ rid: String) -> some View {
+    /// Closed: the rule in one line, a tap opens it. Open: that same line is its two fields (it showed the words twice,
+    /// once as the line and again as the fields under it), with the arrow that closes it.
+    @ViewBuilder private func header(_ rid: String) -> some View {
         let r = rule(rid) ?? ReplaceRule()
-        return Button { withAnimation(.easeOut(duration: 0.2)) { openID = openID == rid ? nil : rid } } label: {
-            HStack(spacing: 8) {
-                Text(r.from.isEmpty ? "كلمة جديدة" : r.from).foregroundStyle(r.on ? .primary : .secondary).lineLimit(1)
-                Image(systemName: "arrow.left").font(.caption).foregroundStyle(.secondary)
-                Text(r.to.isEmpty ? "—" : r.to).foregroundStyle(r.on ? Color.accentColor : .secondary).lineLimit(1)
-                Spacer(minLength: 4)
-                if !r.more.isEmpty { Text(verbatim: "+\(r.more.count)").font(.caption).foregroundStyle(.secondary) }
-                if !r.on { Text("موقّفة").font(.caption2).foregroundStyle(.secondary) }
-                Image(systemName: openID == rid ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(.secondary)
+        Group {
+            if openID == rid {
+                HStack(spacing: 8) {
+                    TextField("الكلمة", text: rb(rid, \.from, ""))
+                    Image(systemName: "arrow.left").foregroundStyle(.secondary)
+                    TextField("تصير", text: rb(rid, \.to, ""))
+                    Button { withAnimation(.easeOut(duration: 0.2)) { openID = nil } } label: {
+                        Image(systemName: "chevron.up").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .frame(width: 36, height: 36).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("اقفل القاعدة")
+                }
+            } else {
+                Button { withAnimation(.easeOut(duration: 0.2)) { openID = rid } } label: {
+                    HStack(spacing: 8) {
+                        Text(r.from.isEmpty ? "كلمة جديدة" : r.from).foregroundStyle(r.on ? .primary : .secondary).lineLimit(1)
+                        Image(systemName: "arrow.left").font(.caption).foregroundStyle(.secondary)
+                        Text(r.to.isEmpty ? "—" : r.to).foregroundStyle(r.on ? Color.accentColor : .secondary).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if !r.more.isEmpty { Text(verbatim: "+\(r.more.count)").font(.caption).foregroundStyle(.secondary) }
+                        if !r.on { Text("موقّفة").font(.caption2).foregroundStyle(.secondary) }
+                        Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("اضغط لتعديلها")
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .swipeActions(edge: .trailing) {
             Button("حذف", role: .destructive) { remove(rid) }
         }
-        .accessibilityHint("اضغط لتعديلها")
     }
 
     @ViewBuilder private func editor(_ rid: String) -> some View {
-        HStack {
-            TextField("الكلمة", text: rb(rid, \.from, ""))
-            Image(systemName: "arrow.left").foregroundStyle(.secondary)
-            TextField("تصير", text: rb(rid, \.to, ""))
-        }
         Toggle("ومشتقاتها (وال، بال، فلل… والضمائر)", isOn: rb(rid, \.forms, true)).font(.footnote)
         ForEach(rule(rid)?.more.map(\.id) ?? [], id: \.self) { fid in
             HStack {

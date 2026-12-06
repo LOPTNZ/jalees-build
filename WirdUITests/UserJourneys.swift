@@ -338,7 +338,7 @@ extension FlowTests {
         XCTAssertEqual(s0.cy, f.height / 2, accuracy: 2, "the circle is not in the middle up and down (his note: it sat oddly high)")
         XCTAssertTrue(f.minY > 40 && f.maxY < app.frame.maxY - 60, "the circle's area runs under the title or the button")
         // the picture dragged far to one side: it settles back with the circle full
-        area.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
+        area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
         sleep(1)
         XCTAssertTrue(state().full, "dragged away, the picture left part of the circle empty")
         // a pinch out and in
