@@ -2077,6 +2077,11 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             setChrome(true)
             openMenu()
         case "rules": openRules(seed: "سالم")
+        case "select", "select2", "select3", "selectkinds":
+            // a few words selected in the third paragraph: the selection bar over them (2.6.2), on the page asked for
+            call("(function(){var p=document.querySelector('.body p[data-i=\"2\"]');var w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);var n=w.nextNode();var r=document.createRange();r.setStart(n,0);r.setEnd(n,Math.min(n.nodeValue.length,14));getSelection().removeAllRanges();getSelection().addRange(r)})()")
+            let page = ["select2": 1, "select3": 2, "selectkinds": -1][what] ?? 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if page != 0 { self.selBar?.show(page: page) } }
         case "notes":
             // a highlight with a note made from a selection, then the book's list showing it
             call("(function(){var p=document.querySelector('.body p[data-i=\"2\"]');var r=document.createRange();r.setStart(p.firstChild,3);r.setEnd(p.firstChild,30);getSelection().removeAllRanges();getSelection().addRange(r)})()")

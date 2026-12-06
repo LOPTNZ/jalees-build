@@ -202,8 +202,27 @@ enum DebugRoute {
                 NovelBridge.openReader(novel: sample.id, book: book, index: 2, chapter: nil, paragraph: nil)
                 try? await Task.sleep(nanoseconds: 3_200_000_000)
                 if let h = NovelBridge.host, let r = NovelBridge.top(h) as? ReaderViewController { r.openPadPanel() }
-            } else if route == "page" {
+            } else if route == "page" || route == "page-nu" {
                 Router.shared.select(.browse)
+                if route == "page-nu" {
+                    // «من NovelUpdates» (2.6.2) filled as it would be for a novel found there
+                    var i = NUInfo(url: "https://www.novelupdates.com/series/reverend-insanity/", title: "Reverend Insanity")
+                    i.names = ["Gu Zhen Ren", "蛊真人", "القس المجنون"]
+                    i.type = "Web Novel"; i.lang = "Chinese"; i.authors = ["Gu Zhen Ren"]; i.year = "2012"
+                    i.status = "2334 Chapters (Completed)"; i.translated = "Yes"; i.licensed = "No"; i.publisher = ["Qidian"]
+                    i.genres = ["Action", "Adventure", "Drama", "Fantasy", "Martial Arts", "Mature", "Mystery", "Xianxia"]
+                    i.tags = ["Anti-Hero Lead", "Cunning Protagonist", "Evil Protagonist", "Ruthless Protagonist", "Time Travel", "Reincarnation",
+                              "Cultivation", "Sect Development", "Calm Protagonist", "Strategist", "Schemes And Conspiracies", "Alchemy",
+                              "Insects", "Ancient China", "Beast Companions"]
+                    i.desc = "Humans are clever in tens of thousands of ways, Gu are the true refined essences of Heaven and Earth. The Three Temples are unrighteous, the demon is reborn. Former days are but an old dream, an identical name is made anew."
+                    i.rating = 4.5; i.ratingMax = 5; i.votes = 12_345; i.readers = 61_204
+                    i.related = [NUInfo.Link(title: "Reverend Insanity: Fragments", url: "https://www.novelupdates.com/series/x/", note: "side story")]
+                    i.recs = [NUInfo.Link(title: "Lord of the Mysteries", url: "https://www.novelupdates.com/series/lord-of-the-mysteries/"),
+                              NUInfo.Link(title: "A Will Eternal", url: "https://www.novelupdates.com/series/a-will-eternal/")]
+                    i.fetched = Date().timeIntervalSince1970
+                    NUStore.save(i, novel: sample.id)
+                    NovelPageView.startPart = "about"
+                }
                 NovelBridge.showPage(novel: sample.id, book: book, openIndex: nil)
             } else if route.hasPrefix("reader") {
                 NovelBridge.openReader(novel: sample.id, book: book, index: 2, chapter: nil, paragraph: nil)

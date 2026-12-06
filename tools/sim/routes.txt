@@ -12,6 +12,20 @@ en-reader-menuedit 10 -JaleesLang en -JaleesRoute reader-menuedit
 reader-notes 12 -JaleesRoute reader-notes
 reader-reading 10 -JaleesRoute reader-reading
 reader-rules 10 -JaleesRoute reader-rules
+# 2.6.2: the selection's own bar (its three pages and «للدفتر»'s kinds), the face circle, «من النت», «من NovelUpdates»
+reader-select 12 -JaleesRoute reader-select
+reader-select2 12 -JaleesRoute reader-select2
+reader-select3 12 -JaleesRoute reader-select3
+reader-selectkinds 12 -JaleesRoute reader-selectkinds
+en-reader-select 12 -JaleesLang en -JaleesRoute reader-select
+readeren-select 12 -JaleesRoute readeren-select
+facecrop 10 -JaleesRoute facecrop
+webpic-local 12 -JaleesRoute webpic-local
+page-nu 12 -JaleesRoute page-nu
+en-page-nu 12 -JaleesLang en -JaleesRoute page-nu
+pad-reader-select 12 -JaleesRoute reader-select
+pad-facecrop 10 -JaleesRoute facecrop
+pad-page-nu 12 -JaleesRoute page-nu
 # دفتري 2.4: the home (today, the review, the shelf of notebooks), every book's highlights, a novel's notebook page and its parts
 notebook-home 10 -JaleesRoute notebook-home
 notebook-marks 10 -JaleesRoute notebook-marks

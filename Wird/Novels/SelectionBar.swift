@@ -193,6 +193,14 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
         if UIAccessibility.isVoiceOverRunning || w == 0 { page = p; refresh() }
     }
 
+    /// a page, or «للدفتر»'s kinds (-1), shown straight away (the build's pictures)
+    func show(page p: Int) {
+        if p < 0 { openKinds(); return }
+        page = max(0, min(pages.count - 1, p))
+        refresh()
+        setNeedsLayout()
+    }
+
     private func step(towardLeft: Bool) {
         // the page to the left is the next one in Arabic
         go(to: page + (towardLeft == rtl ? 1 : -1))

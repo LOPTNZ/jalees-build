@@ -290,7 +290,10 @@ struct NovelPageView: View {
     @State private var wide = false
     /// the page's three parts (design-2.5.md 3.1): its chapters (an EPUB's sections), its notebook, about it; it opens on
     /// the chapters (the owner's answer, 2.5), whatever was chosen on the last novel
-    @State private var part = "chapters"
+    @State private var part = NovelPageView.takeStartPart()
+    /// the part a page opens on, once (the build's pictures: «عن الرواية»)
+    static var startPart: String?
+    static func takeStartPart() -> String { defer { startPart = nil }; return startPart ?? "chapters" }
 
     private var L: JLook { model.look }
     private var inLibrary: Bool { !model.bookID.isEmpty }
@@ -645,7 +648,7 @@ struct NovelPageView: View {
         if !model.novel.summary.isEmpty { summary }
         details
         // what NovelUpdates says about it, kept with it (2.6.2, his note: the information here, not a link)
-        if !model.isBook && model.novel.source != "epub" && model.novel.source != "sample" { NUSection(novel: model.novel) }
+        if !model.isBook && model.novel.source != "epub" && (model.novel.source != "sample" || NUStore.get(model.novel.id) != nil) { NUSection(novel: model.novel) }
         if model.novel.source != "epub" && model.novel.source != "sample" { sourcesSection }
     }
 
