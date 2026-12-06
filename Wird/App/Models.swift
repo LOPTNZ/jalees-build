@@ -198,13 +198,40 @@ struct Session: JSONBacked, Identifiable {
 // MARK: - the notebook
 
 enum NoteKind: String, CaseIterable {
-    case quote, thought, word, char
-    var listKey: String { ["quote": "quotes", "thought": "thoughts", "word": "words", "char": "chars"][rawValue]! }
+    case quote, thought, info, word, char
+    var listKey: String { ["quote": "quotes", "thought": "thoughts", "info": "infos", "word": "words", "char": "chars"][rawValue]! }
     /// one name for each kind everywhere (the notebook's «أفكار» are «فكرة», in the reader too)
-    var name: String { ["quote": "اقتباس", "thought": "فكرة", "word": "كلمة", "char": "شخصية"][rawValue]! }
+    var name: String { ["quote": "اقتباس", "thought": "فكرة", "info": "معلومة", "word": "كلمة", "char": "شخصية"][rawValue]! }
     /// the kind with «ال»: «حذف الاقتباس أيضًا»
-    var the: String { ["quote": "الاقتباس", "thought": "الفكرة", "word": "الكلمة", "char": "الشخصية"][rawValue]! }
-    var symbol: String { ["quote": "quote.opening", "thought": "lightbulb", "word": "character.book.closed", "char": "person"][rawValue]! }
+    var the: String { ["quote": "الاقتباس", "thought": "الفكرة", "info": "المعلومة", "word": "الكلمة", "char": "الشخصية"][rawValue]! }
+    var symbol: String { ["quote": "quote.opening", "thought": "lightbulb", "info": "info.circle", "word": "character.book.closed", "char": "person"][rawValue]! }
+}
+
+/// «معلومة» (2.6.2, his choices): what a piece of information is about. Each kind is highlighted in the text in its own
+/// colour (yellow stays the plain highlight's and the note's), set in Settings ← «ألوان المعلومات».
+enum InfoType: String, CaseIterable, Identifiable {
+    case world, power, org, event, hint, general
+    var id: String { rawValue }
+    var name: String {
+        ["world": "عالم ومكان", "power": "نظام القوة", "org": "منظمة وطائفة", "event": "حدث وتاريخ", "hint": "تلميح ما فهمته", "general": "عامة"][rawValue]!
+    }
+    var symbol: String {
+        ["world": "globe.asia.australia", "power": "bolt", "org": "building.columns", "event": "calendar", "hint": "questionmark.circle", "general": "info.circle"][rawValue]!
+    }
+    var defaultColor: String { ["world": "green", "power": "purple", "org": "blue", "event": "orange", "hint": "pink", "general": "gray"][rawValue]! }
+
+    /// his colours (Settings), read on the main thread when they change; the notebook's index reads them from anywhere
+    static var chosen: [String: String] = [:]
+
+    static func color(_ type: String) -> String {
+        let t = InfoType(rawValue: type) ?? .general
+        if let c = chosen[t.rawValue], MarkColor(rawValue: c) != nil { return c }
+        return t.defaultColor
+    }
+
+    @MainActor static func load() {
+        chosen = Library.shared.state.settings.raw.obj("infoColors").mapValues { $0.string ?? "" }
+    }
 }
 
 /// A quote, thought or word (each kind uses its own fields; all are kept).

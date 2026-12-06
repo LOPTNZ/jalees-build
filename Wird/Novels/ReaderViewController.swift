@@ -1203,7 +1203,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         var pre: [String: Any] = ["loc": loc, "nv": nv]
         switch kind {
         case "quote": pre["text"] = clean
-        case "thought": pre["passage"] = clean
+        case "thought", "info": pre["passage"] = clean
         case "word":
             let w = clean.trimmingCharacters(in: .punctuationCharacters)
             pre["word"] = w
@@ -1252,7 +1252,9 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     /// a new character is named in the text at once, and its first appearance looked for.
     @objc private func noteSaved(_ n: Notification) {
         guard let u = n.userInfo, let b = bookID, (u["book"] as? String) == b else { return }
-        if let id = u["id"] as? String, let m = pendingLinks.removeValue(forKey: id) {
+        if let id = u["id"] as? String, var m = pendingLinks.removeValue(forKey: id) {
+            // a piece of information is highlighted in its kind's colour (2.6.2, his choice)
+            if (u["kind"] as? String) == NoteKind.info.rawValue { m["color"] = InfoType.color((u["type"] as? String) ?? "") }
             saveMark(m)
             toast("في الدفتر، ومظلّل في النص")
         }

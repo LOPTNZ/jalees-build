@@ -12,7 +12,7 @@ import Combine
 /// One thing kept from a book, the same wherever it is shown.
 struct NBEntry: Identifiable, Equatable {
     enum Kind: String, CaseIterable {
-        case quote, mark, thought, word, char, bmark
+        case quote, mark, thought, info, word, char, bmark
 
         /// the notebook's own kind (quote, thought, word, character); nil for a highlight or a bookmark
         var note: NoteKind? { NoteKind(rawValue: rawValue) }
@@ -35,7 +35,7 @@ struct NBEntry: Identifiable, Equatable {
         }
 
         var plural: String {
-            ["quote": "اقتباسات", "mark": "تظليلات", "thought": "أفكار", "word": "كلمات", "char": "شخصيات", "bmark": "وقفات"][rawValue] ?? ""
+            ["quote": "اقتباسات", "mark": "تظليلات", "thought": "أفكار", "info": "معلومات", "word": "كلمات", "char": "شخصيات", "bmark": "وقفات"][rawValue] ?? ""
         }
 
         /// «12 اقتباسًا», «3 quotes»
@@ -97,7 +97,7 @@ struct NBEntry: Identifiable, Equatable {
 
     var id: String { book + "/" + kind.rawValue + "/" + rawID + (dup > 0 ? "#\(dup)" : "") }
     /// what reading keeps from the text: quotes, highlights, thoughts
-    var isPassage: Bool { kind == .quote || kind == .mark || kind == .thought }
+    var isPassage: Bool { kind == .quote || kind == .mark || kind == .thought || kind == .info }
 }
 
 /// A book that has a notebook, for the shelf of notebooks.
@@ -166,7 +166,7 @@ struct NBIndex {
     static func entries(of b: Book, now: Double) -> [NBEntry] {
         var out: [NBEntry] = []
         let marks = b.marks
-        let lists: [(NoteKind, [JSONObject])] = [(.quote, b.raw.objs("quotes")), (.thought, b.raw.objs("thoughts")), (.word, b.raw.objs("words"))]
+        let lists: [(NoteKind, [JSONObject])] = [(.quote, b.raw.objs("quotes")), (.thought, b.raw.objs("thoughts")), (.info, b.raw.objs("infos")), (.word, b.raw.objs("words"))]
         var ids = Set<String>()
         for (_, l) in lists { for x in l { ids.insert(x.str("id")) } }
         var markOf: [String: JSONObject] = [:]
@@ -214,6 +214,11 @@ struct NBIndex {
                     e.text = r.str("text")
                     e.sub = r.str("passage")
                     e.note = lm?.str("note") ?? ""
+                case .info:
+                    e.text = r.str("text")
+                    e.sub = r.str("passage")
+                    e.alt = InfoType(rawValue: r.str("type"))?.name ?? InfoType.general.name
+                    e.color = InfoType.color(r.str("type"))
                 default:
                     e.text = r.str("word")
                     e.sub = r.str("meaning")
@@ -704,7 +709,7 @@ enum NotebookExport {
             if !foot.isEmpty { s += "\n" + foot }
             if !e.note.isEmpty { s += "\n\n" + e.note }
             return s
-        case .thought:
+        case .thought, .info:
             return [e.text, e.sub.isEmpty ? "" : "«" + e.sub + "»", source].filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .word:
             return [e.text, e.alt, e.sub].filter { !$0.isEmpty }.joined(separator: " — ")

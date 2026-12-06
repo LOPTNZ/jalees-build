@@ -105,9 +105,12 @@ final class ItemFormModel: ObservableObject {
     func save() -> Bool {
         guard let b = book else { err = "اختر الكتاب."; return false }
         switch kind {
-        case .quote, .thought:
+        case .quote, .thought, .info:
             x.set("text", x.str("text").trimmingCharacters(in: .whitespacesAndNewlines))
-            if x.str("text").isEmpty && !(kind == .quote && x.optStr("img") != nil) { err = kind == .quote ? "اكتب الاقتباس أو صوّره." : "اكتب الفكرة."; return false }
+            if x.str("text").isEmpty && !(kind == .quote && x.optStr("img") != nil) {
+                err = kind == .quote ? "اكتب الاقتباس أو صوّره." : (kind == .info ? "اكتب المعلومة." : "اكتب الفكرة.")
+                return false
+            }
             if kind == .quote {
                 if x.optStr("img")?.isEmpty ?? true { x["img"] = nil }
                 if x.str("speakerId") != "__o" { x.set("speakerName", "") }
@@ -140,7 +143,7 @@ final class ItemFormModel: ObservableObject {
         let firstWas = x.optNum("first")
         defer {
             NotificationCenter.default.post(name: .noteSaved, object: nil,
-                                            userInfo: ["book": b.id, "kind": k.rawValue, "id": item.str("id"), "name": item.str("name"), "alias": item.str("alias"),
+                                            userInfo: ["book": b.id, "kind": k.rawValue, "id": item.str("id"), "name": item.str("name"), "alias": item.str("alias"), "type": item.str("type"),
                                                        "first": firstWas ?? -1, "new": !editing])
         }
         Library.shared.changeBook(b.id) { bb in
@@ -224,6 +227,7 @@ struct ItemForm: View {
                     switch m.kind {
                     case .quote: quote
                     case .thought: thought
+                    case .info: info
                     case .word: word
                     case .char: character
                     }
@@ -391,6 +395,33 @@ struct ItemForm: View {
         JSwitchRow(title: "فيها حرق", sub: "تتغطى في دفتري وصفحة الكتاب لين تضغط عليها", on: m.bool("spoiler"))
         JSwitchRow(title: "أضف النص اللي ألهمك (اختياري)", on: $m.showPassage)
         if m.showPassage { JLabel(text: "النص"); editor(m.str("passage"), quoteFont: true, placeholder: "") }
+    }
+
+    /// «معلومة» (2.6.2): what kind it is, the information in his words, the text it came from
+    @ViewBuilder private var info: some View {
+        JLabel(text: "نوعها")
+        Flow(spacing: 8) {
+            ForEach(InfoType.allCases) { t in
+                let on = (InfoType(rawValue: m.x.str("type")) ?? .general) == t
+                Button { m.x.set("type", t.rawValue); Haptics.play("sel") } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hex: MarkColor(rawValue: InfoType.color(t.rawValue))?.hex ?? "#a7a7a7")).frame(width: 9, height: 9)
+                        Text(t.name).font(JFont.body(14, on ? .semibold : .regular))
+                    }
+                    .foregroundStyle(Color(on ? L.onPrimary : L.ink))
+                    .padding(.horizontal, 12).frame(height: 36)
+                    .background(Capsule().fill(Color(on ? L.primary : L.surface)))
+                    .overlay(Capsule().strokeBorder(Color(on ? L.primary : L.line), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        JLabel(text: "المعلومة *")
+        editor(m.str("text"), quoteFont: false, placeholder: "", height: 90)
+        JLabel(text: "النص من الكتاب (اختياري)")
+        editor(m.str("passage"), quoteFont: true, placeholder: "", height: 70)
+        location(m.book?.unit.name ?? "الصفحة")
     }
 
     @ViewBuilder private var word: some View {

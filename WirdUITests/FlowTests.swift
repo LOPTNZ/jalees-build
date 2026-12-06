@@ -355,8 +355,11 @@ final class FlowTests: XCTestCase {
             tap(button("إيقاف القراءة الصوتية"), "stop reading aloud")
             sleep(1)
         }
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        sleep(1)
+        // the controls come with a tap (one tap may hide them if stopping showed them)
+        for _ in 0..<3 where !button("إغلاق").exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            sleep(1)
+        }
         tap(button("إغلاق"), "close the reader")
         sleep(2)
         shot("ui45-after-reader")

@@ -810,7 +810,8 @@ struct NovelPageView: View {
     private var notebook: some View {
         let counts = model.book["counts"] as? [String: Any] ?? [:]
         let kinds: [(String, String, String, String)] = [("quote", "الاقتباسات", "quotes", "text.quote"), ("thought", "الأفكار", "thoughts", "lightbulb"),
-                                                         ("char", "الشخصيات", "charsTop", "person.2"), ("word", "الكلمات", "words", "character.book.closed")]
+                                                         ("info", "المعلومات", "infos", "info.circle"), ("char", "الشخصيات", "charsTop", "person.2"),
+                                                         ("word", "الكلمات", "words", "character.book.closed")]
         return VStack(alignment: .leading, spacing: 10) {
             JHeading(look: L, title: "دفتري")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {

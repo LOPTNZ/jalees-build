@@ -31,9 +31,9 @@ struct NotebookView: View {
     @State private var lastY: CGFloat = 0
 
     /// the home, then one list for each kind (the highlights next to the quotes: both are passages kept from books)
-    private static let searchHints = ["quote": "ابحث في الاقتباسات", "mark": "ابحث في التظليلات", "thought": "ابحث في الأفكار",
+    private static let searchHints = ["quote": "ابحث في الاقتباسات", "mark": "ابحث في التظليلات", "thought": "ابحث في الأفكار", "info": "ابحث في المعلومات",
                                       "word": "ابحث في الكلمات", "char": "ابحث في الشخصيات"]
-    private static let tabs: [(String, String)] = [("home", "الرئيسية"), ("quote", "اقتباسات"), ("mark", "تظليلات"), ("thought", "أفكار"),
+    private static let tabs: [(String, String)] = [("home", "الرئيسية"), ("quote", "اقتباسات"), ("mark", "تظليلات"), ("thought", "أفكار"), ("info", "معلومات"),
                                                   ("word", "كلمات"), ("char", "شخصيات")]
 
     var body: some View {
@@ -215,8 +215,8 @@ struct NotebookView: View {
     /// list (an empty one opens it too, to add to it).
     private var kindRows: some View {
         let kinds: [(String, String, String)] = [("quote", "اقتباسات", "quote.opening"), ("mark", "تظليلات", "highlighter"),
-                                                 ("thought", "أفكار", "lightbulb"), ("word", "كلمات", "character.book.closed"),
-                                                 ("char", "شخصيات", "person.2")]
+                                                 ("thought", "أفكار", "lightbulb"), ("info", "معلومات", "info.circle"),
+                                                 ("word", "كلمات", "character.book.closed"), ("char", "شخصيات", "person.2")]
         return NBList {
             ForEach(Array(kinds.enumerated()), id: \.element.0) { i, k in kindRow(k, last: i == kinds.count - 1) }
         }
@@ -361,6 +361,22 @@ struct NotebookView: View {
                         review: { sheet = .review(bookFilter.isEmpty ? nil : bookFilter) },
                         anki: { NotebookExport.anki(bookFilter.isEmpty ? nil : bookFilter) },
                         add: { fabPick("word") }, books: bookMap, showBook: bookFilter.isEmpty, picked: picked)
+            case .info:
+                // each kind of information as a chip (his types, 2.6.2)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        NBChip(text: "الكل", count: shown.count, on: tagFilter.isEmpty || InfoType(rawValue: tagFilter) == nil) { tagFilter = "" }
+                        ForEach(InfoType.allCases) { t in
+                            let n = shown.filter { $0.alt == t.name }.count
+                            if n > 0 { NBChip(text: t.name, count: n, on: tagFilter == t.rawValue) { tagFilter = t.rawValue } }
+                        }
+                    }
+                }
+                LazyVStack(spacing: 10) {
+                    ForEach(shown.filter { e in InfoType(rawValue: tagFilter).map { e.alt == $0.name } ?? true }) { e in
+                        NBRow(e: e, act: act, book: lib(e.book), showBook: bookFilter.isEmpty, boxed: true)
+                    }
+                }
             case .char:
                 NBList {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { i, e in
@@ -529,10 +545,11 @@ struct NotebookView: View {
             .quote: ("ما فيه اقتباسات بعد.", "أثناء الجلسة اضغط «اقتباس»، أو صوّر الصفحة وحدد السطر اللي يعجبك وأنا أكتبه لك."),
             .mark: ("ما فيه تظليلات بعد.", "حدد نص وأنت تقرأ رواية أو كتاب واختر «تظليل» أو «ملاحظة». لكل لون اسم تختاره (معلومة، مضحك، تلميح…)، وكل اللي ظلّلته يتجمّع هنا. الاقتباسات والأفكار والكلمات اللي تحفظها من النص تنظلّل فيه وتطلع في قوائمها."),
             .thought: ("ما فيه أفكار بعد.", "سجّل اللي يخطر في بالك وأنت تقرأ، مع النص اللي ألهمك."),
+            .info: ("ما فيه معلومات بعد.", "معلومة عن العالم، نظام القوة، منظمة، حدث، أو تلميح ما فهمته: حدد النص واختر «للدفتر ← معلومة»، وتنظلّل بلون نوعها."),
             .word: ("ما فيه كلمات بعد.", "أضف الكلمات الجديدة بمعناها وترجمتها، وراجعها بالبطاقات أو صدّرها لـ Anki."),
             .char: ("ما فيه شخصيات بعد.", "أضف شخصيات الكتاب بأوصافها وعلاقاتها عشان ما تضيع بينها.")
         ]
-        let short: [NBEntry.Kind: String] = [.quote: "ما فيه اقتباسات.", .mark: "ما فيه تظليلات هنا.", .thought: "ما فيه أفكار.", .word: "ما فيه كلمات.", .char: "ما فيه شخصيات."]
+        let short: [NBEntry.Kind: String] = [.quote: "ما فيه اقتباسات.", .mark: "ما فيه تظليلات هنا.", .thought: "ما فيه أفكار.", .info: "ما فيه معلومات.", .word: "ما فيه كلمات.", .char: "ما فيه شخصيات."]
         return VStack(alignment: .leading, spacing: 6) {
             Text(filtered ? (short[k] ?? "") : (t[k]?.0 ?? "")).font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink))
             if !filtered { Text(t[k]?.1 ?? "").font(JFont.body(13.5)).foregroundStyle(Color(L.ink2)) }
@@ -743,7 +760,7 @@ enum NoteItems {
         let r = x.raw
         switch k {
         case .quote: return "«" + r.str("text") + "»\n— " + b.title + (b.author.isEmpty ? "" : "، " + b.author)
-        case .thought: return [r.str("text"), r.str("passage").isEmpty ? "" : "«" + r.str("passage") + "»"].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        case .thought, .info: return [r.str("text"), r.str("passage").isEmpty ? "" : "«" + r.str("passage") + "»"].filter { !$0.isEmpty }.joined(separator: "\n\n")
         case .word: return [r.str("word"), r.str("meaning"), r.str("tr")].filter { !$0.isEmpty }.joined(separator: " — ")
         case .char: return [r.str("name"), r.str("desc")].filter { !$0.isEmpty }.joined(separator: ": ")
         }

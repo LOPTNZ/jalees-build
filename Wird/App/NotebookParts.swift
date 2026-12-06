@@ -431,7 +431,7 @@ struct PassageCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             if !e.text.isEmpty { words }
-            if e.kind == .thought && !e.sub.isEmpty {
+            if (e.kind == .thought || e.kind == .info) && !e.sub.isEmpty {
                 Text(verbatim: e.sub).font(JFont.quote(15.5)).foregroundStyle(Color(L.ink2)).lineSpacing(4).lineLimit(compact ? 3 : nil)
                     .padding(.leading, 10)
                     .overlay(alignment: .leading) { Rectangle().fill(Color(L.line)).frame(width: 3) }
@@ -439,7 +439,7 @@ struct PassageCard: View {
             if e.kind == .quote && !e.sub.isEmpty {
                 Text(verbatim: "— " + e.sub).font(JFont.body(13.5, .medium)).foregroundStyle(Color(L.ink2))
             }
-            if !e.note.isEmpty && e.kind != .thought { noteBox }
+            if !e.note.isEmpty && e.kind != .thought && e.kind != .info { noteBox }
             if !e.tags.isEmpty { NBTags(tags: e.tags) }
             footer
         }
@@ -456,9 +456,9 @@ struct PassageCard: View {
     private var words: some View {
         let quoted = e.kind == .quote && e.img == nil
         return Text(verbatim: quoted ? "«" + e.text + "»" : e.text)
-            .font(e.kind == .thought ? JFont.body(16) : JFont.quote(compact ? 17.5 : 19))
+            .font(e.kind == .thought || e.kind == .info ? JFont.body(16) : JFont.quote(compact ? 17.5 : 19))
             .foregroundStyle(Color(L.ink))
-            .lineSpacing(e.kind == .thought ? 3 : 6)
+            .lineSpacing(e.kind == .thought || e.kind == .info ? 3 : 6)
             .lineLimit(compact ? 5 : nil)
             .fixedSize(horizontal: false, vertical: true)
             .spoiler(e.spoiler)
@@ -496,7 +496,8 @@ struct PassageCard: View {
     private func meta(_ open: Bool) -> String {
         var parts: [String] = []
         if e.kind == .mark, let c = e.color { parts.append(NotebookExport.colorName(c)) } else { parts.append(e.kind.name.tr) }
-        if e.kind != .mark, let c = e.color { parts.append(NotebookExport.colorName(c)) }
+        // a piece of information says its kind («معلومة · نظام القوة»), not its colour's name
+        if e.kind == .info { parts.append(e.alt) } else if e.kind != .mark, let c = e.color { parts.append(NotebookExport.colorName(c)) }
         if !open && !e.place.isEmpty { parts.append(e.place.tr) }
         parts.append(Words.date(e.at))
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
@@ -720,6 +721,7 @@ struct NBRow: View {
         if let c = e.color, let m = MarkColor(rawValue: c) { return Color(hex: m.hex) }
         switch e.kind {
         case .thought: return Color(L.accent)
+        case .info: return Color(L.primary)
         case .bmark: return Color(L.danger)
         default: return Color(L.primary)
         }
@@ -756,13 +758,13 @@ struct NBRow: View {
         case .word: return [e.alt, e.sub].filter { !$0.isEmpty }.joined(separator: " · ")
         case .char: return e.sub.isEmpty ? e.note : e.sub
         case .mark, .quote: return e.note
-        case .thought: return e.sub
+        case .thought, .info: return e.sub
         case .bmark: return ""
         }
     }
 
     private var meta: String {
-        var parts: [String] = [e.kind == .mark ? (e.color.map { NotebookExport.colorName($0) } ?? e.kind.name.tr) : e.kind.name.tr]
+        var parts: [String] = [e.kind == .mark ? (e.color.map { NotebookExport.colorName($0) } ?? e.kind.name.tr) : (e.kind == .info ? e.alt : e.kind.name.tr)]
         if e.kind != .bmark && !e.place.isEmpty { parts.append(e.place.tr) }
         if showBook, let b = book { parts.append(b.title) }
         parts.append(Words.date(e.at))
@@ -1061,8 +1063,8 @@ struct NotebookFab: View {
     @State private var holdDone = false
 
     static let items: [(String, String, String)] = [("char", "شخصية", "person"), ("word", "كلمة", "character.book.closed"),
-                                                    ("thought", "فكرة", "lightbulb"), ("photo", "صوّر اقتباس", "camera"),
-                                                    ("quote", "اقتباس", "quote.opening")]
+                                                    ("info", "معلومة", "info.circle"), ("thought", "فكرة", "lightbulb"),
+                                                    ("photo", "صوّر اقتباس", "camera"), ("quote", "اقتباس", "quote.opening")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

@@ -263,7 +263,7 @@ struct BookNotebookBody: View {
         var n: [NBSection: Int] = [:]
         for e in all {
             switch e.kind {
-            case .quote, .mark, .thought: n[.passages, default: 0] += 1
+            case .quote, .mark, .thought, .info: n[.passages, default: 0] += 1
             case .char: n[.chars, default: 0] += 1
             case .word: n[.words, default: 0] += 1
             case .bmark: n[.bmarks, default: 0] += 1

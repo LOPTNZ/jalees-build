@@ -435,6 +435,9 @@ struct SettingsReadingPage: View {
                     .settingsAnchor("review")
                 JNavRow(title: "أسماء ألوان التظليل", sub: markNames) { MarkNamesPage() }
                     .settingsAnchor("marks")
+                // (2.6.2, his choice) each kind of «معلومة» highlighted in its own colour
+                JNavRow(title: "ألوان المعلومات", sub: "كل نوع معلومة بلون في النص") { InfoColorsPage() }
+                    .settingsAnchor("infoColors")
             }
         }
     }
@@ -628,5 +631,55 @@ struct SettingsDataPage: View {
             guard let file = r else { ToastCenter.shared.show("تعذّر حفظ الملف"); return }
             Share.data(file.0, name: file.1) { done in ToastCenter.shared.show(done ? "تم حفظ النسخة" : "تم الإلغاء") }
         }
+    }
+}
+
+/// «ألوان المعلومات»: the colour each kind of «معلومة» is highlighted in (yellow stays the plain highlight's and the note's).
+struct InfoColorsPage: View {
+    @ObservedObject private var lib = Library.shared
+    @Environment(\.look) private var L
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("المعلومة اللي تحفظها من النص تنظلّل فيه بلون نوعها. الأصفر يبقى للتظليل العادي والملاحظة.")
+                    .font(JFont.body(13.5)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
+                JGroup {
+                    ForEach(InfoType.allCases) { t in
+                        JCell {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label(t.name, systemImage: t.symbol).font(JFont.body(15.5, .medium)).foregroundStyle(Color(L.ink))
+                                HStack(spacing: 10) {
+                                    ForEach(MarkColor.allCases.filter { $0 != .yellow }, id: \.self) { c in
+                                        let on = InfoType.color(t.rawValue) == c.rawValue
+                                        Button { set(t, c) } label: {
+                                            Circle().fill(Color(hex: c.hex)).frame(width: 28, height: 28)
+                                                .overlay(Circle().strokeBorder(Color(L.ink), lineWidth: on ? 2.5 : 0).padding(-4))
+                                                .frame(width: 36, height: 36)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(Text(t.name + ": " + c.plain))
+                                        .accessibilityAddTraits(on ? .isSelected : [])
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(L.bg).ignoresSafeArea())
+        .navigationTitle("ألوان المعلومات")
+    }
+
+    private func set(_ t: InfoType, _ c: MarkColor) {
+        lib.change { st in
+            var o = st.settings.raw.obj("infoColors")
+            o.set(t.rawValue, c.rawValue)
+            st.settings.raw["infoColors"] = .object(o)
+        }
+        InfoType.load()
+        Haptics.play("sel")
     }
 }

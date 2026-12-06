@@ -260,10 +260,18 @@ extension FlowTests {
         sleep(1)
         shot("j44-bar")
         XCTAssertEqual(app.menuItems.count, 0, "the system's menu showed with the bar")
-        // where it is: wholly on the screen, and off the words held (the bar is 8 points over its buttons, 18 under)
-        let held = at.screenPoint, f = copy.frame
+        // where it is: wholly on the screen, and off the selected words (the bar is 8 points over its buttons, 18 under;
+        // the words chosen are where the page says, not always under the finger)
+        let f = copy.frame
         XCTAssertTrue(onScreen(copy), "the bar is off the screen")
-        XCTAssertTrue(held.y < f.minY - 8 - 10 || held.y > f.maxY + 18 + 10, "the bar is on the words held (\(held.y) in \(f))")
+        let anchor = app.descendants(matching: .any)["sel-anchor"].firstMatch
+        let span = ((anchor.value as? String) ?? "").split(separator: ",").compactMap { Double($0) }
+        if span.count == 2 {
+            let barTop = f.minY - 8, barBottom = f.maxY + 18
+            XCTAssertTrue(barBottom <= span[0] - 4 || barTop >= span[1] + 4, "the bar is on the selected words (\(span) and \(barTop)…\(barBottom))")
+        } else {
+            XCTFail("the bar does not say where the words are")
+        }
         // the first page: what is used most, each a finger wide
         for id in ["sel-highlight", "sel-copy", "sel-note", "sel-notebook", "sel-replace"] {
             let b = app.buttons[id]

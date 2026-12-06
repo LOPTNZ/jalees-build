@@ -147,6 +147,7 @@ enum NovelShelf {
     /// At launch, a moment after the library is up: every novel's book takes the reader's place and its downloads
     /// (books saved before 2.5 have neither).
     static func boot() {
+        InfoType.load()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refreshAll() }
         // a download left unfinished when Jalees was closed goes on (2.6.2, his note)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Downloads.shared.restore() }

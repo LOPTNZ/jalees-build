@@ -48,17 +48,23 @@ struct FaceCropView: View {
                     Image(uiImage: image).resizable().interpolation(.high)
                         .frame(width: px.width * s, height: px.height * s)
                         .offset(shift)
-                    // the dark around the circle
+                }
+                .frame(width: g.size.width, height: g.size.height)
+                .clipped()
+                // the dark around the circle and the circle, over the area itself (inside the picture's layer, wider than
+                // the screen, the dark was drawn from its edge: the hole sat beside the circle, build 112)
+                .overlay {
                     Path { p in p.addRect(CGRect(origin: .zero, size: g.size)); p.addEllipse(in: hole) }
                         .fill(Color.black.opacity(0.62), style: FillStyle(eoFill: true))
+                        .frame(width: g.size.width, height: g.size.height)
                         .allowsHitTesting(false)
+                }
+                .overlay {
                     Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 1.5)
                         .frame(width: d, height: d)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
-                .frame(width: g.size.width, height: g.size.height)
-                .clipped()
                 .contentShape(Rectangle())
                 .gesture(moving(d))
                 .onAppear {

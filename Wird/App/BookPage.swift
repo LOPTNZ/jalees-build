@@ -739,7 +739,7 @@ struct ItemListSheet: View {
 
     var body: some View {
         if let b = lib.state.book(bookID) {
-            let titles = ["quote": "الاقتباسات", "thought": "الأفكار", "char": "الشخصيات", "word": "الكلمات", "sess": "الجلسات"]
+            let titles = ["quote": "الاقتباسات", "thought": "الأفكار", "info": "المعلومات", "char": "الشخصيات", "word": "الكلمات", "sess": "الجلسات"]
             JSheet(title: (titles[kind] ?? "") + " · " + b.title) {
                 if kind == "sess" {
                     VStack(spacing: 0) {

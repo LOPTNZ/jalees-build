@@ -23,7 +23,9 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
     private let kinds: [Item]
     private let act: (String) -> Void
     private let rtl: Bool
-    private let scroll = UIScrollView()
+    private let scroll = PagesScroll()
+    /// where the selected words are, for the walks (build 112: the finger held one place, the word chosen was lower)
+    private let anchor = UIView()
     private var pageViews: [UIView] = []
     private let dotsRow = UIStackView()
     private var dots: [UIView] = []
@@ -48,7 +50,13 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
         clipsToBounds = true
         layer.cornerRadius = 22
         accessibilityIdentifier = "jalees-selbar"
+        anchor.isAccessibilityElement = true
+        anchor.accessibilityIdentifier = "sel-anchor"
+        anchor.accessibilityLabel = "selection"
+        anchor.alpha = 0.02
+        anchor.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
         build()
+        contentView.addSubview(anchor)
     }
 
     required init?(coder: NSCoder) { fatalError("no storyboard") }
@@ -132,7 +140,7 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
     private func layOut(_ v: UIView, width w: CGFloat) {
         let n = v.subviews.count
         guard n > 0 else { return }
-        let slotW = w / CGFloat(Self.perPage)
+        let slotW = w / CGFloat(max(Self.perPage, n))
         let x0 = (w - slotW * CGFloat(n)) / 2
         for (j, b) in v.subviews.enumerated() {
             let col = rtl ? n - 1 - j : j
@@ -275,6 +283,7 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
         }
         let x = min(max(12, r.midX - w / 2), host.bounds.width - w - 12)
         let f = CGRect(x: x, y: y, width: w, height: h)
+        anchor.accessibilityValue = "\(Int(r.minY)),\(Int(r.maxY))"
         isUserInteractionEnabled = true
         if superview == nil {
             frame = f
@@ -303,6 +312,12 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
     func dismiss() {
         UIView.animate(withDuration: 0.14, animations: { self.alpha = 0 }, completion: { _ in self.removeFromSuperview() })
     }
+}
+
+/// The bar's pages: a swipe that starts on one of its buttons turns the page (a scroll view leaves a touch on a button
+/// to the button, so a swipe from «نسخ» went nowhere: build 112's walk).
+final class PagesScroll: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }
 
 // MARK: - «ترجمة»: the system's translation, over the selection

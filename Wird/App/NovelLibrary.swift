@@ -183,6 +183,7 @@ enum NovelLibrary {
                 case .word: sub = r.str("meaning").isEmpty ? r.str("tr") : r.str("meaning")
                 case .char: sub = r.str("alias").isEmpty ? r.str("desc") : r.str("alias")
                 case .thought: sub = r.str("passage")
+                case .info: sub = InfoType(rawValue: r.str("type"))?.name ?? ""
                 }
                 var o: [String: Any] = ["id": x.id, "text": [r.str("text"), r.str("word"), r.str("name")].first { !$0.isEmpty } ?? "", "sub": sub, "at": x.at]
                 o["loc"] = r.optNum("loc") ?? NSNull()
@@ -195,8 +196,8 @@ enum NovelLibrary {
             "cover": b.cover ?? "", "hue": b.hslString, "rating": b.rating, "genres": b.genres, "link": b.link,
             "labels": MarkColor.allCases.map { ["c": $0.rawValue, "hex": $0.hex, "name": labels[$0.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? $0.plain, "plain": $0.plain] },
             "chars": b.chars.map { ["id": $0.id, "name": $0.name, "alias": $0.alias, "role": $0.role, "desc": $0.desc, "photo": $0.photo ?? ""] },
-            "counts": ["quote": b.quotes.count, "thought": b.thoughts.count, "word": b.words.count, "char": b.chars.count],
-            "quotes": items(.quote, 3), "thoughts": items(.thought, 3), "words": items(.word, 4), "charsTop": items(.char, 6),
+            "counts": ["quote": b.quotes.count, "thought": b.thoughts.count, "info": b.items(.info).count, "word": b.words.count, "char": b.chars.count],
+            "quotes": items(.quote, 3), "thoughts": items(.thought, 3), "infos": items(.info, 3), "words": items(.word, 4), "charsTop": items(.char, 6),
             "marks": sortedByAt(b.marks).map { JSONValue.object($0).any }, "bmarks": sortedByAt(b.bmarks).map { JSONValue.object($0).any },
             // highlights that are a quote's, thought's or word's place: listed as that entry, not as highlights
             "linked": b.linkedMarkIDs,
@@ -284,6 +285,7 @@ enum NovelLibrary {
         switch k {
         case .quote: base.merge(["text": .string(""), "speakerId": .string(""), "speakerName": .string(""), "fav": .bool(false)]) { $1 }
         case .thought: base.merge(["text": .string(""), "passage": .string("")]) { $1 }
+        case .info: base.merge(["text": .string(""), "passage": .string(""), "type": .string("general")]) { $1 }
         case .word: base.merge(["word": .string(""), "lang": .string(b.lang != "ar" ? b.lang : "ar"), "tr": .string(""), "meaning": .string(""), "ex": .string(""), "srs": .null]) { $1 }
         case .char:
             base = ["id": .string(uid()), "at": .number(Millis.now), "name": .string(""), "alias": .string(""), "role": .string(""), "gender": .string(""),

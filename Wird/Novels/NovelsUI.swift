@@ -246,6 +246,15 @@ enum DebugRoute {
                     NovelPageView.startPart = "about"
                 }
                 NovelBridge.showPage(novel: sample.id, book: book, openIndex: nil)
+                if route == "page-nu", let n = Novels.shared.novel(sample.id) {
+                    // the section itself, for the pictures (it sits low on the page)
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    let look = Appearance.shared.look
+                    let v = ScrollView { NUSection(novel: n).padding(16) }
+                        .background(Color(look.bg).ignoresSafeArea())
+                        .environment(\.look, look).environment(\.layoutDirection, Lang.direction)
+                    if let h = NovelBridge.host { NovelBridge.top(h).present(UIHostingController(rootView: v), animated: true) }
+                }
             } else if route.hasPrefix("reader") {
                 NovelBridge.openReader(novel: sample.id, book: book, index: 2, chapter: nil, paragraph: nil)
                 let parts = route.split(separator: "-")
