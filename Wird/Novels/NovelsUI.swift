@@ -437,6 +437,7 @@ struct WebPicCheck: View {
 /// His characters from القس المجنون as the pictures and the walks use them (2.6.2): the Feng family written the old way
 /// (the daughter «ابنة» from both parents, «أم» from her side), Fang Yuan's own fields under «التحصيلات: ———», Kang Yu in
 /// her sect with her rank, and relations of other kinds.
+@MainActor
 enum CharDemo {
     static func seed(_ bookID: String) {
         func ch(_ id: String, _ name: String, _ g: String, role: String = "secondary", first: Double, alias: String = "", desc: String = "",
