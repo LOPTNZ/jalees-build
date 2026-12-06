@@ -427,49 +427,53 @@ struct ReplaceRulesView: View {
 
     struct FamilyAsk: Identifiable { let id: String }
 
+    /// what the search keeps (2.6.2, his note: with twenty rules, adding meant scrolling to the end and editing meant hunting)
+    @State private var query = ""
+    /// the one rule open for editing; the others are one line each
+    @State private var openID: String?
+
+    /// newest first (new rules are added at the end of the list), filtered by the search in any of a rule's words
+    private var shown: [String] {
+        let q = Replacer.plain(query.trimmingCharacters(in: .whitespaces))
+        return rules.reversed().filter { r in
+            q.isEmpty || ([r.from, r.to] + r.more.flatMap { [$0.from, $0.to] }).contains { Replacer.plain($0).contains(q) }
+        }.map(\.id)
+    }
+
+    private func addRule() {
+        let r = ReplaceRule()
+        withAnimation { rules.append(r); openID = r.id; query = "" }
+    }
+
     var body: some View {
         Form {
-            // rows by the rule's id, each field read and written through it: a row that outlives its rule (closing
-            // the page, a rule just deleted, family words added or removed) reads an empty rule instead of an index
-            // that is gone (the owner: going back from here threw him out of the app)
-            ForEach(rules.map(\.id), id: \.self) { rid in
-                Section {
-                    HStack {
-                        TextField("الكلمة", text: rb(rid, \.from, ""))
-                        Image(systemName: "arrow.left").foregroundStyle(.secondary)
-                        TextField("تصير", text: rb(rid, \.to, ""))
-                    }
-                    Toggle("ومشتقاتها (وال، بال، فلل… والضمائر)", isOn: rb(rid, \.forms, true)).font(.footnote)
-                    ForEach(rule(rid)?.more.map(\.id) ?? [], id: \.self) { fid in
-                        HStack {
-                            TextField("كلمة من عائلتها", text: fb(rid, fid, \.from))
-                            Image(systemName: "arrow.left").foregroundStyle(.secondary)
-                            TextField((rule(rid)?.to ?? "").isEmpty ? "تصير" : (rule(rid)?.to ?? ""), text: fb(rid, fid, \.to))
-                        }
-                        .font(.subheadline)
-                    }
-                    .onDelete { offs in
-                        let ids = offs.compactMap { rule(rid)?.more.indices.contains($0) == true ? rule(rid)?.more[$0].id : nil }
-                        DispatchQueue.main.async { edit(rid) { $0.more.removeAll { ids.contains($0.id) } } }
-                    }
-                    HStack {
-                        Button { edit(rid) { $0.more.append(.init()) } } label: { Label("كلمة من نفس العائلة", systemImage: "plus") }.font(.footnote)
-                        Spacer()
-                        if Int(scope) != nil, !(rule(rid)?.from ?? "").isEmpty {
-                            Button { family = FamilyAsk(id: rid) } label: { Label("دوّرها في الرواية", systemImage: "sparkle.magnifyingglass") }
-                                .font(.footnote)
+            // always at the top: a new rule, and the search once there are a few
+            Section {
+                Button { addRule() } label: { Label("قاعدة جديدة", systemImage: "plus") }
+                if rules.count > 3 {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("ابحث في القواعد", text: $query)
+                        if !query.isEmpty {
+                            Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                .buttonStyle(.borderless).accessibilityLabel("امسح البحث")
                         }
                     }
-                    .buttonStyle(.borderless)
-                    Toggle("مفعّلة", isOn: rb(rid, \.on, true)).font(.footnote)
-                } footer: {
-                    // after this pass (a row must not be drawn for a rule already gone)
-                    Button("حذف القاعدة", role: .destructive) { DispatchQueue.main.async { withAnimation { rules.removeAll { $0.id == rid } } } }
-                        .font(.footnote)
                 }
             }
             Section {
-                Button { rules.append(ReplaceRule()) } label: { Label("قاعدة جديدة", systemImage: "plus") }
+                // rows by the rule's id, each field read and written through it: a row that outlives its rule (closing
+                // the page, a rule just deleted, family words added or removed) reads an empty rule instead of an index
+                // that is gone (the owner: going back from here threw him out of the app)
+                ForEach(shown, id: \.self) { rid in
+                    header(rid)
+                    if openID == rid { editor(rid) }
+                }
+                if shown.isEmpty && !query.isEmpty {
+                    Text("ما فيه قاعدة فيها «\(query)»").foregroundStyle(.secondary)
+                }
+            } header: {
+                if !rules.isEmpty { Text(verbatim: Words.cnt(Double(rules.count), ["قاعدة واحدة", "قاعدتان", "قواعد", "قاعدة"])) }
             } footer: {
                 Text("الهمزات وأشكال الألف والتشكيل ما تفرق (اميليا = إميليا). الكلمات اللي شكلها يختلف (آلهة، ألوهية) حطها في نفس القاعدة كلمة من نفس العائلة، و«دوّرها في الرواية» يلقاها لك. تتطبّق على الفصل المفتوح على طول.")
             }
@@ -495,6 +499,7 @@ struct ReplaceRulesView: View {
                 rules.append(r)
                 seeded = r.id
             }
+            if openID == nil { openID = seeded ?? (rules.count == 1 ? rules.first?.id : nil) }
         }
         .onDisappear {
             if let id = seeded, let r = rules.first(where: { $0.id == id }), r.to == r.from, r.more.isEmpty {
@@ -508,6 +513,67 @@ struct ReplaceRulesView: View {
                 FamilyPicker(rule: Binding(get: { rule(f.id) ?? ReplaceRule() }, set: { v in edit(f.id) { $0 = v } }), novel: n)
             }
         }
+    }
+
+    // MARK: one rule: its line, and its editor when open
+
+    /// «الكلمة ← تصير», how many family words, whether it is off; a tap opens it, a swipe deletes it
+    private func header(_ rid: String) -> some View {
+        let r = rule(rid) ?? ReplaceRule()
+        return Button { withAnimation(.easeOut(duration: 0.2)) { openID = openID == rid ? nil : rid } } label: {
+            HStack(spacing: 8) {
+                Text(r.from.isEmpty ? "كلمة جديدة" : r.from).foregroundStyle(r.on ? .primary : .secondary).lineLimit(1)
+                Image(systemName: "arrow.left").font(.caption).foregroundStyle(.secondary)
+                Text(r.to.isEmpty ? "—" : r.to).foregroundStyle(r.on ? Color.accentColor : .secondary).lineLimit(1)
+                Spacer(minLength: 4)
+                if !r.more.isEmpty { Text(verbatim: "+\(r.more.count)").font(.caption).foregroundStyle(.secondary) }
+                if !r.on { Text("موقّفة").font(.caption2).foregroundStyle(.secondary) }
+                Image(systemName: openID == rid ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            Button("حذف", role: .destructive) { remove(rid) }
+        }
+        .accessibilityHint("اضغط لتعديلها")
+    }
+
+    @ViewBuilder private func editor(_ rid: String) -> some View {
+        HStack {
+            TextField("الكلمة", text: rb(rid, \.from, ""))
+            Image(systemName: "arrow.left").foregroundStyle(.secondary)
+            TextField("تصير", text: rb(rid, \.to, ""))
+        }
+        Toggle("ومشتقاتها (وال، بال، فلل… والضمائر)", isOn: rb(rid, \.forms, true)).font(.footnote)
+        ForEach(rule(rid)?.more.map(\.id) ?? [], id: \.self) { fid in
+            HStack {
+                TextField("كلمة من عائلتها", text: fb(rid, fid, \.from))
+                Image(systemName: "arrow.left").foregroundStyle(.secondary)
+                TextField((rule(rid)?.to ?? "").isEmpty ? "تصير" : (rule(rid)?.to ?? ""), text: fb(rid, fid, \.to))
+            }
+            .font(.subheadline)
+        }
+        .onDelete { offs in
+            let ids = offs.compactMap { rule(rid)?.more.indices.contains($0) == true ? rule(rid)?.more[$0].id : nil }
+            DispatchQueue.main.async { edit(rid) { $0.more.removeAll { ids.contains($0.id) } } }
+        }
+        HStack {
+            Button { edit(rid) { $0.more.append(.init()) } } label: { Label("كلمة من نفس العائلة", systemImage: "plus") }.font(.footnote)
+            Spacer()
+            if Int(scope) != nil, !(rule(rid)?.from ?? "").isEmpty {
+                Button { family = FamilyAsk(id: rid) } label: { Label("دوّرها في الرواية", systemImage: "sparkle.magnifyingglass") }
+                    .font(.footnote)
+            }
+        }
+        .buttonStyle(.borderless)
+        Toggle("مفعّلة", isOn: rb(rid, \.on, true)).font(.footnote)
+        Button("حذف القاعدة", role: .destructive) { remove(rid) }.font(.footnote)
+    }
+
+    /// after this pass (a row must not be drawn for a rule already gone)
+    private func remove(_ rid: String) {
+        DispatchQueue.main.async { withAnimation { rules.removeAll { $0.id == rid }; if openID == rid { openID = nil } } }
     }
 
     // MARK: rows by id

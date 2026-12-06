@@ -2399,5 +2399,18 @@
 "ما لقيته في الفصول اللي يقدر جليس يقراها": "Not found in the chapters Jalees can read",
 "الفصل {} (من أرشيف سيرفرك)": "Chapter {} (from your server's archive)",
 "الفصل {} (من أرشيف سيرفرك، وفيه فصول قبله ناقصة)": "Chapter {} (from your server's archive, which lacks some chapters before it)",
-"الفصل {} (من الفصول اللي على جوالك)": "Chapter {} (among the chapters on your phone)"
+"الفصل {} (من الفصول اللي على جوالك)": "Chapter {} (among the chapters on your phone)",
+"فصل محفوظ": "chapters saved",
+"فصول محفوظة": "chapters saved",
+"كلها على جوالك": "All on your phone",
+"صفحتها في الموقع": "Its page on the site",
+"ابحث في القواعد": "Search the rules",
+"ما فيه قاعدة فيها «{}»": "No rule has “{}”",
+"كلمة جديدة": "New word",
+"موقّفة": "Off",
+"اضغط لتعديلها": "Tap to edit it",
+"قاعدة واحدة": "1 rule",
+"قاعدتان": "2 rules",
+"{} قواعد": "{} rules",
+"{} قاعدة": "{} rules"
 }

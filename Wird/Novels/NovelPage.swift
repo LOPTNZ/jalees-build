@@ -581,19 +581,10 @@ struct NovelPageView: View {
             } else if model.isBook {
                 JActionTile(icon: "square.and.arrow.up.on.square", title: "تصدير EPUB") { exportEpub = true }
             } else {
-                Menu {
-                    Button { exportEpub = true } label: { Label("تصدير EPUB لكيندل", systemImage: "square.and.arrow.up.on.square") }
-                    Button { NovelBridge.openSite(model.novel.url) } label: { Label("صفحة الرواية في \(model.novel.siteName)", systemImage: "safari") }
-                    // معلومات NovelUpdates (س50): its page for this novel (ratings, tags, related novels, the original's
-                    // status), searched by the novel's name inside Jalees; NovelUpdates turns apps away, so it opens as a page
-                    Button {
-                        let q = model.novel.title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-                        NovelBridge.openSite("https://www.novelupdates.com/series-finder/?sf=1&sh=" + q + "&sort=sread&order=desc")
-                    } label: { Label("الرواية في NovelUpdates", systemImage: "info.circle") }
-                } label: {
-                    JActionTileLabel(icon: "ellipsis", title: "المزيد")
-                }
-                .accessibilityLabel("المزيد من خيارات الرواية")
+                // its own tiles (2.6.2, his note: «المزيد» held three options there was room for, and hid them); the
+                // NovelUpdates link became the novel's information itself, in «عن الرواية»
+                JActionTile(icon: "square.and.arrow.up.on.square", title: "تصدير EPUB") { exportEpub = true }
+                JActionTile(icon: "safari", title: "صفحتها في الموقع") { NovelBridge.openSite(model.novel.url) }
             }
         }
     }

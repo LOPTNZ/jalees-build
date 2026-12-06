@@ -869,7 +869,7 @@ struct DownloadsTab: View {
 
     private var summary: some View {
         let bytes = rows.reduce(0) { $0 + $1.int("bytes") }
-        let offline = rows.reduce(0) { $0 + $1.int("unread") }
+        let savedAll = rows.reduce(0) { $0 + $1.int("saved") }
         return VStack(alignment: .leading, spacing: 14) {
             // the figures on one line whatever their labels wrap to (an English label of two lines lifted its figure)
             HStack(alignment: .top, spacing: 0) {
@@ -877,7 +877,7 @@ struct DownloadsTab: View {
                 divider
                 stat("\(rows.count)", rows.count == 1 || rows.count > 10 && !Words.few(rows.count) ? "رواية" : "روايات")
                 divider
-                stat("\(offline)", Words.few(offline) ? "فصول تقرأها بدون نت" : "فصل تقرأه بدون نت")
+                stat("\(savedAll)", Words.few(savedAll) ? "فصول محفوظة" : "فصل محفوظ")
             }
             if downloads.active {
                 let total = downloads.done + downloads.waiting.count
@@ -929,12 +929,11 @@ struct DownloadsTab: View {
                     HStack(spacing: 6) {
                         if waitingHere > 0 {
                             Label("يحمّل · باقي \(waitingHere)", systemImage: "arrow.down.circle").foregroundStyle(Color(look.primary))
-                        } else if r.int("unread") > 0 {
-                            Text("تقدر تقرأ \(r.int("unread")) بدون نت").foregroundStyle(Color(look.primary))
-                        } else {
-                            Text("قريت كل المحفوظ").foregroundStyle(Color(look.ink2))
+                            Text("·").foregroundStyle(Color(look.ink2))
+                        } else if saved >= total && total > 0 {
+                            Label("كلها على جوالك", systemImage: "checkmark.circle.fill").foregroundStyle(Color(look.primary))
+                            Text("·").foregroundStyle(Color(look.ink2))
                         }
-                        Text("·").foregroundStyle(Color(look.ink2))
                         Text(NovelOffline.size(r.int("bytes"))).foregroundStyle(Color(look.ink2)).monospacedDigit()
                     }
                     .font(JFont.body(12.5)).lineLimit(1)
@@ -1019,7 +1018,6 @@ struct DownloadsTab: View {
         rows.sort { a, b in
             let (qa, qb) = (q[a.int("id")] ?? 0, q[b.int("id")] ?? 0)
             if (qa > 0) != (qb > 0) { return qa > 0 }
-            if a.int("unread") != b.int("unread") { return a.int("unread") > b.int("unread") }
             return a.int("saved") > b.int("saved")
         }
     }

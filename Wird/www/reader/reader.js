@@ -120,8 +120,13 @@
         frag = frag || document.createDocumentFragment();
         /* the name itself starts after the letter before it and its prefix (و ف ب ل ك), which stay in the text */
         var at = m.index + m[1].length + m[2].length;
-        frag.appendChild(document.createTextNode(v.slice(last, at)));
-        var s = document.createElement('span'); s.className = 'nm'; s.setAttribute('data-c', who.id); s.textContent = m[3]; frag.appendChild(s);
+        /* a prefix that joins the next letter (ف ب ل ك, or kashida) keeps joining the name across the element: a zero-width
+           joiner on both sides (2.6.1, his note: «بفانغ» showed «ب» alone, as if the name were a picture stuck on) */
+        var join = /[فبلكـ]$/.test(m[2]);
+        frag.appendChild(document.createTextNode(v.slice(last, at) + (join ? '‍' : '')));
+        var s = document.createElement('span'); s.className = 'nm'; s.setAttribute('data-c', who.id);
+        if (join) s.setAttribute('data-j', '1');
+        s.textContent = (join ? '‍' : '') + m[3]; frag.appendChild(s);
         last = at + m[3].length;
       }
       if (frag) { frag.appendChild(document.createTextNode(v.slice(last))); node.replaceWith(frag); }
@@ -431,19 +436,37 @@
   JR.putMark = function (m) { var l = marks[m.ch] || (marks[m.ch] = []), i = l.findIndex(function (x) { return x.id === m.id; }); if (i >= 0) l[i] = m; else l.push(m); var s = secById(m.ch); if (s) { var pe = m.pe == null ? m.p : m.pe; for (var p = m.p; p <= pe; p++) paintPara(s, p); } };
   JR.dropMark = function (ch, id) { var l = marks[ch] || []; var m = l.find(function (x) { return x.id === id; }); marks[ch] = l.filter(function (x) { return x.id !== id; }); var s = secById(ch); if (s && m) { var pe = m.pe == null ? m.p : m.pe; for (var p = m.p; p <= pe; p++) paintPara(s, p); } };
 
+  /* the zero-width joiners nameIn put around a name (not the book's text): {head: first char of a name, tail: last char
+     before a name} */
+  function zj(t) {
+    var v = t.nodeValue || '', p = t.parentNode, nx = t.nextSibling;
+    var isJ = function (e) { return e && e.nodeType === 1 && e.classList.contains('nm') && e.hasAttribute('data-j'); };
+    return { head: v.charAt(0) === '‍' && isJ(p) && p.firstChild === t, tail: v.charAt(v.length - 1) === '‍' && isJ(nx) };
+  }
+  /* the characters of a text node up to off, as offsets count them: no tatweel, no joiner of Jalees's */
+  function lenTo(t, off) {
+    var v = t.nodeValue || '', z = zj(t), a = z.head ? 1 : 0, b = z.tail ? v.length - 1 : v.length;
+    return plain(v.slice(a, Math.max(a, Math.min(off, b)))).length;
+  }
+  function elLen(n) {
+    if (n.nodeType === 3) return lenTo(n, n.nodeValue.length);
+    var c = 0, w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT, null), t;
+    while ((t = w.nextNode())) c += lenTo(t, t.nodeValue.length);
+    return c;
+  }
   /* offset of (node, off) inside a paragraph, in characters without tatweel */
   function offsetIn(pEl, node, off) {
     var n = 0, w = document.createTreeWalker(pEl, NodeFilter.SHOW_TEXT, null), t;
     while ((t = w.nextNode())) {
-      if (t === node) return n + plain(t.nodeValue.slice(0, off)).length;
-      n += plain(t.nodeValue).length;
+      if (t === node) return n + lenTo(t, off);
+      n += lenTo(t, t.nodeValue.length);
     }
     if (node === pEl || pEl.contains(node)) {
       /* the boundary is an element: count the text before its off-th child */
       var count = 0, kids = node.childNodes;
-      for (var i = 0; i < off && i < kids.length; i++) count += plain(kids[i].textContent).length;
+      for (var i = 0; i < off && i < kids.length; i++) count += elLen(kids[i]);
       var before = 0, w2 = document.createTreeWalker(pEl, NodeFilter.SHOW_TEXT, null), t2;
-      while ((t2 = w2.nextNode())) { if (node.contains(t2)) break; before += plain(t2.nodeValue).length; }
+      while ((t2 = w2.nextNode())) { if (node.contains(t2)) break; before += lenTo(t2, t2.nodeValue.length); }
       return before + count;
     }
     return n;
@@ -496,7 +519,7 @@
   JR.sentence = function () {
     var sel = window.getSelection(); if (!sel || !sel.rangeCount) return '';
     var p = paraOf(sel.getRangeAt(0).startContainer); if (!p) return '';
-    var t = plain(p.textContent), w = plain(sel.toString()).trim(), i = t.indexOf(w); if (i < 0) return t.slice(0, 240);
+    var t = plain(p.textContent).replace(/‍/g, ''), w = plain(sel.toString()).replace(/‍/g, '').trim(), i = t.indexOf(w); if (i < 0) return t.slice(0, 240);
     var a = Math.max(t.lastIndexOf('.', i - 1), t.lastIndexOf('؟', i - 1), t.lastIndexOf('!', i - 1), t.lastIndexOf('\n', i - 1)) + 1;
     var ends = ['.', '؟', '!', '\n'].map(function (c) { var k = t.indexOf(c, i + w.length); return k < 0 ? t.length : k + 1; });
     return t.slice(a, Math.min.apply(null, ends)).trim().slice(0, 300);
@@ -729,9 +752,9 @@
   function rangeAt(el, s, e) {
     var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, count = 0, r = document.createRange(), started = false;
     while ((n = w.nextNode())) {
-      var t = n.nodeValue;
+      var t = n.nodeValue, z = zj(n);
       for (var i = 0; i < t.length; i++) {
-        if (t[i] === 'ـ') continue;
+        if (t[i] === 'ـ' || (z.head && i === 0) || (z.tail && i === t.length - 1)) continue;
         if (!started && count === s) { r.setStart(n, i); started = true; }
         count++;
         if (started && count >= e) { r.setEnd(n, i + 1); return r; }

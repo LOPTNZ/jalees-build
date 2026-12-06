@@ -19,7 +19,6 @@ struct NovelStorageCard: View {
         let missing = NovelOffline.missing(chs)
         let ahead = NovelOffline.ahead(chs, current: model.currentIndex)
         let readSaved = NovelOffline.readSaved(chs)
-        let ready = NovelOffline.readyOffline(chs)
         VStack(alignment: .leading, spacing: 10) {
             JHeading(look: L, title: "على جوالك")
             HStack(spacing: 8) {
@@ -31,7 +30,8 @@ struct NovelStorageCard: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("novel-storage")
-            Text(ready > 0 ? "تقدر تقرأ \(ready) \(Words.fasl(ready)) بدون نت، وتنفتح على طول." : "الفصول المحمّلة تنقرأ بدون نت وتنفتح على طول.")
+            // (2.6.2, his note: «تقدر تقرأ N بدون نت» said nothing more than what is saved, and differed between screens)
+            Text("الفصول المحمّلة تنقرأ بدون نت وتنفتح على طول.")
                 .font(JFont.body(13)).foregroundStyle(Color(L.ink2))
             Flow(spacing: 8) {
                 if !missing.isEmpty {
