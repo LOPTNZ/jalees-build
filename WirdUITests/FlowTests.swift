@@ -248,8 +248,13 @@ final class FlowTests: XCTestCase {
     /// The notebook's floating +: its menu, then a thought from it.
     func test05bNotebookFab() {
         tab("دفتري")
-        // 2.5.1: the home's «+» is in its header (floating, it sat on the day's card), a menu of what can be added
-        if tap(app.buttons["nb-add"], "the home's + in its header") {
+        // 2.6.2 (his note): the floating + at the bottom right on every page of the notebook, the home too
+        let fab = app.buttons["nb-add"]
+        if fab.waitForExistence(timeout: 4) {
+            XCTAssertGreaterThan(fab.frame.midX, app.frame.width * 0.6, "the + is not on the right")
+            XCTAssertGreaterThan(fab.frame.midY, app.frame.height * 0.6, "the + is not at the bottom")
+        }
+        if tap(fab, "the home's floating +") {
             sleep(1)
             shot("ui25b-fab-menu")
             tap(buttonStarting("فكرة"), "thought from the menu")
@@ -261,7 +266,7 @@ final class FlowTests: XCTestCase {
         // in a kind's list the floating + stays: a long press on it adds to that list (quotes here)
         tap(app.buttons["nb-kind-quote"], "the quotes' tile")
         sleep(1)
-        XCTAssertFalse(app.buttons["nb-add"].exists, "the header's + is the home's only")
+        XCTAssertTrue(app.buttons["nb-add"].exists, "the + is on the lists too")
         let plus = button("إضافة للدفتر")
         if plus.waitForExistence(timeout: 4) {
             plus.press(forDuration: 0.9)

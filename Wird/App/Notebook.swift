@@ -68,9 +68,11 @@ struct NotebookView: View {
             lastY = y
         }
         .overlay { if fabOpen { Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
+        // the + at the bottom right on every page of the notebook, the home too (his note, 2.6.2: it had moved to the
+        // home's header in 2.5.1)
         .overlay(alignment: .bottomLeading) {
-            if picked == nil && tab != "home" {
-                NBFabGate { NotebookFab(open: $fabOpen, dim: fabDim, current: tab == "mark" ? "quote" : tab) { k in fabPick(k) } }
+            if picked == nil {
+                NBFabGate { NotebookFab(open: $fabOpen, dim: fabDim, current: tab == "home" || tab == "mark" ? "quote" : tab) { k in fabPick(k) } }
             }
         }
         .overlay(alignment: .bottom) { if let p = picked { selectBar(p) } }
@@ -134,19 +136,6 @@ struct NotebookView: View {
                     if !searching { query = "" }
                 }
                 .accessibilityIdentifier("nb-search")
-            }
-            if tab == "home" && picked == nil {
-                // the home's «+» in its header: floating, it sat on the day's card at rest (the lists keep the floating one)
-                Menu {
-                    ForEach(NotebookFab.items.reversed(), id: \.0) { it in
-                        Button { fabPick(it.0) } label: { Label(it.1, systemImage: it.2) }
-                    }
-                } label: {
-                    Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color(L.onPrimary))
-                        .frame(width: 36, height: 36).background(Circle().fill(Color(L.primary)))
-                }
-                .accessibilityLabel("إضافة للدفتر")
-                .accessibilityIdentifier("nb-add")
             }
             if tab != "home" && picked == nil && store.ix.n(NBEntry.Kind(rawValue: tab) ?? .quote) > 0 {
                 Button { withAnimation(.easeOut(duration: 0.2)) { picked = [] } } label: {
@@ -212,7 +201,7 @@ struct NotebookView: View {
         if ix.all.isEmpty {
             welcome
         } else {
-            kindTiles
+            kindRows
             today
             if ix.n(.word) > 0 {
                 NBReviewRow(stats: ix.words(), review: { sheet = .review(nil) })
@@ -222,30 +211,33 @@ struct NotebookView: View {
         }
     }
 
-    /// What the notebook holds, kind by kind: three to a row, each opens its list (an empty one opens it too, to add to it).
-    private var kindTiles: some View {
+    /// What the notebook holds, kind by kind, as one list (his note, 2.6.2: it was five squares): each row opens its
+    /// list (an empty one opens it too, to add to it).
+    private var kindRows: some View {
         let kinds: [(String, String, String)] = [("quote", "اقتباسات", "quote.opening"), ("mark", "تظليلات", "highlighter"),
                                                  ("thought", "أفكار", "lightbulb"), ("word", "كلمات", "character.book.closed"),
                                                  ("char", "شخصيات", "person.2")]
-        return VStack(spacing: 10) {
-            HStack(spacing: 10) { ForEach(kinds.prefix(3), id: \.0) { kindTile($0) } }
-            HStack(spacing: 10) { ForEach(kinds.suffix(2), id: \.0) { kindTile($0) } }
+        return NBList {
+            ForEach(Array(kinds.enumerated()), id: \.element.0) { i, k in kindRow(k, last: i == kinds.count - 1) }
         }
     }
 
-    private func kindTile(_ k: (String, String, String)) -> some View {
+    private func kindRow(_ k: (String, String, String), last: Bool) -> some View {
         let n = store.ix.n(NBEntry.Kind(rawValue: k.0) ?? .quote)
         return Button { pickTab(k.0) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: k.2).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(L.primary))
-                Text(k.1).font(JFont.body(14.5, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(verbatim: "\(n)").font(JFont.display(20, .bold)).foregroundStyle(Color(n > 0 ? L.ink : L.ink2)).monospacedDigit()
+            HStack(spacing: 12) {
+                Image(systemName: k.2).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(L.primary))
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(L.primary).opacity(0.14)))
+                Text(k.1).font(JFont.body(16, .medium)).foregroundStyle(Color(L.ink))
+                Spacer(minLength: 8)
+                Text(verbatim: "\(n)").font(JFont.body(15)).foregroundStyle(Color(n > 0 ? L.ink2 : L.line)).monospacedDigit()
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
+            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Color(L.line)).frame(height: 1).padding(.leading, 60) } }
         }
         .buttonStyle(NBPress())
         .accessibilityElement(children: .ignore)
@@ -312,7 +304,7 @@ struct NotebookView: View {
         if e.isPassage {
             PassageCard(e: e, act: act, book: lib(e.book), showBook: showBook, compact: compact, picked: pickState(e))
         } else if e.kind == .word && tab != "home" {
-            WordTile(e: e, act: act, book: lib(e.book), showBook: showBook, picked: pickState(e))
+            NBList { WordTile(e: e, act: act, book: lib(e.book), showBook: showBook, picked: pickState(e), last: true) }
         } else {
             NBRow(e: e, act: act, book: lib(e.book), showBook: showBook, boxed: true)
         }
@@ -370,8 +362,10 @@ struct NotebookView: View {
                         anki: { NotebookExport.anki(bookFilter.isEmpty ? nil : bookFilter) },
                         add: { fabPick("word") }, books: bookMap, showBook: bookFilter.isEmpty, picked: picked)
             case .char:
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10, alignment: .top)], spacing: 10) {
-                    ForEach(shown) { e in CharacterTile(e: e, act: act, book: lib(e.book), showBook: bookFilter.isEmpty, picked: pickState(e)) }
+                NBList {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, e in
+                        CharacterTile(e: e, act: act, book: lib(e.book), showBook: bookFilter.isEmpty, picked: pickState(e), last: i == shown.count - 1)
+                    }
                 }
             default:
                 if sort == "book" {

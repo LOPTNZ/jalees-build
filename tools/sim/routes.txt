@@ -14,6 +14,17 @@ reader-reading 10 -JaleesRoute reader-reading
 reader-rules 10 -JaleesRoute reader-rules
 # 2.6.2: the selection's own bar (its three pages and «للدفتر»'s kinds), the face circle, «من النت», «من NovelUpdates»
 reader-select 12 -JaleesRoute reader-select
+# 2.6.2 the characters, his cast: a daughter of both parents, the hero with his own fields, a sect member, the novel's map,
+# the edit page, the notebook's list of characters
+chars-daughter 12 -JaleesRoute chars-daughter
+chars-fang 12 -JaleesRoute chars-fang
+chars-kang 12 -JaleesRoute chars-kang
+chars-map 12 -JaleesRoute chars-map
+chars-edit 12 -JaleesRoute chars-edit
+chars-list 12 -JaleesRoute chars-list
+en-chars-fang 12 -JaleesLang en -JaleesRoute chars-fang
+pad-chars-map 12 -JaleesRoute chars-map
+pad-chars-daughter 12 -JaleesRoute chars-daughter
 reader-select2 12 -JaleesRoute reader-select2
 reader-select3 12 -JaleesRoute reader-select3
 reader-selectkinds 12 -JaleesRoute reader-selectkinds

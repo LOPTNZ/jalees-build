@@ -126,6 +126,28 @@ enum DebugRoute {
                 Router.shared.select(.library)
                 try? await Task.sleep(nanoseconds: 900_000_000)
                 NotificationCenter.default.post(name: .libraryAdd, object: route == "addnovel" ? "novel" : "menu")
+            } else if route.hasPrefix("chars-") {
+                // 2.6.2: his characters as he has them in القس المجنون (relations written the old way, from one side or both;
+                // his own fields under a heading written as dashes), on the sample novel's book
+                CharDemo.seed(book)
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                switch route {
+                case "chars-daughter": Router.shared.select(.notebook); Present.shared.open(.character(book, "d-jin"))
+                case "chars-fang": Router.shared.select(.notebook); Present.shared.open(.character(book, "d-fang"))
+                case "chars-kang": Router.shared.select(.notebook); Present.shared.open(.character(book, "d-kang"))
+                case "chars-map":
+                    if let h = NovelBridge.host {
+                        NovelBridge.top(h).present(UIHostingController(rootView: RelationsPage(bookID: book) { _ in }
+                            .environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)), animated: true)
+                    }
+                case "chars-edit":
+                    if let h = NovelBridge.host {
+                        NovelBridge.top(h).present(UIHostingController(rootView: ItemForm(ref: ItemRef(book: book, kind: "char", item: "d-fang"))
+                            .environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)), animated: true)
+                    }
+                case "chars-list": Router.shared.openNotebook(book: book, kind: "char")
+                default: break
+                }
             } else if route == "webpic" || route == "webpic-local" {
                 // «من النت» (2.6.2): the search with a character's name; -local: a page of the walk's own with a picture
                 if let h = NovelBridge.host { NovelBridge.top(h).present(UIHostingController(rootView: WebPicCheck(local: route == "webpic-local")), animated: true) }
@@ -409,5 +431,39 @@ struct WebPicCheck: View {
                 if let i = img { got = i } else { cancelled = true }
             }
         }
+    }
+}
+
+/// His characters from القس المجنون as the pictures and the walks use them (2.6.2): the Feng family written the old way
+/// (the daughter «ابنة» from both parents, «أم» from her side), Fang Yuan's own fields under «التحصيلات: ———», Kang Yu in
+/// her sect with her rank, and relations of other kinds.
+enum CharDemo {
+    static func seed(_ bookID: String) {
+        func ch(_ id: String, _ name: String, _ g: String, role: String = "secondary", first: Double, alias: String = "", desc: String = "",
+                org: String = "", orgRole: String = "", rel: [(String, String)] = [], custom: [(String, String)] = [], death: String = "") -> JSONObject {
+            var o: JSONObject = ["id": .string(id), "at": .number(Millis.now), "name": .string(name), "alias": .string(alias), "role": .string(role),
+                                 "gender": .string(g), "age": .string(""), "desc": .string(desc), "importance": .string(""), "death": .string(death),
+                                 "appearance": .string(""), "traits": .string(""), "flaws": .string(""), "photo": .null, "first": .number(first),
+                                 "firstVol": .number(0), "org": .string(org), "orgRole": .string(orgRole)]
+            o["rel"] = .array(rel.map { .object(["to": .string($0.0), "label": .string($0.1)]) })
+            o["custom"] = .array(custom.map { .object(["k": .string($0.0), "v": .string($0.1)]) })
+            return o
+        }
+        let cast: [JSONObject] = [
+            ch("d-fang", "فانغ يوان", "m", role: "main", first: 1, desc: "البطل، شاب بارد الطبع يعرف ما سيأتي ويخطط له.",
+               rel: [("d-cheng", "أخ"), ("d-mo", "عدو")],
+               custom: [("الرتبة", "6"), ("التحصيلات:", "——————"), ("مسار الدم", "سيد كبير"), ("مسار القوة", "سيد كبير"), ("الطيران", "شبه سيد كبير")]),
+            ch("d-cheng", "فانغ تشنغ", "m", first: 1, rel: [("d-fang", "")]),
+            ch("d-mo", "مو ياو", "f", first: 300, rel: [("d-fang", "")]),
+            ch("d-jiu", "فنغ جيو جي", "m", first: 640, rel: [("d-jin", "ابنة"), ("d-bai", "زوجة")]),
+            ch("d-bai", "باي تشينغ", "f", first: 640, rel: [("d-jin", "ابنة")]),
+            ch("d-jin", "فنغ جين هوانغ", "f", first: 630, desc: "ابنة فنغ جيو جي وباي تشينغ، موهوبة في عالم الأحلام.",
+               rel: [("d-bai", "أم"), ("d-fang", "صديق")]),
+            ch("d-kang", "كانغ يو", "f", first: 669, desc: "امرأة شابة فاتنة، ذات قوام رشيق ووجه متورد كزهور الخوخ.",
+               org: "طائفة الكركي الخالدة", orgRole: "عضوة", rel: [("d-he", "زميلة")], custom: [("الرتبة", "6"), ("المسار", "الماء")],
+               death: "تموت في الفصل 1500 وهي تحمي الطائفة"),
+            ch("d-he", "هي فنغ يانغ", "f", first: 669, org: "طائفة الكركي الخالدة"),
+        ]
+        Library.shared.changeBook(bookID) { b in b.raw.set("chars", objects: cast) }
     }
 }

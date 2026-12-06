@@ -1,7 +1,10 @@
 import SwiftUI
 import UIKit
 
-// A character's card (inventory-2, 2.3) and reviewing words (2.4, 6.10).
+// A character's page (2.6.2, his note: «مبعثرة وغير مرتبة»; the fields he adds himself took an odd place at the top;
+// the relations' map was chaotic and a relation showed from one side). In order: who it is (face, name, title, what it
+// is in the story, where it belongs), what it is like, the details in one card under his own headings, then its
+// relations: its family as a tree around it, the others by kind, and the whole novel's map a tap away.
 
 struct CharacterCard: View {
     let bookID: String
@@ -10,6 +13,7 @@ struct CharacterCard: View {
     @Environment(\.look) private var L
     @State private var edit: ItemRef?
     @State private var reveal = false
+    @State private var showMap = false
 
     init(bookID: String, charID: String) {
         self.bookID = bookID
@@ -18,83 +22,228 @@ struct CharacterCard: View {
 
     var body: some View {
         if let b = lib.state.book(bookID), let c = b.chars.first(where: { $0.id == charID }) {
-            let r = c.raw
-            JSheet(title: c.name, action: ("تعديل", { edit = ItemRef(book: bookID, kind: "char", item: charID) })) {
-                HStack(alignment: .top, spacing: 16) {
-                    Avatar(name: c.name, photo: c.photo, size: 88)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Flow(spacing: 6) {
-                            if let role = ["main": "رئيسية", "secondary": "ثانوية"][c.role] { JMeta(look: L, text: role) }
-                            if let g = ["m": "ذكر", "f": "أنثى"][r.str("gender")] { JMeta(look: L, text: g) }
-                            if let f = c.first { JMeta(look: L, text: "أول ظهور: " + (b.unit.time ? Words.hm(f) : b.unit.abbr + " " + Words.n0(f))) }
-                        }
-                        Text(b.title).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
-                    }
+            let rels = Relations.of(c, among: b.chars)
+            JSheet(title: b.title, action: ("تعديل", { edit = ItemRef(book: bookID, kind: "char", item: charID) })) {
+                profile(b, c)
+                if !c.desc.isEmpty { textCard(c.desc) }
+                details(c)
+                relations(b, c, rels)
+                quotes(b, c)
+            }
+            .sheet(item: $edit) { r in ItemForm(ref: r).environment(\.look, L).environment(\.layoutDirection, Lang.direction) }
+            .sheet(isPresented: $showMap) {
+                RelationsPage(bookID: bookID) { id in go(id) }
+                    .environment(\.look, L).environment(\.layoutDirection, Lang.direction)
+            }
+        }
+    }
+
+    private func go(_ id: String) {
+        withAnimation(.easeOut(duration: 0.2)) { charID = id; reveal = false }
+    }
+
+    private func female(_ c: BookCharacter) -> Bool { c.raw.str("gender") == "f" }
+
+    // MARK: who it is
+
+    private func profile(_ b: Book, _ c: BookCharacter) -> some View {
+        let r = c.raw
+        let org = r.str("org").trimmingCharacters(in: .whitespacesAndNewlines)
+        let post = r.str("orgRole").trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(spacing: 8) {
+            Avatar(name: c.name, photo: c.photo, size: 104)
+                .overlay(Circle().strokeBorder(c.role == "main" ? Color(L.primary) : Color.clear, lineWidth: 3))
+                .padding(.bottom, 4)
+            Text(verbatim: c.name).font(JFont.display(26, .bold)).foregroundStyle(Color(L.ink)).multilineTextAlignment(.center)
+            if !c.alias.isEmpty {
+                Text(verbatim: c.alias).font(JFont.body(15)).foregroundStyle(Color(L.ink2)).multilineTextAlignment(.center)
+            }
+            let chips = [["main": "رئيسية", "secondary": "ثانوية"][c.role], ["m": "ذكر", "f": "أنثى"][r.str("gender")],
+                         c.first.map { "أول ظهور: " + (b.unit.time ? Words.hm($0) : b.unit.abbr + " " + Words.n0($0)) }].compactMap { $0 }
+            if !chips.isEmpty {
+                HStack(spacing: 6) { ForEach(chips, id: \.self) { JMeta(look: L, text: $0) } }
+            }
+            if !org.isEmpty || !post.isEmpty {
+                HStack(spacing: 7) {
+                    Image(systemName: "flag.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(L.primary))
+                    Text(verbatim: [org, post].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(JFont.body(14.5, .medium)).foregroundStyle(Color(L.ink)).multilineTextAlignment(.center)
                 }
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(Capsule().fill(Color(L.surface)))
+                .overlay(Capsule().strokeBorder(Color(L.line), lineWidth: 1))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(Text("الانتماء: " + [org, post].filter { !$0.isEmpty }.joined(separator: "، ")))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+    }
+
+    private func textCard(_ text: String) -> some View {
+        Text(verbatim: text).font(JFont.body(15.5)).foregroundStyle(Color(L.ink)).lineSpacing(4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).fill(Color(L.surface)))
+            .overlay(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+    }
+
+    // MARK: the details, in one card
+
+    private enum Line: Hashable { case heading(String), field(String, String), death(String) }
+
+    private func detailLines(_ c: BookCharacter) -> [Line] {
+        let r = c.raw
+        var lines: [Line] = []
+        for (k, key) in [("العمر", "age"), ("مكانته في القصة", "importance")] {
+            let v = r.str(key).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !v.isEmpty { lines.append(.field(key == "importance" && female(c) ? "مكانتها في القصة" : k, v)) }
+        }
+        // his own fields, under his own headings, in his order
+        for f in Relations.fields(c) { lines.append(f.heading ? .heading(f.key) : .field(f.key, f.value)) }
+        for (k, key) in [("الشكل", "appearance"), ("الصفات", "traits"), ("العيوب", "flaws")] {
+            let v = r.str(key).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !v.isEmpty { lines.append(.field(k, v)) }
+        }
+        let d = r.str("death").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !d.isEmpty { lines.append(.death(d)) }
+        return lines
+    }
+
+    private func isHeading(_ l: Line) -> Bool {
+        if case .heading = l { return true }
+        return false
+    }
+
+    @ViewBuilder private func details(_ c: BookCharacter) -> some View {
+        let lines = detailLines(c)
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("التفاصيل").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
                 VStack(spacing: 0) {
-                    ForEach([("اللقب", "alias"), ("العمر", "age"), ("الأهمية", "importance")], id: \.1) { k in
-                        if !r.str(k.1).isEmpty { kv(k.0, r.str(k.1)) }
-                    }
-                    ForEach(Array(c.custom.enumerated()), id: \.offset) { _, f in kv(f.str("k"), f.str("v")) }
-                }
-                ForEach([("الوصف", "desc"), ("الشكل", "appearance"), ("الصفات", "traits"), ("العيوب", "flaws")], id: \.1) { k in
-                    if !r.str(k.1).isEmpty { section(k.0, r.str(k.1)) }
-                }
-                if !r.str("death").isEmpty {
-                    let hide = lib.state.settings.raw.bool("spoilers", true) && !reveal
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("الموت").font(JFont.display(17, .semibold))
-                        Text(r.str("death")).font(JFont.body(15)).foregroundStyle(Color(L.ink))
-                            .blur(radius: hide ? 7 : 0)
-                            .onTapGesture { withAnimation { reveal = true } }
-                            .accessibilityLabel(hide ? "مخفي، اضغط لإظهاره" : r.str("death"))
+                    ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                        line(l, first: i == 0, last: i == lines.count - 1, nextIsHeading: i + 1 < lines.count && isHeading(lines[i + 1]))
                     }
                 }
-                if !c.rel.isEmpty {
-                    Text("العلاقات").font(JFont.display(17, .semibold))
-                    Flow(spacing: 8) {
-                        ForEach(Array(c.rel.enumerated()), id: \.offset) { _, rel in
-                            if let o = b.chars.first(where: { $0.id == rel.str("to") }) {
-                                JChip(look: L, text: (rel.str("label").isEmpty ? "" : rel.str("label") + ": ") + o.name) { charID = o.id; reveal = false }
+                .background(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).fill(Color(L.surface)))
+                .clipShape(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+            }
+        }
+    }
+
+    @ViewBuilder private func line(_ l: Line, first: Bool, last: Bool, nextIsHeading: Bool) -> some View {
+        switch l {
+        case .heading(let t):
+            Text(verbatim: t).font(JFont.body(13.5, .semibold)).foregroundStyle(Color(L.primary))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14).padding(.top, first ? 12 : 16).padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+        case .field(let k, let v):
+            field(k, Text(verbatim: v), long: v.count > 26 || v.contains("\n"), last: last || nextIsHeading)
+        case .death(let d):
+            let hide = lib.state.settings.raw.bool("spoilers", true) && !reveal
+            field("الموت", Text(verbatim: d), long: d.count > 26, last: last)
+                .blur(radius: hide ? 7 : 0)
+                .overlay { if hide { Text("اضغط تشوفه").font(JFont.body(12.5, .medium)).foregroundStyle(Color(L.ink2)) } }
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation { reveal = true } }
+                .accessibilityLabel(hide ? "الموت: مخفي، اضغط لإظهاره" : "الموت: " + d)
+        }
+    }
+
+    private func field(_ k: String, _ v: Text, long: Bool, last: Bool) -> some View {
+        Group {
+            if long {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: k).font(JFont.body(13.5)).foregroundStyle(Color(L.ink2))
+                    v.font(JFont.body(15)).foregroundStyle(Color(L.ink)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(verbatim: k).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
+                    Spacer(minLength: 8)
+                    v.font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).multilineTextAlignment(.trailing)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Color(L.line)).frame(height: 1).padding(.leading, 14) } }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: relations
+
+    @ViewBuilder private func relations(_ b: Book, _ c: BookCharacter, _ rels: [CharRel]) -> some View {
+        let others = rels.filter { !$0.kind.family }
+        let groups = Dictionary(grouping: others, by: { $0.kind.group.0 }).sorted { $0.key < $1.key }
+        if !rels.isEmpty || b.chars.count > 1 {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("العلاقات").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
+                    Spacer()
+                    if b.chars.count > 1 {
+                        Button { showMap = true } label: {
+                            Label("خريطة الرواية", systemImage: "point.3.connected.trianglepath.dotted").font(JFont.body(13.5, .medium))
+                        }
+                        .foregroundStyle(Color(L.primary))
+                        .accessibilityIdentifier("char-novel-map")
+                    }
+                }
+                if rels.isEmpty {
+                    Text(female(c) ? "ما لها علاقات بعد: أضفها من «تعديل»، وتطلع عند الطرف الثاني لحالها."
+                                   : "ما له علاقات بعد: أضفها من «تعديل»، وتطلع عند الطرف الثاني لحالها.")
+                        .font(JFont.body(13.5)).foregroundStyle(Color(L.ink2))
+                }
+                if rels.contains(where: { $0.kind.family }) {
+                    FamilyTree(center: c, rels: rels, chars: b.chars, open: go)
+                        .padding(.vertical, 14)
+                        .frame(maxWidth: .infinity)
+                        .background(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).fill(Color(L.surface)))
+                        .overlay(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                }
+                ForEach(groups, id: \.key) { g in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(g.value.first?.kind.group.1 ?? "").font(JFont.body(13.5, .semibold)).foregroundStyle(Color(L.ink2))
+                        NBList {
+                            ForEach(Array(g.value.enumerated()), id: \.offset) { i, rel in
+                                if let o = b.chars.first(where: { $0.id == rel.to }) { relRow(o, rel, last: i == g.value.count - 1) }
                             }
                         }
                     }
-                    // the book's whole map of relations, here where he looks for it (2.6: he couldn't find it, it was only
-                    // in the book's notebook under «الشخصيات»); a face opens that character's card
-                    let map = RelationMap.of(b)
-                    if map.nodes.count > 1 {
-                        Text("خريطة العلاقات").font(JFont.display(17, .semibold))
-                        RelationMap(nodes: map.nodes, links: map.links) { id in charID = id; reveal = false }
-                            .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(L.surface)))
-                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
-                            .accessibilityIdentifier("char-card-map")
-                    }
-                }
-                let quotes = b.quotes.filter { $0.raw.str("speakerId") == c.id }
-                if !quotes.isEmpty {
-                    Text("اقتباساتها").font(JFont.display(17, .semibold))
-                    VStack(spacing: 0) { ForEach(quotes) { QuoteRow(book: b, item: $0, kind: .quote, showBook: false) } }
                 }
             }
-            .sheet(item: $edit) { r in ItemForm(ref: r).environment(\.look, L).environment(\.layoutDirection, Lang.direction) }
         }
     }
 
-    private func kv(_ k: String, _ v: String) -> some View {
-        HStack {
-            Text(k).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
-            Spacer()
-            Text(v).font(JFont.body(14.5)).foregroundStyle(Color(L.ink))
+    private func relRow(_ o: BookCharacter, _ rel: CharRel, last: Bool) -> some View {
+        let word = rel.kind == .other ? rel.label : rel.kind.word(female: Relations.female(o, hint: rel.female))
+        return Button { go(o.id) } label: {
+            HStack(spacing: 12) {
+                Avatar(name: o.name, photo: o.photo, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: o.name).font(JFont.body(15.5, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
+                    Text(verbatim: word).font(JFont.body(13, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Color(L.line)).frame(height: 1).padding(.leading, 66) } }
         }
-        .padding(.vertical, 9)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color(L.line)).frame(height: 1) }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(word + ": " + o.name))
     }
 
-    private func section(_ t: String, _ v: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(t).font(JFont.display(17, .semibold))
-            Text(v).font(JFont.body(15)).foregroundStyle(Color(L.ink))
+    // MARK: its quotes
+
+    @ViewBuilder private func quotes(_ b: Book, _ c: BookCharacter) -> some View {
+        let quotes = b.quotes.filter { $0.raw.str("speakerId") == c.id }
+        if !quotes.isEmpty {
+            Text(female(c) ? "اقتباساتها" : "اقتباساته").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
+            VStack(spacing: 0) { ForEach(quotes) { QuoteRow(book: b, item: $0, kind: .quote, showBook: false) } }
         }
     }
 }

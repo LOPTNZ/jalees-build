@@ -8,8 +8,10 @@ import Combine
 /// «حمّل الكل» · «حمّل الجديد» · «احذف التحميل».
 struct NovelStorageCard: View {
     @ObservedObject var model: NovelPageModel
+    @ObservedObject private var downloads = Downloads.shared
     @State private var bytes = 0
     @State private var askDrop = false
+    @State private var askAgain = false
 
     private var L: JLook { model.look }
 
@@ -33,6 +35,23 @@ struct NovelStorageCard: View {
             // (2.6.2, his note: «تقدر تقرأ N بدون نت» said nothing more than what is saved, and differed between screens)
             Text("الفصول المحمّلة تنقرأ بدون نت وتنفتح على طول.")
                 .font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+            // this novel's chapters in the queue: how many are left, and stopping or going on (2.6.2, his note)
+            let ids = Set(chs.map(\.id))
+            let left = downloads.waiting.filter { ids.contains($0) }.count
+            if left > 0 {
+                HStack(spacing: 10) {
+                    Image(systemName: downloads.paused ? "pause.circle.fill" : "arrow.down.circle.fill").foregroundStyle(Color(L.primary))
+                    Text(downloads.paused ? "التحميل موقّف · باقي \(left)" : "يحمّل · باقي \(left)")
+                        .font(JFont.body(14, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
+                    Spacer(minLength: 4)
+                    Button(downloads.paused ? "كمّل" : "إيقاف مؤقت") { downloads.paused ? downloads.resume() : downloads.pause() }
+                        .font(JFont.body(14, .semibold)).foregroundStyle(Color(L.primary)).buttonStyle(.plain)
+                        .accessibilityIdentifier("dl-pause")
+                    Button("ألغِ") { downloads.cancel() }.font(JFont.body(14)).foregroundStyle(Color(L.ink2)).buttonStyle(.plain)
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.surface2)))
+            }
             Flow(spacing: 8) {
                 if !missing.isEmpty {
                     Button { model.act("download", missing) } label: { Label("حمّل الكل", systemImage: "arrow.down.circle.fill") }
@@ -43,11 +62,20 @@ struct NovelStorageCard: View {
                         .buttonStyle(JButtonStyle(look: L, small: true))
                 }
                 if saved > 0 {
+                    // (2.6.2, his note: the site corrected chapters he had saved, and the only way was to delete everything)
+                    Button { askAgain = true } label: { Label("أعد التحميل", systemImage: "arrow.clockwise") }
+                        .buttonStyle(JButtonStyle(look: L, small: true))
+                        .accessibilityIdentifier("dl-again")
                     Button { askDrop = true } label: { Label("احذف التحميل", systemImage: "trash") }
                         .buttonStyle(JButtonStyle(look: L, small: true, danger: true))
                 }
             }
         }
+        .confirmationDialog("أعد تحميل الفصول من الموقع؟", isPresented: $askAgain, titleVisibility: .visible) {
+            Button("كل المحمّل (\(saved))") { model.act("redownload", chs.filter(\.saved).map(\.id)) }
+            Button("فصول أختارها من القائمة") { model.selecting = true; model.selA = nil; model.selB = nil }
+            Button("إلغاء", role: .cancel) {}
+        } message: { Text("نصها المحفوظ يتبدّل بنصها الحين في الموقع (لو صُحّحت). تقدر تحدد من فصل إلى فصل من قائمة الفصول.") }
         .confirmationDialog("احذف التحميل؟", isPresented: $askDrop, titleVisibility: .visible) {
             if !readSaved.isEmpty && readSaved.count < saved {
                 Button("المقروء فقط (\(readSaved.count))", role: .destructive) { model.act("undownload", readSaved) }

@@ -411,4 +411,56 @@ final class LogicTests: XCTestCase {
         NUStore.remove(id)
         XCTAssertNil(NUStore.get(id))
     }
+
+    /// Relations (2.6.2, his note: «فنغ جين هوانغ» daughter of both parents showed «أم» on one side): each side reads the
+    /// relation in its own words, old hand-written ones too, and saving one side writes the other.
+    func testRelationsReadFromBothSides() {
+        func c(_ id: String, _ g: String, _ rel: [(String, String)]) -> BookCharacter {
+            BookCharacter(["id": .string(id), "name": .string(id), "gender": .string(g),
+                           "rel": .array(rel.map { .object(["to": .string($0.0), "label": .string($0.1)]) })])
+        }
+        let father = c("jiu", "m", [("jin", "ابنة"), ("bai", "زوجة")])
+        let mother = c("bai", "f", [("jin", "ابنة")])
+        let daughter = c("jin", "f", [("bai", "أم")])
+        let all = [father, mother, daughter]
+        func words(_ x: BookCharacter) -> [String: String] {
+            var out: [String: String] = [:]
+            for r in Relations.of(x, among: all) {
+                let o = all.first { $0.id == r.to }
+                out[r.to] = r.kind.word(female: Relations.female(o, hint: r.female))
+            }
+            return out
+        }
+        XCTAssertEqual(words(father), ["jin": "ابنة", "bai": "زوجة"])
+        XCTAssertEqual(words(mother), ["jin": "ابنة", "jiu": "زوج"], "the husband read from his side")
+        XCTAssertEqual(words(daughter), ["bai": "أم", "jiu": "أب"], "the father read from his side, in his gender")
+        XCTAssertEqual(RelKind.read("الأم")?.kind, .parent)
+        XCTAssertEqual(RelKind.read("زميلة")?.female, true)
+        XCTAssertNil(RelKind.read("رفيق السلاح"), "his own words stay his own")
+        // saving the daughter: her parents hold her as their daughter, and a relation she drops goes from the other side
+        var list = all.map(\.raw)
+        var d = daughter.raw
+        d.set("rel", objects: [CharRel(to: "bai", kind: .parent).raw, CharRel(to: "jiu", kind: .parent).raw])
+        list[2] = d
+        Relations.mirror(&list, a: d)
+        let fatherAfter = BookCharacter(list[0]), motherAfter = BookCharacter(list[1])
+        XCTAssertEqual(Relations.own(fatherAfter).filter { $0.to == "jin" }.map(\.kind), [.child])
+        XCTAssertEqual(Relations.own(motherAfter).filter { $0.to == "jin" }.map(\.kind), [.child])
+        XCTAssertEqual(Relations.own(fatherAfter).filter { $0.to == "bai" }.map(\.kind), [.spouse], "the parents' own relation stays")
+        d.set("rel", objects: [CharRel(to: "bai", kind: .parent).raw])
+        list[2] = d
+        Relations.mirror(&list, a: d)
+        XCTAssertTrue(Relations.own(BookCharacter(list[0])).filter { $0.to == "jin" }.isEmpty, "dropped on her side, gone on his")
+        // his own heading written as dashes, and one marked as a heading
+        let f = BookCharacter(["id": .string("x"), "custom": .array([.object(["k": .string("التحصيلات:"), "v": .string("————")]),
+                                                                       .object(["k": .string("مسار الدم"), "v": .string("سيد كبير")]),
+                                                                       .object(["k": .string("ألقاب"), "v": .string(""), "h": .bool(true)])])])
+        XCTAssertEqual(Relations.fields(f), [Relations.Field(key: "التحصيلات", value: "", heading: true),
+                                             Relations.Field(key: "مسار الدم", value: "سيد كبير", heading: false),
+                                             Relations.Field(key: "ألقاب", value: "", heading: true)])
+        // the novel's map: one family of three in two generations, the couple side by side
+        let fam = RelationsPage.families(all, Dictionary(uniqueKeysWithValues: all.map { ($0.id, Relations.of($0, among: all)) }))
+        XCTAssertEqual(fam.count, 1)
+        XCTAssertEqual(fam.first?.rows.map { $0.map(\.id).sorted() }, [["bai", "jiu"], ["jin"]])
+    }
 }

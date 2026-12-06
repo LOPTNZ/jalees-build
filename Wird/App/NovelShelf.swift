@@ -148,6 +148,8 @@ enum NovelShelf {
     /// (books saved before 2.5 have neither).
     static func boot() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refreshAll() }
+        // a download left unfinished when Jalees was closed goes on (2.6.2, his note)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Downloads.shared.restore() }
     }
 
     /// The chapter a novel's reader is in and what of it is on the phone, for its library book (NovelLibrary.apply).

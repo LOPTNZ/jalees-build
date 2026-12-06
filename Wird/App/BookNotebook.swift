@@ -669,6 +669,7 @@ struct NBCharacters: View {
     let act: NBDo
     let add: () -> Void
     @State private var order = "first"
+    @State private var showMap = false
     @Environment(\.look) private var L
 
     var body: some View {
@@ -683,7 +684,7 @@ struct NBCharacters: View {
                 }
             } else {
                 HStack {
-                    NBTitle(title: "المعرض", count: entries.count)
+                    NBTitle(title: "الشخصيات", count: entries.count)
                     Spacer()
                     Menu {
                         Picker("الترتيب", selection: $order) {
@@ -695,23 +696,41 @@ struct NBCharacters: View {
                         Label("الترتيب", systemImage: "arrow.up.arrow.down").font(JFont.body(13.5, .medium)).foregroundStyle(Color(L.primary))
                     }
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10, alignment: .top)], spacing: 10) {
-                    ForEach(sorted) { e in CharacterTile(e: e, act: act) }
+                NBList {
+                    let list = sorted
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, e in CharacterTile(e: e, act: act, last: i == list.count - 1) }
                 }
-                let map = RelationMap.of(book)
-                if !map.nodes.isEmpty {
-                    NBTitle(title: "خريطة العلاقات", sub: "اضغط على شخصية لبطاقتها، والعلاقات تضيفها من بطاقتها.")
-                    RelationMap(nodes: map.nodes, links: map.links) { id in
-                        if let e = entries.first(where: { $0.rawID == id }) { act.character(e) }
+                // the whole novel's relations as a page of its own, in generations and rows (2.6.2, his note: the map
+                // here threw the characters about); each character's own family is on its page
+                if entries.count > 1 {
+                    let linked = book.chars.contains { !Relations.own($0).isEmpty }
+                    NBList {
+                        Button { showMap = true } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "point.3.connected.trianglepath.dotted").font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(L.primary)).frame(width: 34, height: 34)
+                                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(L.primary).opacity(0.14)))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("خريطة العلاقات").font(JFont.body(16, .medium)).foregroundStyle(Color(L.ink))
+                                    Text(linked ? "عائلات الرواية وعلاقاتها كلها، مرتبة" : "تطلع هنا لما تربط الشخصيات من «تعديل» ← «العلاقات»")
+                                        .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
+                            }
+                            .padding(.horizontal, 14).frame(minHeight: 60).contentShape(Rectangle())
+                        }
+                        .buttonStyle(NBPress())
+                        .accessibilityIdentifier("nb-relations-map")
                     }
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(L.surface)))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
-                } else if entries.count > 1 {
-                    Text("اربط الشخصيات ببعض من «العلاقات» في بطاقة كل شخصية، وتطلع لك خريطتها هنا.")
-                        .font(JFont.body(13)).foregroundStyle(Color(L.ink2))
                 }
             }
+        }
+        .sheet(isPresented: $showMap) {
+            RelationsPage(bookID: book.id) { id in
+                if let e = entries.first(where: { $0.rawID == id }) { act.character(e) }
+            }
+            .environment(\.look, L).environment(\.layoutDirection, Lang.direction)
         }
     }
 
@@ -765,9 +784,10 @@ struct NBWords: View {
                     }
                 }
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: 10)], spacing: 10) {
-                    ForEach(entries.filter { picked != nil || stage < 0 || $0.stage == stage }) { e in
-                        WordTile(e: e, act: act, book: books[e.book], showBook: showBook, picked: picked.map { $0.contains(e.id) })
+                NBList {
+                    let list = entries.filter { picked != nil || stage < 0 || $0.stage == stage }
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
+                        WordTile(e: e, act: act, book: books[e.book], showBook: showBook, picked: picked.map { $0.contains(e.id) }, last: i == list.count - 1)
                     }
                 }
             }

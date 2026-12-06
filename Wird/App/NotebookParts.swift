@@ -575,13 +575,28 @@ struct TodayCard: View {
 
 // MARK: - a word, a character, a line
 
-/// A word as a card: the word, its translation and meaning, its sentence from the book, its review.
+/// The notebook's lists as one card of rows (his note, 2.6.2: the words and the characters were grids of squares).
+struct NBList<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.look) private var L
+
+    var body: some View {
+        LazyVStack(spacing: 0) { content() }
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+    }
+}
+
+/// A word, one row of the list: the word and its translation, its meaning, its sentence from the book, its review.
 struct WordTile: View {
     let e: NBEntry
     let act: NBDo
     var book: Book? = nil
     var showBook = false
     var picked: Bool? = nil
+    /// the last row of its list (no line under it)
+    var last = false
     @Environment(\.look) private var L
 
     var body: some View {
@@ -597,23 +612,25 @@ struct WordTile: View {
     }
 
     private var tile: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: e.text).font(JFont.display(20, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                NBStageDot(stage: e.stage, due: e.due)
+        HStack(alignment: .top, spacing: 12) {
+            if let p = picked { NBCheck(on: p).padding(.top, 2) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: e.text).font(JFont.display(19, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.7)
+                    if !e.alt.isEmpty { Text(verbatim: e.alt).font(JFont.body(14.5, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1) }
+                    Spacer(minLength: 0)
+                }
+                if !e.sub.isEmpty { Text(verbatim: e.sub).font(JFont.body(14)).foregroundStyle(Color(L.ink)).lineLimit(2) }
+                if !e.note.isEmpty { Text(verbatim: "«" + e.note + "»").font(JFont.quote(14)).foregroundStyle(Color(L.ink2)).lineLimit(1) }
+                Text(verbatim: meta).font(JFont.body(11.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
             }
-            if !e.alt.isEmpty { Text(verbatim: e.alt).font(JFont.body(14.5, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1) }
-            if !e.sub.isEmpty { Text(verbatim: e.sub).font(JFont.body(13.5)).foregroundStyle(Color(L.ink)).lineLimit(3) }
-            if !e.note.isEmpty { Text(verbatim: "«" + e.note + "»").font(JFont.quote(14)).foregroundStyle(Color(L.ink2)).lineLimit(2) }
-            Spacer(minLength: 0)
-            Text(verbatim: meta).font(JFont.body(11.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
+            NBStageDot(stage: e.stage, due: e.due).padding(.top, 6)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(L.surface)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(picked == true ? L.primary : L.line), lineWidth: picked == true ? 2 : 1))
-        .overlay(alignment: .topTrailing) { if let p = picked { NBCheck(on: p).padding(6) } }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(picked == true ? Color(L.primary).opacity(0.1) : Color.clear)
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Color(L.line)).frame(height: 1).padding(.leading, 14) } }
+        .contentShape(Rectangle())
     }
 
     private var meta: String {
@@ -621,33 +638,42 @@ struct WordTile: View {
     }
 }
 
-/// A character in the gallery: its face, name, alias, first appearance.
+/// A character, one row of the list: its face, name, alias, first appearance (a main character's face is ringed).
 struct CharacterTile: View {
     let e: NBEntry
     let act: NBDo
     var book: Book? = nil
     var showBook = false
     var picked: Bool? = nil
+    /// the last row of its list (no line under it)
+    var last = false
     @Environment(\.look) private var L
 
     var body: some View {
         Button {
             if picked != nil, let p = act.pick { p(e) } else { act.open(e) }
         } label: {
-            VStack(spacing: 6) {
-                Avatar(name: e.text, photo: e.photo, size: 62)
-                    .overlay(Circle().strokeBorder(e.role == "main" ? Color(L.primary) : Color.clear, lineWidth: 2.5))
-                Text(verbatim: e.text).font(JFont.body(14, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
-                // every line keeps its place, empty or not: the tiles of a row are one height (QA #25)
-                Text(verbatim: e.sub.isEmpty ? " " : e.sub).font(JFont.body(12)).foregroundStyle(Color(L.ink2)).lineLimit(1)
-                Text(e.place.isEmpty ? " " : "أول ظهور: \(e.place)").font(JFont.body(11.5, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1)
-                if showBook, let b = book { Text(verbatim: b.title).font(JFont.body(11.5)).foregroundStyle(Color(L.ink2)).lineLimit(1) }
+            HStack(spacing: 12) {
+                if let p = picked { NBCheck(on: p) }
+                Avatar(name: e.text, photo: e.photo, size: 46)
+                    .overlay(Circle().strokeBorder(e.role == "main" ? Color(L.primary) : Color.clear, lineWidth: 2))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: e.text).font(JFont.body(16, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
+                    let line = [e.sub, showBook ? (book?.title ?? "") : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !line.isEmpty { Text(verbatim: line).font(JFont.body(13)).foregroundStyle(Color(L.ink2)).lineLimit(1) }
+                }
+                Spacer(minLength: 8)
+                if !e.place.isEmpty {
+                    Text(verbatim: e.place).font(JFont.body(12.5, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1)
+                        .accessibilityLabel(Text("أول ظهور: \(e.place)"))
+                }
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
             }
-            .padding(.vertical, 14).padding(.horizontal, 8)
-            .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(picked == true ? L.primary : L.line), lineWidth: picked == true ? 2 : 1))
-            .overlay(alignment: .topTrailing) { if let p = picked { NBCheck(on: p).padding(6) } }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(minHeight: 64)
+            .background(picked == true ? Color(L.primary).opacity(0.1) : Color.clear)
+            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Color(L.line)).frame(height: 1).padding(.leading, 72) } }
+            .contentShape(Rectangle())
         }
         .buttonStyle(NBPress())
         .contextMenu { NBMenu(e: e, act: act) }
@@ -883,125 +909,6 @@ struct NBFabGate<Content: View>: View {
     }
 }
 
-// MARK: - the characters' map
-
-/// The book's characters and how they are related: each face on a ring (the main ones nearer the middle), a line
-/// for each relation with its name. A face opens its card.
-struct RelationMap: View {
-    struct Node: Identifiable {
-        let id: String
-        let name: String
-        let photo: String?
-        let main: Bool
-    }
-
-    struct Link: Identifiable {
-        let a: String
-        let b: String
-        var label: String
-        var id: String { a + "|" + b }
-    }
-
-    let nodes: [Node]
-    let links: [Link]
-    let open: (String) -> Void
-    @Environment(\.look) private var L
-
-    var body: some View {
-        GeometryReader { g in
-            let side = min(g.size.width, g.size.height)
-            let pos = Self.layout(nodes, side: side, width: g.size.width)
-            ZStack(alignment: .topLeading) {
-                Path { p in
-                    for l in links {
-                        if let a = pos[l.a], let b = pos[l.b] { p.move(to: a); p.addLine(to: b) }
-                    }
-                }
-                .stroke(Color(L.primary).opacity(0.45), lineWidth: 1.5)
-                ForEach(links) { l in
-                    if !l.label.isEmpty, let a = pos[l.a], let b = pos[l.b] {
-                        Text(verbatim: l.label).font(JFont.body(10.5, .medium)).foregroundStyle(Color(L.ink2)).lineLimit(1)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().fill(Color(L.surface)))
-                            .position(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-                    }
-                }
-                ForEach(nodes) { n in
-                    if let c = pos[n.id] {
-                        Button { open(n.id) } label: {
-                            VStack(spacing: 3) {
-                                Avatar(name: n.name, photo: n.photo, size: n.main ? 46 : 38)
-                                    .overlay(Circle().strokeBorder(n.main ? Color(L.primary) : Color(L.line), lineWidth: 2))
-                                Text(verbatim: n.name).font(JFont.body(11, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).frame(maxWidth: 80)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(n.name)
-                        .position(x: c.x, y: c.y + 8)
-                    }
-                }
-            }
-            .frame(width: g.size.width, height: g.size.height)
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: 440)
-        .frame(maxWidth: .infinity)
-        // laid out left to right: in Arabic, .position would mirror x
-        .environment(\.layoutDirection, .leftToRight)
-    }
-
-    static func layout(_ nodes: [Node], side: CGFloat, width: CGFloat) -> [String: CGPoint] {
-        var out: [String: CGPoint] = [:]
-        let c = CGPoint(x: width / 2, y: side / 2)
-        func ring(_ l: [Node], _ r: CGFloat, _ start: Double) {
-            for (i, n) in l.enumerated() {
-                let a = start + Double(i) / Double(max(1, l.count)) * 2 * Double.pi
-                out[n.id] = CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
-            }
-        }
-        guard !nodes.isEmpty else { return out }
-        if nodes.count == 1 { out[nodes[0].id] = c; return out }
-        let inner = nodes.filter(\.main), outer = nodes.filter { !$0.main }
-        if inner.isEmpty || outer.isEmpty || nodes.count <= 4 {
-            ring(nodes, side * 0.36, -Double.pi / 2)
-        } else {
-            if inner.count == 1 { out[inner[0].id] = c } else { ring(inner, side * 0.17, -Double.pi / 2) }
-            ring(outer, side * 0.39, -Double.pi / 2 + Double.pi / Double(max(2, outer.count)))
-        }
-        return out
-    }
-
-    /// A book's characters with at least one relation (up to 24), and their relations, each pair once.
-    static func of(_ book: Book) -> (nodes: [Node], links: [Link]) {
-        let chars = book.chars
-        let ids = Set(chars.map(\.id))
-        var links: [Link] = []
-        var at: [String: Int] = [:]
-        for c in chars {
-            for r in c.rel {
-                let to = r.str("to")
-                guard ids.contains(to), to != c.id else { continue }
-                let key = [c.id, to].sorted().joined(separator: "|")
-                let label = r.str("label").trimmingCharacters(in: .whitespaces)
-                if let i = at[key] {
-                    if links[i].label.isEmpty && !label.isEmpty { links[i].label = label }
-                    continue
-                }
-                at[key] = links.count
-                links.append(Link(a: c.id, b: to, label: label))
-            }
-        }
-        var degree: [String: Int] = [:]
-        for l in links { degree[l.a, default: 0] += 1; degree[l.b, default: 0] += 1 }
-        let kept = chars.filter { degree[$0.id] != nil }
-            .sorted { (degree[$0.id] ?? 0) > (degree[$1.id] ?? 0) }
-            .prefix(24)
-        let keptIDs = Set(kept.map(\.id))
-        let nodes = chars.filter { keptIDs.contains($0.id) }.map { Node(id: $0.id, name: $0.name, photo: $0.photo, main: $0.role == "main") }
-        return (nodes, links.filter { keptIDs.contains($0.a) && keptIDs.contains($0.b) })
-    }
-}
-
 // MARK: - tags
 
 /// An entry's tags: the owner's own collections (حبكة، فلسفة، للمراجعة…).
@@ -1224,6 +1131,7 @@ struct NotebookFab: View {
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(open ? "إغلاق القائمة" : "إضافة للدفتر")
+            .accessibilityIdentifier("nb-add")
             .accessibilityHint("اضغط مطوّلًا لإضافة \(NoteKind(rawValue: current)?.name ?? "اقتباس")")
             .accessibilityAction { toggle(!open) }
             .opacity(dim && !open ? 0.38 : 1)

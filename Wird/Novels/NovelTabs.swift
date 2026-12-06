@@ -879,13 +879,17 @@ struct DownloadsTab: View {
                 divider
                 stat("\(savedAll)", Words.few(savedAll) ? "فصول محفوظة" : "فصل محفوظ")
             }
-            if downloads.active {
+            if !downloads.waiting.isEmpty {
                 let total = downloads.done + downloads.waiting.count
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text("يحمّل الحين · باقي \(downloads.waiting.count)").font(JFont.body(14, .medium)).foregroundStyle(Color(look.ink))
+                    HStack(spacing: 14) {
+                        Text(downloads.paused ? "التحميل موقّف · باقي \(downloads.waiting.count)" : "يحمّل الحين · باقي \(downloads.waiting.count)")
+                            .font(JFont.body(14, .medium)).foregroundStyle(Color(look.ink)).monospacedDigit()
                         Spacer(minLength: 0)
-                        Button("إيقاف") { downloads.cancel() }.font(JFont.body(14, .medium)).foregroundStyle(Color(look.primary)).buttonStyle(.plain)
+                        // (2.6.2, his note) stop for now and go on later; or drop the queue
+                        Button(downloads.paused ? "كمّل" : "إيقاف مؤقت") { downloads.paused ? downloads.resume() : downloads.pause() }
+                            .font(JFont.body(14, .semibold)).foregroundStyle(Color(look.primary)).buttonStyle(.borderless)
+                        Button("ألغِ") { downloads.cancel() }.font(JFont.body(14)).foregroundStyle(Color(look.ink2)).buttonStyle(.borderless)
                     }
                     ProgressView(value: Double(downloads.done), total: Double(max(1, total))).tint(Color(look.primary))
                     // ServerFirst: how many came from your server instead of the site

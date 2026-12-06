@@ -248,6 +248,10 @@ final class NovelPageModel: ObservableObject {
             Downloads.shared.add(ids, source: novel.source)
             note = ids.count == 1 ? "الفصل في قائمة التحميل" : "\(ids.count) فصول في قائمة التحميل"
         case "undownload": Novels.shared.undownload(ids)
+        case "redownload":
+            // (2.6.2, his note) the saved text goes and the chapters come again from the site
+            Downloads.shared.again(ids, source: novel.source)
+            note = ids.count == 1 ? "الفصل ينحمّل من جديد" : "\(ids.count) فصول تنحمّل من جديد"
         case "read": Novels.shared.setRead(ids, true)
         case "unread": Novels.shared.setRead(ids, false)
         default: break
@@ -1041,6 +1045,7 @@ struct NovelPageView: View {
                         if model.isEpub {
                             // a part of a file you added: nothing to download or delete
                         } else if c.saved {
+                            Button { model.act("redownload", [c.id]) } label: { Label("أعد تحميله", systemImage: "arrow.clockwise") }
                             Button(role: .destructive) { model.act("undownload", [c.id]) } label: { Label("احذف التحميل", systemImage: "trash") }
                         } else {
                             Button { model.act("download", [c.id]) } label: { Label("حمّل", systemImage: "arrow.down.circle") }
@@ -1057,10 +1062,20 @@ struct NovelPageView: View {
 
     private var selectionBar: some View {
         let ids = model.picked.map { r in model.chapters.filter { r.contains($0.idx) }.map(\.id) } ?? []
+        let savedIDs = model.picked.map { r in model.chapters.filter { r.contains($0.idx) && $0.saved }.map(\.id) } ?? []
         return VStack(spacing: 10) {
+            if !model.isEpub {
+                HStack(spacing: 8) {
+                    Button { model.act("download", ids) } label: { Label("تحميل", systemImage: "arrow.down.circle").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, primary: true, small: true))
+                    // (2.6.2, his note) the chapters picked, again from the site
+                    Button { model.act("redownload", savedIDs) } label: { Label("إعادة تحميل", systemImage: "arrow.clockwise").frame(maxWidth: .infinity) }
+                        .buttonStyle(JButtonStyle(look: L, small: true)).disabled(savedIDs.isEmpty)
+                        .accessibilityIdentifier("range-redownload")
+                    Button { model.act("undownload", ids) } label: { Label("حذف", systemImage: "trash").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
+                }
+                .disabled(ids.isEmpty)
+            }
             HStack(spacing: 8) {
-                Button { model.act("download", ids) } label: { Label("تحميل", systemImage: "arrow.down.circle").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, primary: true, small: true))
-                Button { model.act("undownload", ids) } label: { Label("حذف", systemImage: "trash").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
                 Button { model.act("read", ids) } label: { Text("مقروءة").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
                 Button { model.act("unread", ids) } label: { Text("غير مقروءة").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
             }

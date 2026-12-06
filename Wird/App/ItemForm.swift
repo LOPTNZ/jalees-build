@@ -33,11 +33,16 @@ final class ItemFormModel: ObservableObject {
             for (key, v) in ref.prefill ?? [:] { blank[key] = JSONValue(any: v) }
             item = blank
         }
-        x = item
+        var it = item
+        if k == .char, editing, let b = b {
+            // (2.6.2) the relations as the character's page shows them: from both sides, each of a kind
+            it.set("rel", objects: Relations.of(BookCharacter(item), among: b.chars).map(\.raw))
+        }
+        x = it
         presetFirst = editing ? nil : item.optNum("first")
         showPassage = !item.str("passage").isEmpty
         oldImg = k == .char ? item.optStr("photo") : item.optStr("img")
-        original = JSONValue.object(item).data()
+        original = JSONValue.object(it).data()
     }
 
     /// A new entry for a book. From the notebook's own + it is not placed at the page or chapter you are on.
@@ -115,7 +120,7 @@ final class ItemFormModel: ObservableObject {
         case .char:
             x.set("name", x.str("name").trimmingCharacters(in: .whitespacesAndNewlines))
             if x.str("name").isEmpty { err = "اكتب اسم الشخصية."; return false }
-            x.set("rel", objects: x.objs("rel").filter { !$0.str("to").isEmpty })
+            x.set("rel", objects: x.objs("rel").filter { !$0.str("to").isEmpty && (RelKind(rawValue: $0.str("type")) != nil || !$0.str("label").trimmingCharacters(in: .whitespaces).isEmpty) })
             x.set("custom", objects: x.objs("custom").filter { !$0.str("k").trimmingCharacters(in: .whitespaces).isEmpty || !$0.str("v").trimmingCharacters(in: .whitespaces).isEmpty })
         }
         if x["tags"] != nil {
@@ -142,12 +147,8 @@ final class ItemFormModel: ObservableObject {
             var list = bb.raw.objs(k.listKey)
             if let i = list.firstIndex(where: { $0.str("id") == item.str("id") }) { list[i] = item } else { list.append(item) }
             if k == .char {
-                // a relation goes both ways
-                for r in item.objs("rel") {
-                    if let j = list.firstIndex(where: { $0.str("id") == r.str("to") }), !list[j].objs("rel").contains(where: { $0.str("to") == item.str("id") }) {
-                        var o = list[j]; var rl = o.objs("rel"); rl.append(["to": .string(item.str("id")), "label": .string("")]); o.set("rel", objects: rl); list[j] = o
-                    }
-                }
+                // a relation goes both ways, each side in its own words: «أمه» here is «ابنها» there (2.6.2)
+                Relations.mirror(&list, a: item)
             }
             bb.raw.set(k.listKey, objects: list)
         }
@@ -207,6 +208,8 @@ struct ItemForm: View {
     @State private var nextCrop: CropRequest?
     @State private var crop: CropRequest?
     @State private var ocrSource: PhotoTarget?
+    /// «حقول أكثر» open (nil: open when one of them is filled)
+    @State private var moreFields: Bool?
 
     init(ref: ItemRef) {
         self.ref = ref
@@ -405,13 +408,22 @@ struct ItemForm: View {
     }
 
     @ViewBuilder private var character: some View {
-        HStack(spacing: 14) {
+        // who it is: the face, the name and title beside it
+        HStack(alignment: .top, spacing: 14) {
             Button { photo = PhotoTarget(kind: "photo", query: [m.x.str("name"), m.book?.title ?? ""].filter { !$0.isEmpty }.joined(separator: " ")) } label: {
-                Avatar(name: m.x.str("name"), photo: m.x.optStr("photo"), size: 72)
+                Avatar(name: m.x.str("name"), photo: m.x.optStr("photo"), size: 76)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "camera.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(L.onPrimary))
+                            .frame(width: 26, height: 26).background(Circle().fill(Color(L.primary)))
+                            .overlay(Circle().strokeBorder(Color(L.bg), lineWidth: 2))
+                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(m.x.optStr("photo") == nil ? "أضف صورة" : "غيّر الصورة")
-            VStack(alignment: .leading, spacing: 6) { JLabel(text: "الاسم *"); box(m.str("name")) }
+            VStack(alignment: .leading, spacing: 6) {
+                JLabel(text: "الاسم *"); box(m.str("name"))
+                JLabel(text: "اللقب"); box(m.str("alias"), placeholder: "اسمه الثاني أو لقبه")
+            }
         }
         if let p = m.x.optStr("photo"), let i = Library.shared.image(p) {
             HStack(spacing: 8) {
@@ -419,29 +431,57 @@ struct ItemForm: View {
                 Button("إزالة الصورة") { m.clearPicture() }.buttonStyle(JButtonStyle(look: L, small: true)).foregroundStyle(Color(L.danger))
             }
         }
-        Text("كل الحقول اختيارية ما عدا الاسم.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
-        Text("الأساسيات").font(JFont.display(17, .semibold))
-        JLabel(text: "اللقب"); box(m.str("alias"))
         JSeg(options: [("main", "رئيسية"), ("secondary", "ثانوية"), ("", "غير محدد")], value: m.str("role"))
         JSeg(options: [("m", "ذكر"), ("f", "أنثى"), ("", "غير محدد")], value: m.str("gender"))
-        JLabel(text: "العمر"); box(m.str("age"))
         location("أول ظهور (" + (m.book?.unit.name ?? "الفصل") + ")", key: "first", volKey: "firstVol")
         if let b = m.book, b.isNovel, let n = b.novel {
             FirstMentionFinder(novel: n.novelID, names: [m.x.str("name"), m.x.str("alias")]) { m.x.set("first", optional: Double($0)) }
         }
+        // where it belongs (his note, 2.6.2: «الانتماء أو المنظمة، ودور الشخصية أو رتبتها في المكان اللي ينتمي له»)
+        Text("الانتماء").font(JFont.display(17, .semibold))
+        JLabel(text: "الانتماء أو المنظمة"); box(m.str("org"), placeholder: "طائفة، عشيرة، مدرسة، دولة…")
+        JLabel(text: "دوره أو رتبته فيها"); box(m.str("orgRole"), placeholder: "شيخ، تلميذ، قائد…")
         Text("الوصف").font(JFont.display(17, .semibold))
-        JLabel(text: "الوصف"); editor(m.str("desc"), quoteFont: false, placeholder: "", height: 60)
-        JLabel(text: "الأهمية"); box(m.str("importance"))
-        JLabel(text: "الشكل"); editor(m.str("appearance"), quoteFont: false, placeholder: "", height: 60)
-        JLabel(text: "الصفات"); editor(m.str("traits"), quoteFont: false, placeholder: "", height: 60)
-        JLabel(text: "العيوب"); editor(m.str("flaws"), quoteFont: false, placeholder: "", height: 60)
-        JLabel(text: "الموت"); box(m.str("death"), placeholder: "متى وكيف، إن وُجد")
-        if Library.shared.state.settings.raw.bool("spoilers", true) {
-            Text("الموت يظهر مغطّى حتى تضغط عليه، عشان ما تنحرق عليك الأحداث.").font(JFont.body(12)).foregroundStyle(Color(L.ink2))
-        }
-        relations
+        editor(m.str("desc"), quoteFont: false, placeholder: "", height: 70)
         custom
+        relations
+        moreSection
+        Text("كل الحقول اختيارية ما عدا الاسم، والفاضي ما يطلع في صفحتها.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
     }
+
+    /// The fields he rarely fills, folded until he wants them (his note: «خليها مطوية… إلا لو ابي اعبيها»)
+    private static let moreKeys = ["age", "importance", "appearance", "traits", "flaws", "death"]
+
+    @ViewBuilder private var moreSection: some View {
+        let filled = Self.moreKeys.filter { !m.x.str($0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let open = moreFields ?? !filled.isEmpty
+        Button { withAnimation(.easeOut(duration: 0.2)) { moreFields = !open } } label: {
+            HStack(spacing: 8) {
+                Text("حقول أكثر").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
+                if !open {
+                    Text("العمر، مكانته، الشكل، الصفات، العيوب، الموت").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("char-more")
+        if open {
+            JLabel(text: "العمر"); box(m.str("age"))
+            JLabel(text: "مكانته في القصة"); box(m.str("importance"), placeholder: "البطل، الخصم، شخصية جانبية…")
+            JLabel(text: "الشكل"); editor(m.str("appearance"), quoteFont: false, placeholder: "", height: 60)
+            JLabel(text: "الصفات"); editor(m.str("traits"), quoteFont: false, placeholder: "", height: 60)
+            JLabel(text: "العيوب"); editor(m.str("flaws"), quoteFont: false, placeholder: "", height: 60)
+            JLabel(text: "الموت"); box(m.str("death"), placeholder: "متى وكيف، إن وُجد")
+            if Library.shared.state.settings.raw.bool("spoilers", true) {
+                Text("الموت يظهر مغطّى حتى تضغط عليه، عشان ما تنحرق عليك الأحداث.").font(JFont.body(12)).foregroundStyle(Color(L.ink2))
+            }
+        }
+    }
+
+    // MARK: relations, each of a kind (2.6.2)
 
     @ViewBuilder private var relations: some View {
         Text("العلاقات").font(JFont.display(17, .semibold))
@@ -449,21 +489,60 @@ struct ItemForm: View {
         if others.isEmpty {
             Text("أضف شخصيات ثانية لهذا الكتاب عشان تربطها ببعض.").font(JFont.body(13)).foregroundStyle(Color(L.ink2))
         } else {
-            ForEach(m.x.objs("rel").indices, id: \.self) { i in
-                HStack(spacing: 8) {
-                    Picker("", selection: Binding(get: { m.x.objs("rel")[safe: i]?.str("to") ?? "" }, set: { v in setRel(i, "to", v) })) {
-                        Text("اختر").tag("")
-                        ForEach(others) { c in Text(c.name).tag(c.id) }
-                    }
-                    .pickerStyle(.menu)
-                    TextField("أخ، عدو، معلّم…", text: Binding(get: { m.x.objs("rel")[safe: i]?.str("label") ?? "" }, set: { v in setRel(i, "label", v) }))
-                        .font(JFont.body(15)).padding(.horizontal, 10).frame(height: 42).background(RoundedRectangle(cornerRadius: 10).fill(Color(L.bg)))
-                    Button { var r = m.x.objs("rel"); r.remove(at: i); m.x.set("rel", objects: r) } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
-                }
-            }
-            Button { var r = m.x.objs("rel"); r.append(["to": .string(""), "label": .string("")]); m.x.set("rel", objects: r) } label: { Label("علاقة", systemImage: "plus") }
+            Text("اختر الشخصية ووش تكون له، وتنضاف عند الطرف الثاني لحالها: لو هي أمه، يطلع ابنها عندها.")
+                .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
+            ForEach(m.x.objs("rel").indices, id: \.self) { i in relationRow(i, others) }
+            Button { var r = m.x.objs("rel"); r.append(["to": .string(""), "type": .string("")]); m.x.set("rel", objects: r) } label: { Label("علاقة", systemImage: "plus") }
                 .buttonStyle(JButtonStyle(look: L, small: true))
+                .accessibilityIdentifier("char-add-rel")
         }
+    }
+
+    private func relationRow(_ i: Int, _ others: [BookCharacter]) -> some View {
+        let r = m.x.objs("rel")[safe: i] ?? [:]
+        let who = others.first { $0.id == r.str("to") }
+        let kind = RelKind(rawValue: r.str("type"))
+        let kindsByGroup = Dictionary(grouping: RelKind.allCases, by: { $0.group.0 }).sorted { $0.key < $1.key }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(others) { c in Button(c.name) { setRel(i, "to", c.id) } }
+                } label: {
+                    HStack(spacing: 8) {
+                        if let w = who { Avatar(name: w.name, photo: w.photo, size: 28) }
+                        Text(who?.name ?? "اختر الشخصية").font(JFont.body(15, who == nil ? .regular : .semibold))
+                            .foregroundStyle(Color(who == nil ? L.ink2 : L.ink)).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 6)
+                Menu {
+                    ForEach(kindsByGroup, id: \.key) { g in
+                        Section(g.value.first?.group.1 ?? "") {
+                            ForEach(g.value) { k in Button(k.choice) { setRel(i, "type", k.rawValue) } }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(kind.map { $0 == .other ? "علاقة أخرى" : $0.word(female: Relations.female(who, hint: nil)) } ?? "وش تكون له؟")
+                            .font(JFont.body(15, .medium)).foregroundStyle(Color(kind == nil ? L.ink2 : L.primary))
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(L.ink2))
+                    }
+                }
+                .accessibilityIdentifier("char-rel-kind-\(i)")
+                Button { var rl = m.x.objs("rel"); if rl.indices.contains(i) { rl.remove(at: i) }; m.x.set("rel", objects: rl) } label: {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(L.ink2)).frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("احذف العلاقة")
+            }
+            if kind == .other {
+                TextField("وش تكون له؟ مثل: خطيبته، رفيق السلاح", text: Binding(get: { m.x.objs("rel")[safe: i]?.str("label") ?? "" }, set: { v in setRel(i, "label", v) }))
+                    .font(JFont.body(15)).padding(.horizontal, 10).frame(height: 40).background(RoundedRectangle(cornerRadius: 10).fill(Color(L.surface)))
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.bg)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
     }
 
     private func setRel(_ i: Int, _ k: String, _ v: String) {
@@ -473,19 +552,58 @@ struct ItemForm: View {
         m.x.set("rel", objects: r)
     }
 
+    // MARK: his own fields, under his own headings (2.6.2: he wrote «التحصيلات: ———» to make a heading)
+
     @ViewBuilder private var custom: some View {
-        Text("حقول تضيفها بنفسك").font(JFont.display(17, .semibold))
-        ForEach(m.x.objs("custom").indices, id: \.self) { i in
-            HStack(spacing: 8) {
+        Text("حقولك").font(JFont.display(17, .semibold))
+        Text("حقول تضيفها بنفسك (مثل المسار والرتبة)، وتقدر تجمعها تحت عناوين.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
+        let list = m.x.objs("custom")
+        ForEach(list.indices, id: \.self) { i in customRow(i, count: list.count) }
+        HStack(spacing: 8) {
+            Button { var c = m.x.objs("custom"); c.append(["k": .string(""), "v": .string("")]); m.x.set("custom", objects: c) } label: { Label("حقل", systemImage: "plus") }
+                .buttonStyle(JButtonStyle(look: L, small: true))
+            Button { var c = m.x.objs("custom"); c.append(["k": .string(""), "v": .string(""), "h": .bool(true)]); m.x.set("custom", objects: c) } label: { Label("عنوان", systemImage: "text.justify.leading") }
+                .buttonStyle(JButtonStyle(look: L, small: true))
+        }
+    }
+
+    private func isHeading(_ o: JSONObject) -> Bool {
+        let v = o.str("v").trimmingCharacters(in: .whitespacesAndNewlines)
+        return o.bool("h") || (!o.str("k").isEmpty && !v.isEmpty && v.allSatisfy { "—–-_ـ.·=~ ".contains($0) })
+    }
+
+    private func customRow(_ i: Int, count: Int) -> some View {
+        let o = m.x.objs("custom")[safe: i] ?? [:]
+        let head = isHeading(o)
+        return HStack(spacing: 8) {
+            if head {
+                Image(systemName: "text.justify.leading").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.primary))
+                TextField("عنوان القسم، مثل التحصيلات", text: Binding(get: { m.x.objs("custom")[safe: i]?.str("k") ?? "" }, set: { v in setCustom(i, "k", v) }))
+                    .font(JFont.body(15, .semibold)).padding(.horizontal, 10).frame(height: 42).background(RoundedRectangle(cornerRadius: 10).fill(Color(L.bg)))
+            } else {
                 TextField("الحقل، مثل المسار", text: Binding(get: { m.x.objs("custom")[safe: i]?.str("k") ?? "" }, set: { v in setCustom(i, "k", v) }))
                     .font(JFont.body(15)).padding(.horizontal, 10).frame(height: 42).background(RoundedRectangle(cornerRadius: 10).fill(Color(L.bg)))
                 TextField("القيمة", text: Binding(get: { m.x.objs("custom")[safe: i]?.str("v") ?? "" }, set: { v in setCustom(i, "v", v) }))
                     .font(JFont.body(15)).padding(.horizontal, 10).frame(height: 42).background(RoundedRectangle(cornerRadius: 10).fill(Color(L.bg)))
-                Button { var c = m.x.objs("custom"); c.remove(at: i); m.x.set("custom", objects: c) } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
             }
+            Menu {
+                if i > 0 { Button { moveCustom(i, -1) } label: { Label("انقله فوق", systemImage: "arrow.up") } }
+                if i < count - 1 { Button { moveCustom(i, 1) } label: { Label("انقله تحت", systemImage: "arrow.down") } }
+                Button(role: .destructive) { var c = m.x.objs("custom"); if c.indices.contains(i) { c.remove(at: i) }; m.x.set("custom", objects: c) } label: { Label("احذف", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(L.ink2)).frame(width: 32, height: 42)
+            }
+            .accessibilityLabel("خيارات الحقل")
         }
-        Button { var c = m.x.objs("custom"); c.append(["k": .string(""), "v": .string("")]); m.x.set("custom", objects: c) } label: { Label("حقل", systemImage: "plus") }
-            .buttonStyle(JButtonStyle(look: L, small: true))
+        .padding(.top, head && i > 0 ? 8 : 0)
+    }
+
+    private func moveCustom(_ i: Int, _ d: Int) {
+        var c = m.x.objs("custom")
+        let j = i + d
+        guard c.indices.contains(i), c.indices.contains(j) else { return }
+        c.swapAt(i, j)
+        withAnimation(.easeOut(duration: 0.15)) { m.x.set("custom", objects: c) }
     }
 
     private func setCustom(_ i: Int, _ k: String, _ v: String) {

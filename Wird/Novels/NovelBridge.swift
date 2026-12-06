@@ -175,6 +175,9 @@ extension Notification.Name {
     static let novelPageReload = Notification.Name("jalees.novelPageReload")
 }
 
+/// The extra time the system gives after he leaves Jalees, held where its own ending can reach it.
+final class BackgroundTime: @unchecked Sendable { var id: UIBackgroundTaskIdentifier = .invalid }
+
 /// Downloads chapters one after another, quietly, so they can be read without a connection.
 @MainActor
 final class Downloads: ObservableObject {
@@ -185,25 +188,80 @@ final class Downloads: ObservableObject {
     @Published private(set) var failed = 0
     /// how many of `done` came from your server (ServerFirst), shown in the progress line
     @Published private(set) var fromServer = 0
+    /// stopped by him for now: the queue stays, «كمّل» goes on from where it stopped (2.6.2, his note)
+    @Published private(set) var paused = false
     private var running = false
+    private static let key = "downloads.waiting"
 
-    var active: Bool { !waiting.isEmpty }
+    /// downloading now (a paused queue is not)
+    var active: Bool { !waiting.isEmpty && !paused }
 
     func add(_ ids: [Int], source: String) {
         let fresh = ids.filter { !waiting.contains($0) }
         guard !fresh.isEmpty else { return }
         if waiting.isEmpty { done = 0; failed = 0; fromServer = 0; ServerFirst.newRun() }
         waiting.append(contentsOf: fresh)
-        guard !running else { return }
+        // a new download goes on at once, also after a pause
+        paused = false
+        save()
+        start(source: source)
+    }
+
+    /// These chapters again from the site (his note: the site corrected chapters he had saved): their saved text
+    /// goes, and they are downloaded once more.
+    func again(_ ids: [Int], source: String) {
+        Novels.shared.undownload(ids)
+        waiting.removeAll { ids.contains($0) }
+        add(ids, source: source)
+    }
+
+    func pause() {
+        paused = true
+        save()
+    }
+
+    func resume() {
+        guard !waiting.isEmpty else { paused = false; return }
+        paused = false
+        save()
+        start(source: "")
+    }
+
+    func cancel() {
+        waiting.removeAll()
+        paused = false
+        save()
+    }
+
+    /// The queue left when Jalees was closed (or put away by the system): it goes on by itself.
+    func restore() {
+        guard waiting.isEmpty, let s = DB.shared.get(Self.key), !s.isEmpty else { return }
+        let ids = s.split(separator: ",").compactMap { Int($0) }.filter { Novels.shared.chapter($0).map { !$0.saved } ?? false }
+        guard !ids.isEmpty else { save(); return }
+        NSLog("jalees downloads: %d left from before, going on", ids.count)
+        done = 0; failed = 0; fromServer = 0
+        waiting = ids
+        start(source: "")
+    }
+
+    private func save() { DB.shared.set(Self.key, waiting.isEmpty ? nil : waiting.map(String.init).joined(separator: ",")) }
+
+    private func start(source: String) {
+        guard !running, !paused, !waiting.isEmpty else { return }
         running = true
         Task { await run(source: source) }
     }
 
-    func cancel() { waiting.removeAll() }
-
     private func run(source: String) async {
         var lastReload = 0
-        while let id = waiting.first {
+        // after he leaves Jalees the system gives a little more time (about half a minute); the rest goes on when he is back
+        let bg = BackgroundTime()
+        bg.id = UIApplication.shared.beginBackgroundTask(withName: "jalees downloads") {
+            UIApplication.shared.endBackgroundTask(bg.id)
+            bg.id = .invalid
+        }
+        defer { if bg.id != .invalid { UIApplication.shared.endBackgroundTask(bg.id) } }
+        while !paused, let id = waiting.first {
             // the server first: this novel's next chapters it holds come in one request (60 at a time), the rest from the site
             if let ch = Novels.shared.chapter(id), !ch.saved, ServerFirst.usable, !ServerFirst.skip(id) {
                 let got = await ServerFirst.fill(startingAt: ch, queue: waiting)
@@ -235,10 +293,12 @@ final class Downloads: ObservableObject {
             }
             // cancel() may have emptied the queue (or add() refilled it) while this chapter loaded: only remove this one
             if waiting.first == id { waiting.removeFirst() }
+            if done % 5 == 0 { save() }
             // the page reloads on real progress only, every ten chapters
             if done >= lastReload + 10 { lastReload = done; NovelBridge.pageNeedsReload() }
         }
         running = false
+        save()
         NovelBridge.pageNeedsReload()
         // 2.5: the books in the library hear what is on the phone now (their «المحمّلة» mark and filter)
         NovelShelf.refreshAll()

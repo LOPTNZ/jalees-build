@@ -106,6 +106,41 @@ enum NovelError: LocalizedError {
 
 // MARK: - downloading pages
 
+/// How fast Jalees asks one site (2.6.2, his note: Ranobes answered 429, «too many requests», every time). A site that
+/// limits how often it is asked gets its requests spaced out; one that said 429 is asked slower for ten minutes, and not
+/// before the time it asked for. Never goes around a limit: only keeps to it.
+actor Pace {
+    static let shared = Pace()
+    /// the earliest moment of the next request, per site
+    private var next: [String: Date] = [:]
+    /// sites that said 429, and until when they are asked slowly
+    private var slowed: [String: Date] = [:]
+
+    /// the gap between two requests to this site
+    private func gap(_ host: String) -> TimeInterval {
+        var g: TimeInterval = host.contains("ranobes") ? 1.5 : 0
+        if let s = slowed[host], s > Date() { g = max(g, 4) }
+        return g
+    }
+
+    /// Waits for this site's turn.
+    func turn(_ host: String) async {
+        let now = Date()
+        let at = max(now, next[host] ?? now)
+        next[host] = at.addingTimeInterval(gap(host))
+        let d = at.timeIntervalSince(now)
+        if d > 0 { try? await Task.sleep(nanoseconds: UInt64(d * 1_000_000_000)) }
+    }
+
+    /// The site said 429: slower for ten minutes, and nothing before the wait it asked for (20 s when it named none).
+    func tooMany(_ host: String, wait: TimeInterval?) -> TimeInterval {
+        let w = min(max(wait ?? 20, 5), 600)
+        slowed[host] = Date().addingTimeInterval(600)
+        next[host] = Date().addingTimeInterval(w)
+        return w
+    }
+}
+
 enum Fetcher {
     static let ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
     private static let session: URLSession = {
@@ -159,10 +194,21 @@ enum Fetcher {
 
     /// The same request made inside a web view that shares the passed check's session (WebFetcher). If that is a check
     /// too, the sheet goes up once more, then it is asked again; a page that is still the check ends in `blocked`.
+    /// What a site's «too many requests» means, in his words.
+    static let tooManyWords = "الموقع قال «طلبات كثيرة» (429): جليس خفّف طلباته عليه ويرجع يحاول لحاله بعد شوي. لو تكرر، جرّب بعد دقائق."
+
     private static func viaBrowser(_ url: URL, method: String, json: Any?, form: [String: String]? = nil, headers: [String: String]) async throws -> String {
         var asked = false
+        var waited429 = false
         while true {
+            if let h = url.host { await Pace.shared.turn(h) }
             let a = try await WebFetcher.shared.fetch(url, method: method, json: json, form: form, headers: headers)
+            if a.code == 429 {
+                let w = await Pace.shared.tooMany(url.host ?? "", wait: nil)
+                log(url, "step browser: 429, waiting \(Int(w)) s")
+                if !waited429 && w <= 30 { waited429 = true; try? await Task.sleep(nanoseconds: UInt64(w * 1_000_000_000)); continue }
+                throw NovelError.message(tooManyWords)
+            }
             let check = isCheck(code: a.code, body: Data(a.body.utf8))
             log(url, "step browser: \(method) \(url.path) status \(a.code) check \(check)")
             if (200..<300).contains(a.code) && !check { note = ""; return a.body }
@@ -212,11 +258,21 @@ enum Fetcher {
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         var last: Error = NovelError.network("")
         var gated = false
+        var waited429 = false
         for attempt in 0..<3 {
             if attempt > 0 { try? await Task.sleep(nanoseconds: 900_000_000) }
+            if let h = url.host { await Pace.shared.turn(h) }
             do {
                 let (data, resp) = try await session.data(for: req)
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if code == 429 {
+                    // «too many requests»: the site's own wait (Retry-After), once, then said plainly
+                    let asked = ((resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")).flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                    let w = await Pace.shared.tooMany(url.host ?? "", wait: asked)
+                    log(url, "step app request: 429, waiting \(Int(w)) s")
+                    if !waited429 && w <= 30 { waited429 = true; try? await Task.sleep(nanoseconds: UInt64(w * 1_000_000_000)); continue }
+                    throw NovelError.message(tooManyWords)
+                }
                 let check = isCheck(code: code, body: data)
                 if code == 403 || code == 429 || code == 503 || check {
                     // Cloudflare's check (only when the page really is its check): once, inside Jalees, then the same
