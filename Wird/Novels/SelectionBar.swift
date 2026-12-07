@@ -129,7 +129,20 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
         }
         dotsRow.isHidden = pages.count < 2
         contentView.addSubview(dotsRow)
+        // a quick swipe turns the page too (the drag alone missed the quick ones: build 115's walk); to the right is
+        // the next page in Arabic, as a book turns
+        for d in [UISwipeGestureRecognizer.Direction.left, .right] {
+            let g = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
+            g.direction = d
+            addGestureRecognizer(g)
+        }
         refresh()
+    }
+
+    @objc private func swiped(_ g: UISwipeGestureRecognizer) {
+        guard kindsView == nil else { return }
+        // a finger going right shows what is on the left
+        step(towardLeft: g.direction == .right)
     }
 
     // MARK: layout
