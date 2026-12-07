@@ -169,6 +169,8 @@ enum EpubExport {
         var words = 0
         for p in paras {
             if p.hasPrefix("\u{FFFC}img:") { continue }
+            // the site's line between scenes (2.6.3)
+            if p == "\u{E0A0}" { h += "<hr class=\"scene\"/>\n"; continue }
             let t = p.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { continue }
             words += t.split(whereSeparator: { $0.isWhitespace }).count
@@ -205,6 +207,7 @@ enum EpubExport {
         .chapter-number { text-align: center; color: #6b3e26; font-size: 1.9em; font-weight: bold; margin-top: 0; margin-bottom: 0.35em; }
         .chapter-title { text-align: center; font-size: 1em; font-weight: bold; margin-top: 0; margin-bottom: 1em; }
         .chapter-divider { border: 0; border-top: 1px solid #6b3e26; width: 55%; margin: 0 auto 1.8em auto; opacity: 0.45; }
+        hr.scene { border: 0; border-top: 1px solid currentColor; width: 4.5em; margin: 1.7em auto; opacity: 0.3; }
         p { text-align: justify; text-justify: inter-word; margin-bottom: 1.2em; margin-top: 0; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; }
         .word-count { text-align: center; color: #888888; font-size: 0.85em; margin-top: 2em; }
         .cover-page { text-align: center; padding-top: 12%; }

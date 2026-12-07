@@ -157,3 +157,7 @@ a.fn::after{content:attr(data-n);font-size:calc(var(--size,20px) * .62);line-hei
   padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--fg) 9%,var(--bg));color:var(--fg);
   box-shadow:0 10px 32px rgba(0,0,0,.38);font-family:var(--font,inherit);font-size:calc(var(--size,20px) * .78);line-height:1.6;text-align:start}
 #fnpop .fb{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* 2.6.3: the site's line between scenes, short and centred */
+#page .body p.scene{text-indent:0;height:0;width:4.5em;margin:1.7em auto;border-top:1px solid currentColor;opacity:.28;break-inside:avoid}
+#page .cm-h small.to{opacity:.75;margin-inline-start:.4em}

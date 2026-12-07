@@ -614,7 +614,7 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
         let sentence = try! NSRegularExpression(pattern: "[^.!?؟…\\n]+[.!?؟…]*[\"»”'’)\\]]*", options: [])
         let comma = try! NSRegularExpression(pattern: "[^،,؛;:]+[،,؛;:]*", options: [])
         for (i, raw) in paras.enumerated() {
-            if raw.hasPrefix("\u{FFFC}img:") { continue }
+            if raw.hasPrefix("\u{FFFC}img:") || raw == "\u{E0A0}" { continue }
             let plain = raw.replacingOccurrences(of: "ـ", with: "") as NSString
             for m in sentence.matches(in: plain as String, range: NSRange(location: 0, length: plain.length)) {
                 var parts = [m.range]

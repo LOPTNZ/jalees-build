@@ -580,6 +580,8 @@ struct ReplaceRulesView: View {
             }
         }
         .buttonStyle(.borderless)
+        // (2.6.3, his note) on as before; off: what it writes stays as it is, the other rules leave it alone
+        Toggle("القواعد الثانية تغيّر نتيجتها", isOn: rb(rid, \.chain, true)).font(.footnote)
         Toggle("مفعّلة", isOn: rb(rid, \.on, true)).font(.footnote)
         Button("حذف القاعدة", role: .destructive) { remove(rid) }.font(.footnote)
     }

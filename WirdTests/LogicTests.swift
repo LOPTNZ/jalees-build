@@ -136,12 +136,34 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(apply("سالم"), "سالم")
     }
 
+    /// His two rules (2.6.3): «سيد عظيم أعلى ← سيد عظيم» then «سيد عظيم ← سيد كبير». As before, the second changes the
+    /// first one's result; with the first rule's switch off, what it wrote stays, and the second still works elsewhere.
+    func testARuleWhoseResultStaysIsLeftAloneByTheOthers() {
+        func two(chain: Bool) {
+            var a = ReplaceRule()
+            a.from = "سيد عظيم أعلى"
+            a.to = "سيد عظيم"
+            a.chain = chain
+            var b = ReplaceRule()
+            b.from = "سيد عظيم"
+            b.to = "سيد كبير"
+            Replacer.save([b, a], scope)
+        }
+        two(chain: true)
+        XCTAssertEqual(apply("جاء سيد عظيم أعلى إلى القاعة"), "جاء سيد كبير إلى القاعة")
+        two(chain: false)
+        XCTAssertEqual(apply("جاء سيد عظيم أعلى إلى القاعة"), "جاء سيد عظيم إلى القاعة")
+        XCTAssertEqual(apply("سيد عظيم أعلى، ثم سيد عظيم وحده"), "سيد عظيم، ثم سيد كبير وحده")
+        XCTAssertFalse(apply("سيد عظيم أعلى").contains("\u{E0B0}"), "a mark was left in the words")
+    }
+
     /// Rules saved by an older build (no «more», no «on») still load.
     func testOldRulesDecode() throws {
         let old = #"[{"id":"x","from":"سالم","to":"سليم","forms":true}]"#.data(using: .utf8)!
         let list = try JSONDecoder().decode([ReplaceRule].self, from: old)
         XCTAssertEqual(list.first?.from, "سالم")
         XCTAssertEqual(list.first?.on, true)
+        XCTAssertEqual(list.first?.chain, true)
         XCTAssertEqual(list.first?.more.count, 0)
     }
 

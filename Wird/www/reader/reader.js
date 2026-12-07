@@ -92,7 +92,7 @@
     return out;
   }
   function paintPara(sec, i) {
-    var el = sec.paras[i]; if (!el || el.classList.contains('pic')) return;
+    var el = sec.paras[i]; if (!el || el.classList.contains('pic') || el.classList.contains('scene')) return;
     var list = (marks[sec.id] || []).map(function (m) {
       var pe = m.pe == null ? m.p : m.pe;
       if (i < m.p || i > pe) return null;
@@ -150,6 +150,9 @@
     for (var i = 0; i < ch.paras.length; i++) {
       var t = ch.paras[i];
       if (t.indexOf('￼img:') === 0) { h += '<p data-i="' + i + '" class="pic"><img src="' + esc(t.slice(5)) + '" alt="" loading="lazy"></p>'; continue; }
+      /* the site's line between scenes: a rule in the page, or a row of tatweel (ـــــ) that would vanish once the
+         tatweel is taken out (2.6.3, his note on ملوك الروايات) */
+      if (t === '' || /^[\sـ]*ـ[\sـ]*ـ[\sـ]*$/.test(t)) { h += '<p data-i="' + i + '" class="scene" aria-hidden="true"></p>'; continue; }
       var k = kind(t), ar = /[؀-ۿ]/.test(t), lk = ch.look && ch.look.p ? ch.look.p[String(i)] : null;
       h += '<p data-i="' + i + '" class="' + [k, ar ? 'ar' : 'lt', lk ? 'bk' : ''].join(' ').trim() + '"' + (lk ? ' style="' + lookCSS(lk) + '"' : '') + '></p>';
     }
@@ -541,7 +544,7 @@
     return list.map(function (c) {
       return '<div class="cm' + (c.spoiler ? ' spoil' : '') + '"><div class="cm-h"><b>' + esc(c.who || T('قارئ')) + '</b><small>' + esc(c.when || '') + '</small></div>' +
         '<p>' + esc(c.text).replace(/\n/g, '<br>') + '</p>' +
-        (c.replies && c.replies.length ? '<div class="cm-r">' + c.replies.map(function (r) { return '<div class="cm"><div class="cm-h"><b>' + esc(r.who || T('قارئ')) + '</b><small>' + esc(r.when || '') + '</small></div><p>' + esc(r.text).replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') + '</div>';
+        (c.replies && c.replies.length ? '<div class="cm-r">' + c.replies.map(function (r) { return '<div class="cm"><div class="cm-h"><b>' + esc(r.who || T('قارئ')) + '</b>' + (r.to ? '<small class="to">' + esc(T('ردًا على {}', r.to)) + '</small>' : '') + '<small>' + esc(r.when || '') + '</small></div><p>' + esc(r.text).replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') + '</div>';
     }).join('');
   }
   function cmTail(box, ch, total) {

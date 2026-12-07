@@ -1128,12 +1128,19 @@ enum Sample {
 
     /// set by the simulator route `readeren…`: the sample's chapters are in English (an English book in the Arabic app)
     static var english = false
+    /// set by the simulator route `readerscene`: the chapter has the site's lines between scenes (a row of tatweel, and
+    /// a rule in the page), as ملوك الروايات writes them (2.6.3)
+    static var scene = false
 
     static func text(_ ch: ChapterRow) -> ChapterText {
         let root = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent(english ? "www/reader/sample-en.json" : "www/reader/sample.json")
         let base = ((try? JSONSerialization.jsonObject(with: (try? Data(contentsOf: root)) ?? Data())) as? [String]) ?? ["نص تجريبي."]
         var paras: [String] = []
         for i in 0..<(base.count * (english ? 6 : 3)) { paras.append(base[(i + ch.idx) % base.count]) }
+        if scene && paras.count > 6 {
+            paras.insert("ـــــــــــــــ", at: 2)
+            paras.insert("\u{E0A0}", at: 5)
+        }
         let titles = ["The Door That Would Not Open", "The Smell of Old Paper", "A Map Without North", "A Guest at Midnight", "The Seventh Shelf"]
         return ChapterText(title: english ? titles[ch.idx % titles.count] : ch.title, paras: paras, removed: 0)
     }

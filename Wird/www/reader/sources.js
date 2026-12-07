@@ -16,10 +16,16 @@
 
   /* Paragraphs of a content block, in reading order, skipping what the site hides or injects. */
   function paragraphs(box, skipSel) {
-    var out = [], seen = box.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div');
+    var out = [], seen = box.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div, hr');
     for (var i = 0; i < seen.length; i++) {
       var el = seen[i];
       if (skipSel && el.closest(skipSel)) continue;
+      /* a line between scenes (2.6.3, his note: ملوك الروايات draws one so events do not run together): one mark,
+         never two in a row, never first */
+      if (el.tagName === 'HR' || /(^|\s)(wp-block-separator|separator|scene-break)(\s|$)/.test(el.className || '')) {
+        if (out.length && out[out.length - 1] !== '') out.push('');
+        continue;
+      }
       if (el.querySelector('p, div, li, blockquote, h1, h2, h3, h4')) continue;          /* only leaf blocks */
       if (el.closest('script, style, noscript, iframe, ins, form, button, nav')) continue;
       var st = (el.getAttribute('style') || '').replace(/\s+/g, '').toLowerCase();

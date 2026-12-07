@@ -114,3 +114,7 @@ pad-settings-search 8 -JaleesRoute settings-search
 pad-notebook 8 -JaleesRoute tab-notebook
 pad-reader-panel 12 -JaleesRoute reader-panel
 pad-en-library 8 -JaleesLang en -JaleesRoute tab-library
+# 2.6.3, his notes: the site's line between scenes (a row of tatweel, and a rule in the page) shows as a short line;
+# a reply to a reply shows under its comment and says whom it answers
+reader-scene 14 -JaleesRoute readerscene
+reader-thread 14 -JaleesRoute reader-thread
