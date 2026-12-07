@@ -114,6 +114,11 @@ enum Toast {
     static func show(_ text: String, in view: UIView, top: CGFloat? = nil, bottom: CGFloat? = nil) {
         let l = GlassLabel(size: 14)
         l.text = text.tr
+        // read by VoiceOver, and said aloud as it shows (it was only drawn: build 118)
+        l.isAccessibilityElement = true
+        l.accessibilityLabel = text.tr
+        l.accessibilityTraits = .staticText
+        UIAccessibility.post(notification: .announcement, argument: text.tr)
         l.alpha = 0
         l.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(l)

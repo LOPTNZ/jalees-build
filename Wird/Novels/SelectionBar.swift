@@ -94,6 +94,8 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
 
     private func build() {
         scroll.isPagingEnabled = true
+        // a page turns whole, by a swipe or an arrow (the drag and the swipe fought over quick ones: builds 115–118)
+        scroll.isScrollEnabled = false
         scroll.showsHorizontalScrollIndicator = false
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false
@@ -140,8 +142,7 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
     }
 
     @objc private func swiped(_ g: UISwipeGestureRecognizer) {
-        // a drag that already turned the page is not turned again
-        guard kindsView == nil, !scroll.isDragging, !scroll.isDecelerating else { return }
+        guard kindsView == nil else { return }
         // a finger going right shows what is on the left
         step(towardLeft: g.direction == .right)
     }
