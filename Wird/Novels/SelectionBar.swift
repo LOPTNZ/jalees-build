@@ -140,7 +140,8 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
     }
 
     @objc private func swiped(_ g: UISwipeGestureRecognizer) {
-        guard kindsView == nil else { return }
+        // a drag that already turned the page is not turned again
+        guard kindsView == nil, !scroll.isDragging, !scroll.isDecelerating else { return }
         // a finger going right shows what is on the left
         step(towardLeft: g.direction == .right)
     }

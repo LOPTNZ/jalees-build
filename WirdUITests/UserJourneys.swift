@@ -289,18 +289,17 @@ extension FlowTests {
         XCTAssertTrue(lookup.waitForExistence(timeout: 3) && lookup.isHittable, "a swipe did not bring the second page")
         XCTAssertFalse(copy.exists && copy.isHittable, "the first page stayed after the swipe")
         shot("j44-page2")
-        lookup.swipeRight()
-        sleep(1)
-        XCTAssertTrue(aloud.waitForExistence(timeout: 3) && aloud.isHittable, "«اقرأ من هنا» is not on the last page")
-        XCTAssertTrue(app.buttons["sel-card"].exists && app.buttons["sel-card"].isHittable, "«بطاقة صورة» is not on the last page")
-        shot("j44-page3")
-        // back a page with the arrow, then to the first with a swipe the other way
-        tap(app.buttons["sel-prev"], "the arrow back")
-        sleep(1)
-        XCTAssertTrue(lookup.exists && lookup.isHittable, "the arrow did not go back a page")
-        if lookup.exists { lookup.swipeLeft() }
-        sleep(1)
-        XCTAssertTrue(copy.exists && copy.isHittable, "a swipe the other way did not come back to the first page")
+        // on to the last page with the arrow (how many pages depends on his named colours): «اقرأ من هنا» is there, last
+        let next = app.buttons["sel-next"], prev = app.buttons["sel-prev"]
+        var n = 0
+        while !(aloud.exists && aloud.isHittable) && n < 6 && next.exists && next.isHittable { next.tap(); sleep(1); n += 1 }
+        XCTAssertTrue(aloud.exists && aloud.isHittable, "«اقرأ من هنا» is not on the last page")
+        XCTAssertFalse(next.exists && next.isHittable, "a page after «اقرأ من هنا»")
+        shot("j44-last")
+        // back to the first page with the other arrow
+        n = 0
+        while !(copy.exists && copy.isHittable) && n < 6 && prev.exists && prev.isHittable { prev.tap(); sleep(1); n += 1 }
+        XCTAssertTrue(copy.exists && copy.isHittable, "the arrows did not come back to the first page")
         // «للدفتر»: its kinds in place, and back
         tap(app.buttons["sel-notebook"], "«للدفتر»")
         sleep(1)
@@ -312,7 +311,8 @@ extension FlowTests {
         XCTAssertTrue(copy.exists && copy.isHittable, "back from the kinds did not show the first page")
         // «نسخ»: the words copied, the bar gone with the selection
         tap(copy, "«نسخ»")
-        XCTAssertTrue(app.staticTexts["انتسخ النص"].waitForExistence(timeout: 3), "nothing said the text was copied")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "انتسخ النص")).firstMatch.waitForExistence(timeout: 3),
+                      "nothing said the text was copied")
         sleep(1)
         XCTAssertFalse(copy.exists && copy.isHittable, "the bar stayed after copying")
         XCTAssertTrue(UIPasteboard.general.hasStrings, "nothing on the pasteboard")
