@@ -1179,7 +1179,10 @@ final class FlowTests: XCTestCase {
         while n < 6 && !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow); n += 1 }
         if tap(all, "all novels' rules") {
             sleep(1)
-            tap(buttonStarting("قاعدة جديدة"), "new empty rule")
+            // (the page may take a moment to come: build 119 looked before it was there)
+            let add = buttonStarting("قاعدة جديدة")
+            _ = add.waitForExistence(timeout: 8)
+            tap(add, "new empty rule")
             sleep(1)
             back()
             alive("back from all novels' rules (an empty rule)")
