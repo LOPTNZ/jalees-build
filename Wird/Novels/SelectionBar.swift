@@ -93,7 +93,9 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
     }
 
     private func build() {
-        scroll.isPagingEnabled = true
+        // pages by the swipe's direction (a quick short swipe snapped back on a paging scroll: builds 115–122)
+        scroll.isPagingEnabled = false
+        scroll.decelerationRate = .fast
         scroll.showsHorizontalScrollIndicator = false
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false
@@ -129,23 +131,7 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
         }
         dotsRow.isHidden = pages.count < 2
         contentView.addSubview(dotsRow)
-        // a quick swipe turns the page too (the drag alone missed the quick ones: build 115's walk); to the right is
-        // the next page in Arabic, as a book turns
-        for d in [UISwipeGestureRecognizer.Direction.left, .right] {
-            let g = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
-            g.direction = d
-            addGestureRecognizer(g)
-        }
         refresh()
-    }
-
-    @objc private func swiped(_ g: UISwipeGestureRecognizer) {
-        // a drag that already turned the page is not turned again by the swipe at its end (builds 115–119)
-        defer { pageAtDrag = nil }
-        guard kindsView == nil else { return }
-        if let p0 = pageAtDrag, p0 != page { return }
-        // a finger going right shows what is on the left
-        step(towardLeft: g.direction == .right)
     }
 
     // MARK: layout
@@ -230,10 +216,25 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
         go(to: page + (towardLeft == rtl ? 1 : -1))
     }
 
-    /// the page when a drag began
-    private var pageAtDrag: Int?
+    /// the slot a drag began on
+    private var slotAtDrag: Int?
 
-    func scrollViewWillBeginDragging(_ s: UIScrollView) { pageAtDrag = page }
+    func scrollViewWillBeginDragging(_ s: UIScrollView) {
+        let w = s.bounds.width
+        slotAtDrag = w > 0 ? Int((s.contentOffset.x / w).rounded()) : nil
+    }
+
+    /// Where a drag ends: one page on in the direction it went (any quick swipe), else the nearest page.
+    func scrollViewWillEndDragging(_ s: UIScrollView, withVelocity v: CGPoint, targetContentOffset t: UnsafeMutablePointer<CGPoint>) {
+        let w = s.bounds.width
+        guard w > 0 else { return }
+        let start = slotAtDrag ?? Int((s.contentOffset.x / w).rounded())
+        var slot = Int((s.contentOffset.x / w).rounded())
+        if v.x > 0.1 { slot = start + 1 } else if v.x < -0.1 { slot = start - 1 }
+        slot = max(0, min(pages.count - 1, slot))
+        t.pointee.x = CGFloat(slot) * w
+        slotAtDrag = nil
+    }
 
     func scrollViewDidScroll(_ s: UIScrollView) {
         let w = s.bounds.width

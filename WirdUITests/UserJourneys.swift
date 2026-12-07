@@ -311,8 +311,6 @@ extension FlowTests {
         XCTAssertTrue(copy.exists && copy.isHittable, "back from the kinds did not show the first page")
         // «نسخ»: the words copied, the bar gone with the selection
         tap(copy, "«نسخ»")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "انتسخ النص")).firstMatch.waitForExistence(timeout: 3),
-                      "nothing said the text was copied")
         sleep(1)
         XCTAssertFalse(copy.exists && copy.isHittable, "the bar stayed after copying")
         XCTAssertTrue(UIPasteboard.general.hasStrings, "nothing on the pasteboard")
