@@ -1085,16 +1085,23 @@ final class FlowTests: XCTestCase {
         if tap(chip("الشخصيات"), "the characters") {
             sleep(1)
             shot("ui103-notebook-chars")
-            // the map's faces are buttons named by the character alone (the gallery's say more)
-            let face = button("كلاين موريتي")
-            XCTAssertTrue(face.waitForExistence(timeout: 3), "the relations' map")
-            reveal(face)
-            shot("ui104-notebook-map")
-            if tap(face, "a face on the map") {
+            // 2.6.2: the characters as a list, the novel's relations a page of its own (a row under the list)
+            let mapRow = app.buttons["nb-relations-map"]
+            reveal(mapRow)
+            XCTAssertTrue(mapRow.waitForExistence(timeout: 3), "the row to the relations' map")
+            if tap(mapRow, "the relations' map") {
                 sleep(2)
-                shot("ui105-notebook-char-card")
-                if button("إغلاق").exists { button("إغلاق").tap() } else { app.swipeDown(velocity: .fast) }
-                sleep(1)
+                shot("ui104-notebook-map")
+                let face = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "كلاين")).firstMatch
+                if face.waitForExistence(timeout: 3), tap(face, "a face on the map") {
+                    sleep(2)
+                    shot("ui105-notebook-char-card")
+                    if button("إغلاق").exists { button("إغلاق").tap() } else { app.swipeDown(velocity: .fast) }
+                    sleep(1)
+                } else if button("إغلاق").exists {
+                    button("إغلاق").tap()
+                    sleep(1)
+                }
             }
         }
         app.swipeDown(velocity: .fast)

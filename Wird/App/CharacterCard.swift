@@ -137,15 +137,14 @@ struct CharacterCard: View {
         case .heading(let t):
             Text(verbatim: t).font(JFont.body(13.5, .semibold)).foregroundStyle(Color(L.primary))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14).padding(.top, first ? 12 : 16).padding(.bottom, 4)
+                .padding(.horizontal, 14).padding(.top, first ? 12 : 10).padding(.bottom, 2)
                 .accessibilityAddTraits(.isHeader)
         case .field(let k, let v):
             field(k, Text(verbatim: v), long: v.count > 26 || v.contains("\n"), last: last || nextIsHeading)
         case .death(let d):
             let hide = lib.state.settings.raw.bool("spoilers", true) && !reveal
-            field("الموت", Text(verbatim: d), long: d.count > 26, last: last)
-                .blur(radius: hide ? 7 : 0)
-                .overlay { if hide { Text("اضغط تشوفه").font(JFont.body(12.5, .medium)).foregroundStyle(Color(L.ink2)) } }
+            // the word «الموت» stays readable, only what happens is covered until a tap
+            field("الموت", hide ? Text("مخفي، اضغط تشوفه").foregroundColor(Color(L.ink2)) : Text(verbatim: d), long: !hide && d.count > 26, last: last)
                 .contentShape(Rectangle())
                 .onTapGesture { withAnimation { reveal = true } }
                 .accessibilityLabel(hide ? "الموت: مخفي، اضغط لإظهاره" : "الموت: " + d)

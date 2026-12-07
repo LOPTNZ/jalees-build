@@ -265,7 +265,18 @@ struct FamilyTree: View {
 
     var hasTree: Bool { rels.contains { $0.kind.tree } }
 
+    /// as wide as its card at least (it was drawn from one side: build 114), wider ones scroll sideways
     var body: some View {
+        var n = 1
+        if !people([.grandparent]).isEmpty { n += 1 }
+        if !people([.parent, .uncle]).isEmpty { n += 1 }
+        if !people([.child, .nephew]).isEmpty { n += 1 }
+        if !people([.grandchild]).isEmpty { n += 1 }
+        let h = CGFloat(n) * Self.nodeH + CGFloat(max(0, n - 1)) * Self.gap
+        return GeometryReader { g in content(avail: g.size.width) }.frame(height: h)
+    }
+
+    private func content(avail: CGFloat) -> some View {
         let grand = people([.grandparent]), parents = people([.parent]), uncles = people([.uncle])
         let siblings = people([.sibling]), spouses = people([.spouse]), cousins = people([.cousin])
         let children = people([.child]), nephews = people([.nephew]), grandkids = people([.grandchild])
@@ -280,7 +291,7 @@ struct FamilyTree: View {
 
         let W = CharNode.width, S = Self.space, H = Self.nodeH, G = Self.gap
         func rowWidth(_ n: Int, _ gap: Int?) -> CGFloat { CGFloat(n) * W + CGFloat(max(0, n - 1)) * S + (gap == nil ? 0 : 18) }
-        let total = max(rows.map { rowWidth($0.items.count, $0.gapAt) }.max() ?? W, W * 3)
+        let total = max(rows.map { rowWidth($0.items.count, $0.gapAt) }.max() ?? W, avail)
         // the centre of each face, row by row
         func xs(_ r: (key: String, items: [(BookCharacter, String)], gapAt: Int?)) -> [CGFloat] {
             var x = (total - rowWidth(r.items.count, r.gapAt)) / 2 + W / 2
@@ -358,10 +369,12 @@ struct FamilyTree: View {
                     ForEach(Array(r.items.enumerated()), id: \.offset) { i, it in
                         let isCenter = r.key == "mid" && i == centerAt
                         Button { if !isCenter { open(it.0.id) } } label: {
+                            // the face at the top of its place, so the lines reach it
                             CharNode(c: it.0, word: it.1, size: isCenter ? 58 : 46, ringed: isCenter)
+                                .frame(width: CharNode.width, height: H, alignment: .top)
                         }
                         .buttonStyle(.plain)
-                        .disabled(isCenter)
+                        .allowsHitTesting(!isCenter)
                         .position(x: x[i], y: rowY(ri) + H / 2)
                     }
                 }
@@ -585,9 +598,15 @@ struct GenerationTree: View {
     private static let S: CGFloat = 12
 
     var body: some View {
+        let n = family.rows.count
+        return GeometryReader { g in content(avail: g.size.width) }
+            .frame(height: 14 + CGFloat(n) * Self.H + CGFloat(max(0, n - 1)) * Self.G)
+    }
+
+    private func content(avail: CGFloat) -> some View {
         let W = CharNode.width, S = Self.S, H = Self.H, G = Self.G
         let rows = family.rows
-        let total = max(rows.map { CGFloat($0.count) * W + CGFloat(max(0, $0.count - 1)) * S }.max() ?? W, W * 3) + 24
+        let total = max(rows.map { CGFloat($0.count) * W + CGFloat(max(0, $0.count - 1)) * S }.max().map { $0 + 24 } ?? W, avail)
         let top: CGFloat = 14
         var at: [String: CGPoint] = [:]
         for (ri, row) in rows.enumerated() {
@@ -646,7 +665,9 @@ struct GenerationTree: View {
                 .frame(width: total, height: height)
                 ForEach(rows.flatMap { $0 }, id: \.id) { c in
                     if let p = at[c.id] {
-                        Button { open(c.id) } label: { CharNode(c: c, ringed: c.role == "main") }
+                        Button { open(c.id) } label: {
+                            CharNode(c: c, ringed: c.role == "main").frame(width: CharNode.width, height: H, alignment: .top)
+                        }
                             .buttonStyle(.plain)
                             .position(x: p.x, y: p.y + H / 2)
                     }
