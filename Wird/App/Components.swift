@@ -461,13 +461,15 @@ extension View {
     /// safe area (as before) only reached the clock when the page started exactly under it, so a page whose top already
     /// runs under the clock (a book's page and its header) or a scroll view drawing under it got nothing, and its lines
     /// ran over the clock and the battery. A page that starts lower (a sheet) never reaches the clock and gets none.
-    func statusBarBackdrop(_ c: Color) -> some View {
+    /// `on`: off while there is nothing under the clock but the page's own top (HeroAtTop).
+    func statusBarBackdrop(_ c: Color, on: Bool = true) -> some View {
         let top = Screen.topInset
         return overlay(alignment: .top) {
             GeometryReader { g in
                 let y = g.frame(in: .global).minY
                 if y < top + 2 {
-                    c.opacity(0.96)
+                    c.opacity(on ? 0.96 : 0)
+                        .animation(.easeOut(duration: 0.18), value: on)
                         .frame(width: g.size.width, height: top)
                         .offset(y: -y)
                 }
@@ -596,5 +598,21 @@ struct JDayRow: View {
             }
         }
         .font(JFont.body(15)).foregroundStyle(Color(L.ink))
+    }
+}
+
+/// A book's page keeps its cover's colour up to the edge of the screen until it is scrolled (a dark strip cut it under the
+/// clock). Told by the scroll view itself (iOS 18); before that the strip stays.
+struct HeroAtTop: ViewModifier {
+    @Binding var scrolled: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content
+                .onAppear { scrolled = false }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 6 } action: { _, s in scrolled = s }
+        } else {
+            content
+        }
     }
 }

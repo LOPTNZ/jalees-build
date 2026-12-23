@@ -20,6 +20,8 @@ struct BookPage: View {
     @State private var sheet: Sheet?
     @State private var openReads: Set<Int> = []
     @State private var askDelete = false
+    /// the page has been scrolled: the strip under the clock is on (HeroAtTop)
+    @State private var scrolled = true
     /// the sections below the first screen come once the page has opened: building them all in the first frame of
     /// the opening made it catch
     @State private var full = false
@@ -116,6 +118,7 @@ struct BookPage: View {
                     .background(PullToClose(bookID: b.id))
                     .padding(.bottom, 110)
                 }
+                .modifier(HeroAtTop(scrolled: $scrolled))
             }
         }
         // in the book layer: once the page has landed (BookLayer.covering); anywhere else: straight away
@@ -126,7 +129,8 @@ struct BookPage: View {
             guard c, !full else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !full { full = true } }
         }
-        .statusBarBackdrop(Color(L.bg))
+        // (in the light look the clock is black: it keeps its light strip over the dark cover colour)
+        .statusBarBackdrop(Color(L.bg), on: scrolled || !L.dark)
         .background(Color(L.bg).ignoresSafeArea())
     }
 
@@ -650,7 +654,8 @@ struct SessionRow: View {
 
     private var unitCount: String {
         let u = Unit(rawValue: session.unit) ?? .page
-        return u.time ? Words.fmtMin(session.units) : Words.cnt(session.units, u.forms)
+        // (an audiobook: «45 د · 56 د» did not say which was which)
+        return u.time ? "سمعت {}".with(Words.fmtMin(session.units)) : Words.cnt(session.units, u.forms)
     }
 }
 
@@ -873,7 +878,8 @@ struct BookHero: View {
                 .overlay { if let img = lib.softBackdrop(b.cover) { Image(uiImage: img).resizable().interpolation(.medium).scaledToFill().opacity(0.75) } }
                 .overlay { LinearGradient(colors: [Color.black.opacity(0.25), Color.black.opacity(0.5)], startPoint: .top, endPoint: .bottom) }
                 .clipped()
-                .ignoresSafeArea(edges: .top)
+                // up under the clock (inside a scroll view the safe area is not there to ignore)
+                .padding(.top, -Screen.topInset)
         }
     }
 

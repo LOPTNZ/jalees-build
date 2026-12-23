@@ -297,7 +297,7 @@ struct BookFormView: View {
                                     Text(dimsText).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
                                 }
                                 Spacer()
-                                Image(systemName: "chevron.backward").foregroundStyle(Color(L.ink2))
+                                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
                             }
                             .padding(14)
                             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.bg)))

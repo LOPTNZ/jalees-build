@@ -30,7 +30,6 @@ struct NotebookView: View {
     /// the home's search field is open (2.5.1: it was always there, one more row in a crowded page)
     @State private var searching = false
     @State private var fabDim = false
-    @State private var lastY: CGFloat = 0
 
     /// the home, then one list for each kind (the highlights next to the quotes: both are passages kept from books)
     private static let searchHints = ["quote": "ابحث في الاقتباسات", "mark": "ابحث في التظليلات", "thought": "ابحث في الأفكار", "info": "ابحث في المعلومات",
@@ -39,33 +38,23 @@ struct NotebookView: View {
                                                   ("word", "كلمات"), ("char", "شخصيات")]
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
-                    // a kind's list: its chips to move between kinds, and its search; the home opens search on demand
-                    if tab != "home" { chips }
-                    if tab != "home" || searching || !query.isEmpty { searchField }
-                    if tab == "home" {
-                        if tokens.isEmpty { home } else { results }
-                    } else {
-                        kindList
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                // a kind's list: its chips to move between kinds, and its search; the home opens search on demand
+                if tab != "home" { chips }
+                if tab != "home" || searching || !query.isEmpty { searchField }
+                if tab == "home" {
+                    if tokens.isEmpty { home } else { results }
+                } else {
+                    kindList
                 }
-                .padding(.horizontal, 16).padding(.bottom, 130)
-                .readableColumn(820)
-                .background(GeometryReader { g in Color.clear.preference(key: ScrollY.self, value: g.frame(in: .named("nb")).minY) })
             }
-            .coordinateSpace(name: "nb")
-            .scrollDismissesKeyboard(.interactively)
+            .padding(.horizontal, 16).padding(.bottom, 130)
+            .readableColumn(820)
         }
-        .onPreferenceChange(ScrollY.self) { y in
-            // the + fades while scrolling down the list and comes back when scrolling up or near the top
-            guard !fabOpen else { lastY = y; return }
-            if y - lastY < -4 && y < -40 { if !fabDim { withAnimation(.easeOut(duration: 0.2)) { fabDim = true } } }
-            else if y - lastY > 4 || y > -40 { if fabDim { withAnimation(.easeOut(duration: 0.2)) { fabDim = false } } }
-            lastY = y
-        }
+        .scrollDismissesKeyboard(.interactively)
+        .modifier(FabFade(dim: $fabDim, held: fabOpen))
         .overlay { if fabOpen { Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
         // the + at the bottom right on every page of the notebook, the home too (his note, 2.6.2: it had moved to the
         // home's header in 2.5.1)
@@ -162,6 +151,8 @@ struct NotebookView: View {
             .accessibilityIdentifier("nb-kinds")
             // the chosen list's chip comes into view (opened at «كلمات» from elsewhere, it was off the screen)
             .onChange(of: tab) { t in withAnimation(.easeOut(duration: 0.25)) { row.scrollTo("kind-" + t, anchor: .center) } }
+            // (the row comes with the list: from the home, «شخصيات» was past its edge)
+            .onAppear { DispatchQueue.main.async { row.scrollTo("kind-" + tab, anchor: .center) } }
         }
         .padding(.horizontal, -16)
     }
@@ -672,10 +663,30 @@ extension Notification.Name {
     static let noteSaved = Notification.Name("jalees.noteSaved")
 }
 
-/// The notebook's scroll position, for the floating + that fades while scrolling.
-struct ScrollY: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+/// The floating + steps back (fades, a little smaller) while a list is scrolled down, and comes back on the way up or
+/// near the top. Told by the scroll view itself on iOS 18 and later: positions read through preferences, as before 18,
+/// stopped arriving while scrolling on iOS 26, and the + never moved out of the way.
+struct FabFade: ViewModifier {
+    @Binding var dim: Bool
+    /// the fan is open: nothing changes under it
+    let held: Bool
+    @State private var last: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in moved(y) }
+        } else {
+            content
+        }
+    }
+
+    private func moved(_ y: CGFloat) {
+        defer { last = y }
+        guard !held else { return }
+        let down = y - last > 4 && y > 40, up = last - y > 4 || y < 40
+        if down && !dim { withAnimation(.easeOut(duration: 0.2)) { dim = true } }
+        else if up && dim { withAnimation(.easeOut(duration: 0.2)) { dim = false } }
+    }
 }
 
 /// Shares files (or text) from wherever the app is: over the topmost screen.

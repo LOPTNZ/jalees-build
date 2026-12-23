@@ -306,7 +306,7 @@ struct NovelPageView: View {
             if BookPage.twoParts(g.size.width) && inLibrary { twoColumns(g.size.width) } else { oneColumn }
         }
         .background(Color(L.bg).ignoresSafeArea())
-        .statusBarBackdrop(Color(L.bg))
+        .statusBarBackdrop(Color(L.bg), on: scrolled || !L.dark || !inLibrary)
         .overlay(alignment: .bottom) { if model.selecting { selectionBar } }
         .environment(\.layoutDirection, Lang.direction)
         .environment(\.locale, Lang.locale)
@@ -343,6 +343,8 @@ struct NovelPageView: View {
     }
 
     @State private var askRemove = false
+    /// the page has been scrolled: the strip under the clock is on (HeroAtTop)
+    @State private var scrolled = true
     @State private var editSession: String?
 
     // MARK: the two layouts
@@ -378,6 +380,7 @@ struct NovelPageView: View {
                 .background(PullToClose(bookID: model.bookID))
             }
             .scrollIndicators(.hidden)
+            .modifier(HeroAtTop(scrolled: $scrolled))
         }
     }
 

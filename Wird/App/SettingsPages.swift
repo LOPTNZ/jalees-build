@@ -117,6 +117,7 @@ enum SettingsIndex {
         SettingsEntry(id: "spoilers", title: "إخفاء الحرق", topic: .reading, section: "الدفتر", words: "حرق مراجعه اقتباس spoiler"),
         SettingsEntry(id: "review", title: "طريقة مراجعة الكلمات", topic: .reading, section: "الدفتر", words: "مراجعه كلمات تكرار متباعد words review srs"),
         SettingsEntry(id: "marks", title: "أسماء ألوان التظليل", topic: .reading, section: "الدفتر", words: "تظليل الوان اسماء معلومه مضحك highlight colors names"),
+        SettingsEntry(id: "infoColors", title: "ألوان المعلومات", topic: .reading, section: "الدفتر", words: "معلومه نوع لون عالم قوه منظمه حدث تلميح info colors"),
         SettingsEntry(id: "bg", title: "أفحص الفصول الجديدة بالخلفية", topic: .novels, section: "الفصول الجديدة", words: "تحديثات فصول جديده خلفيه بطاريه updates background"),
         SettingsEntry(id: "badge", title: "عدد الفصول الجديدة على أيقونة جليس", topic: .novels, section: "الفصول الجديدة", words: "رقم ايقونه شاره badge icon"),
         SettingsEntry(id: "repo", title: "مستودع المواقع", topic: .novels, section: "المواقع", words: "مواقع تعريفات مستودع sites repository"),
@@ -640,37 +641,31 @@ struct InfoColorsPage: View {
     @Environment(\.look) private var L
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("المعلومة اللي تحفظها من النص تنظلّل فيه بلون نوعها. الأصفر يبقى للتظليل العادي والملاحظة.")
-                    .font(JFont.body(13.5)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
-                JGroup {
-                    ForEach(InfoType.allCases) { t in
-                        JCell {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Label(t.name, systemImage: t.symbol).font(JFont.body(15.5, .medium)).foregroundStyle(Color(L.ink))
-                                HStack(spacing: 10) {
-                                    ForEach(MarkColor.allCases.filter { $0 != .yellow }, id: \.self) { c in
-                                        let on = InfoType.color(t.rawValue) == c.rawValue
-                                        Button { set(t, c) } label: {
-                                            Circle().fill(Color(hex: c.hex)).frame(width: 28, height: 28)
-                                                .overlay(Circle().strokeBorder(Color(L.ink), lineWidth: on ? 2.5 : 0).padding(-4))
-                                                .frame(width: 36, height: 36)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel(Text(t.name + ": " + c.plain))
-                                        .accessibilityAddTraits(on ? .isSelected : [])
+        // the frame every settings page has (its last rows sat under the tab bar)
+        SettingsPage(title: "ألوان المعلومات") {
+            JFormSection(note: "المعلومة اللي تحفظها من النص تنظلّل فيه بلون نوعها. الأصفر يبقى للتظليل العادي والملاحظة.") {
+                ForEach(InfoType.allCases) { t in
+                    JCell {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label(t.name, systemImage: t.symbol).font(JFont.body(15.5, .medium)).foregroundStyle(Color(L.ink))
+                            HStack(spacing: 10) {
+                                ForEach(MarkColor.allCases.filter { $0 != .yellow }, id: \.self) { c in
+                                    let on = InfoType.color(t.rawValue) == c.rawValue
+                                    Button { set(t, c) } label: {
+                                        Circle().fill(Color(hex: c.hex)).frame(width: 28, height: 28)
+                                            .overlay(Circle().strokeBorder(Color(L.ink), lineWidth: on ? 2.5 : 0).padding(-4))
+                                            .frame(width: 36, height: 36)
                                     }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(Text(t.name + ": " + c.plain))
+                                    .accessibilityAddTraits(on ? .isSelected : [])
                                 }
                             }
                         }
                     }
                 }
             }
-            .padding(16)
         }
-        .background(Color(L.bg).ignoresSafeArea())
-        .navigationTitle("ألوان المعلومات")
     }
 
     private func set(_ t: InfoType, _ c: MarkColor) {

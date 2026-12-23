@@ -58,8 +58,9 @@ struct BookNotebookBody: View {
     @State private var askDeleteMany = false
     @State private var fabOpen = false
     @State private var fabDim = false
-    @State private var lastY: CGFloat = 0
     @State private var started = false
+    /// the page has been scrolled: the strip under the clock is on (HeroAtTop)
+    @State private var scrolled = true
 
     var body: some View {
         Group {
@@ -103,14 +104,6 @@ struct BookNotebookBody: View {
 
     private var asPage: some View {
         content
-            .coordinateSpace(name: "nbb")
-            .onPreferenceChange(ScrollY.self) { y in
-                // the + fades while scrolling down and comes back when scrolling up or near the top
-                guard !fabOpen else { lastY = y; return }
-                if y - lastY < -4 && y < -40 { if !fabDim { withAnimation(.easeOut(duration: 0.2)) { fabDim = true } } }
-                else if y - lastY > 4 || y > -40 { if fabDim { withAnimation(.easeOut(duration: 0.2)) { fabDim = false } } }
-                lastY = y
-            }
             .overlay { if fabOpen { Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
             .overlay(alignment: .bottomLeading) {
                 if picked == nil {
@@ -118,7 +111,7 @@ struct BookNotebookBody: View {
                 }
             }
             .overlay(alignment: .bottom) { if let p = picked { selectBar(p) } }
-            .statusBarBackdrop(Color(L.bg))
+            .statusBarBackdrop(Color(L.bg), on: scrolled || !L.dark)
             .background(Color(L.bg).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
     }
@@ -155,8 +148,9 @@ struct BookNotebookBody: View {
                 }
                 .padding(.top, reader == nil ? 0 : 4)
                 .padding(.bottom, 120)
-                .background(GeometryReader { g in Color.clear.preference(key: ScrollY.self, value: g.frame(in: .named("nbb")).minY) })
             }
+            .modifier(FabFade(dim: $fabDim, held: fabOpen))
+            .modifier(HeroAtTop(scrolled: $scrolled))
             .onAppear {
                 let here = begin()
                 // the reader's list opens at the chapter being read
@@ -171,7 +165,8 @@ struct BookNotebookBody: View {
         var a = NBDo(reader: reader, show: { sheet = $0 }, inBook: true)
         if !chapters.order.isEmpty { a.chapters = chapters }
         if reader == nil {
-            a.pick = { e in togglePick(e) }
+            // picking several is for the passages (on a character or a word it opened a bar that counted nothing)
+            if section == .passages { a.pick = { e in togglePick(e) } }
         } else {
             // an undo toast would be under the reader: an entry asks first
             a.ask = { e in askDelete = e }
@@ -641,7 +636,7 @@ struct NBHero: View {
                 .overlay { if let img = Library.shared.softBackdrop(b.cover) { Image(uiImage: img).resizable().interpolation(.medium).scaledToFill().opacity(0.75) } }
                 .overlay { LinearGradient(colors: [Color.black.opacity(0.25), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom) }
                 .clipped()
-                .ignoresSafeArea(edges: .top)
+                .padding(.top, -Screen.topInset)
         }
     }
 
