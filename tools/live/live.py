@@ -44,8 +44,12 @@ def _resolve(host, *a, **k):
     if host and str(host).endswith('.trycloudflare.com'):
         ip = state().get('ip')
         if not ip or state().get('ip_for') != host:
-            q = urllib.request.Request(f'https://dns.google/resolve?name={host}&type=A', headers={'accept': 'application/dns-json'})
-            ips = [x['data'] for x in json.load(urllib.request.urlopen(q, timeout=15)).get('Answer', []) if x['type'] == 1]
+            # (a new name is sometimes never published: the tunnels' own machines answer for it all the same)
+            for name in (host, 'trycloudflare.com'):
+                q = urllib.request.Request(f'https://dns.google/resolve?name={name}&type=A', headers={'accept': 'application/dns-json'})
+                ips = [x['data'] for x in json.load(urllib.request.urlopen(q, timeout=15)).get('Answer', []) if x['type'] == 1]
+                if ips:
+                    break
             if not ips:
                 raise socket.gaierror('the tunnel has no address yet')
             ip = ips[0]

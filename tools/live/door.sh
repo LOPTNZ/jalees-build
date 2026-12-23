@@ -3,8 +3,8 @@
 # is known to the world (a new tunnel's name sometimes never comes: then another one is made). Writes out/address.txt.
 nohup python3 tools/live/server.py 7777 > /tmp/server.log 2>&1 &
 mkdir -p out
-for n in 1 2 3 4 5 6 7 8; do
-  P=http2; [ $((n % 2)) = 0 ] && P=quic
+for n in 1 2 3 4 5; do
+  P=http2
   nohup cloudflared tunnel --no-autoupdate --protocol $P --url http://127.0.0.1:7777 > /tmp/tunnel.log 2>&1 &
   T=$!
   U=
@@ -15,6 +15,8 @@ for n in 1 2 3 4 5 6 7 8; do
     for i in $(seq 1 12); do
       sleep 4
       IP=$(curl -s -m 8 "https://dns.google/resolve?name=$H&type=A" | grep -oE '"data":"[0-9.]+"' | head -1 | cut -d'"' -f4)
+      # (the name not published: the same machines answer for it at their own address)
+      [ -z "$IP" ] && IP=$(curl -s -m 8 "https://dns.google/resolve?name=trycloudflare.com&type=A" | grep -oE '"data":"[0-9.]+"' | head -1 | cut -d'"' -f4)
       if [ -n "$IP" ]; then
         C=$(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$H:443:$IP" "$U/")
         echo "try $n ($P): $C"

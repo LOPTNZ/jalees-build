@@ -19,11 +19,17 @@ struct FinishSheet: View {
     @State private var err = ""
     @State private var loaded = false
     @State private var spoiler = false
+    /// the review as the sheet opened with it: words written since are not lost to a swipe
+    @State private var was = ""
+    @State private var askLeave = false
+    private var written: Bool { loaded && review.trimmingCharacters(in: .whitespacesAndNewlines) != was.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func leave() { if written { askLeave = true; Haptics.play("warn") } else { dismiss() } }
 
     var body: some View {
         if let b = lib.state.book(bookID) {
             let vi = volume.flatMap { v in b.volumes.firstIndex { $0.id == v } }
-            JSheet(title: congrats ? (vi != nil ? "أنهيت المجلد" : "مبروك، أنهيته") : "مراجعتك") {
+            JSheet(title: congrats ? (vi != nil ? "أنهيت المجلد" : "مبروك، أنهيته") : "مراجعتك", onClose: { leave() }) {
                 HStack(spacing: 14) {
                     BookCover(book: b, radius: 6, marks: false).frame(width: 64)
                     VStack(alignment: .leading, spacing: 2) {
@@ -55,11 +61,19 @@ struct FinishSheet: View {
                 }
                 if !err.isEmpty { Text(err).font(JFont.body(14)).foregroundStyle(Color(L.danger)) }
                 Button { save(b, vi) } label: { Text("حفظ").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, primary: true))
-                if congrats { Button { dismiss() } label: { Text("لاحقًا").frame(maxWidth: .infinity) }.buttonStyle(.plain).foregroundStyle(Color(L.ink2)) }
+                if congrats { Button { leave() } label: { Text("لاحقًا").frame(maxWidth: .infinity) }.buttonStyle(.plain).foregroundStyle(Color(L.ink2)) }
+            }
+            .interactiveDismissDisabled(written)
+            .confirmationDialog("تترك المراجعة؟", isPresented: $askLeave, titleVisibility: .visible) {
+                Button("اطلع بدون حفظ", role: .destructive) { dismiss() }
+                Button("أكمل", role: .cancel) {}
+            } message: {
+                Text("اللي كتبته ما انحفظ، وبيروح إذا طلعت.")
             }
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
+                defer { was = review }
                 if let v = volume {
                     let rv = b.volReviews[v]?.object ?? [:]
                     rating = rv.num("rating"); review = rv.str("review")
