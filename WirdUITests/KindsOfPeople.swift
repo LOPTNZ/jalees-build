@@ -1,0 +1,136 @@
+import XCTest
+
+/// Three people use Jalees (his order for 2.7): one who does not read what is on the screen, one who looks for the short way,
+/// and one who does the same things by habit every night. What each would trip over, walked.
+extension FlowTests {
+    private func relaunch(_ route: String) {
+        app.terminate()
+        app.launchArguments += ["-JaleesRoute", route, "-JaleesSilent"]
+        app.launch()
+        sleep(6)
+    }
+
+    private func says(_ words: String, _ timeout: Double = 5) -> Bool {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.waitForExistence(timeout: timeout)
+    }
+
+    // MARK: the one who does not read
+
+    /// A novel's name typed where its link goes, then an address without https.
+    func test50NameWhereTheLinkGoes() {
+        relaunch("addnovel")
+        let field = app.textFields.firstMatch
+        guard tap(field, "the link's field") else { return }
+        field.typeText("ظل العبد")
+        let find = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "دوّر على")).firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 3), "a name is looked for, not refused")
+        shot("ui50a-name-for-link")
+        tap(button("امسح الرابط"), "clear")
+        field.tap()
+        field.typeText("kolnovel.com/series/abc")
+        XCTAssertTrue(app.staticTexts["ملوك الروايات"].firstMatch.waitForExistence(timeout: 3), "an address without https is known")
+        XCTAssertTrue(app.buttons["أضف الرواية"].firstMatch.isEnabled, "and can be added")
+        shot("ui50b-bare-address")
+        tap(button("امسح الرابط"), "clear")
+        field.tap()
+        field.typeText("ظل العبد")
+        guard tap(find, "look for it") else { return }
+        let search = app.textFields["ابحث في كل المواقع"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8), "the sites' search is in front")
+        var typed = ""
+        for _ in 0..<10 { typed = (search.value as? String) ?? ""; if typed == "ظل العبد" { break }; usleep(500_000) }
+        XCTAssertEqual(typed, "ظل العبد", "with the name in it")
+        sleep(6)
+        shot("ui50c-name-looked-for")
+        audit("a name looked for in the sites")
+    }
+
+    /// ✓ pressed before anything is written: told what is missing, taken to it, nothing lost and nothing added.
+    func test51TickBeforeAnything() {
+        let before = carousel.waitForExistence(timeout: 6) ? carousel.label : ""
+        tap(button("إضافة كتاب"), "add")
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "كتاب واحد")).firstMatch, "one book")
+        sleep(1)
+        tap(app.buttons["form.save"].firstMatch, "✓")
+        XCTAssertTrue(says("اكتب عنوان الكتاب"), "says what is missing")
+        sleep(1)
+        let title = app.textFields["العنوان"].firstMatch
+        XCTAssertTrue(title.exists && onScreen(title), "and brings him to it")
+        shot("ui51-refused")
+        tap(button("إغلاق"), "close")
+        sleep(1)
+        if app.buttons["اطلع بدون حفظ"].firstMatch.exists { app.buttons["اطلع بدون حفظ"].firstMatch.tap(); sleep(1) }
+        XCTAssertEqual(carousel.label, before, "the library is as it was")
+        audit("a form refused and left")
+    }
+
+    /// The clock left running, corrected at the end; and «لا تحفظ» asks once there is something to lose.
+    func test52ClockLeftRunning() {
+        guard tap(middleWords, "start reading") else { return }
+        sleep(2)
+        guard tap(button("إنهاء"), "end") else { return }
+        sleep(1)
+        tap(app.buttons["session-minutes"].firstMatch, "correct the time")
+        let minutes = app.textFields.matching(NSPredicate(format: "label == %@ OR placeholderValue == %@", "دقائق", "0")).allElementsBoundByIndex.last
+        if let f = minutes, f.exists {
+            f.tap()
+            f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "25")
+            sleep(1)
+        } else { XCTFail("no field for the minutes") }
+        XCTAssertTrue(says("25"), "the sheet says the corrected time")
+        shot("ui52-session-corrected")
+        tap(button("حفظ الجلسة"), "save")
+        sleep(2)
+        shot("ui52b-session-saved")
+        audit("a session with its time corrected")
+    }
+
+    // MARK: the one who looks for the short way
+
+    /// The updates: the novel's card opens its first new chapter, and back is where he was; the chapters open under it.
+    func test53UpdatesCard() {
+        relaunch("tab-updates")
+        let card = app.descendants(matching: .any)["update-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 6), "a card for the novel")
+        shot("ui53a-updates")
+        let more = app.buttons["update-chapters"].firstMatch
+        if more.waitForExistence(timeout: 2) { more.tap(); sleep(1); shot("ui53b-updates-open") }
+        card.tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10), "one tap reads")
+        sleep(3)
+        shot("ui53c-reading")
+    }
+
+    /// «كمّل قراءتي» (Siri, the Action button, the Control Centre): the last thing read, at its place, from anywhere.
+    func test54ContinueFromAnywhere() {
+        relaunch("reader")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10), "a novel read first")
+        sleep(3)
+        app.terminate()
+        app.launchArguments.removeAll { ["-JaleesRoute", "reader", "-JaleesSilent"].contains($0) }
+        app.launch()
+        _ = app.buttons["المكتبة"].waitForExistence(timeout: 15)
+        sleep(3)
+        tab("الإعدادات")
+        if #available(iOS 16.4, *) { app.open(URL(string: "wird://continue")!) }
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15), "the reader is open on it")
+        sleep(3)
+        shot("ui54-continued")
+    }
+
+    // MARK: the one who does it by habit
+
+    /// The same round every night: the library, the book, its notebook, the updates, the history, the library; three times,
+    /// and nothing is left behind (a sheet, a page over another, a tab that lost its place).
+    func test55TheNightlyRound() {
+        for n in 1...3 {
+            if carousel.waitForExistence(timeout: 6) { carousel.swipeUp() }
+            sleep(2)
+            edgeBack()
+            XCTAssertTrue(libraryInFront, "round \(n): back at the library")
+            for t in ["دفتري", "المكتبة"] { tab(t) }
+            audit("round \(n) of the nightly round")
+        }
+        shot("ui55-after-three-rounds")
+    }
+}

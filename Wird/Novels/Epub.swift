@@ -165,6 +165,8 @@ enum EpubStore {
         // the book's look of each paragraph (2.5.1): {"p": {"index": {z, a, b, i}}, "t": the title's look or null}
         var lookP: [String: Any] = [:]
         var lookT: Any = NSNull()
+        // 2.7: the book's own font for its text, and the font files inside it
+        var lookF = "", fonts: [[String: Any]] = []
         var looked = false
         for (i, path) in spec.files.enumerated() {
             guard let data = try? z.read(path) else {
@@ -190,6 +192,8 @@ enum EpubStore {
             if let lk = look {
                 looked = true
                 if i == 0, let tt = lk["t"], !(tt is NSNull) { lookT = tt }
+                if lookF.isEmpty { lookF = (lk["f"] as? String) ?? "" }
+                for f in (lk["fonts"] as? [[String: Any]]) ?? [] where !fonts.contains(where: { ($0["u"] as? String) == (f["u"] as? String) && ($0["w"] as? String) == (f["w"] as? String) }) { fonts.append(f) }
                 for (k, v) in (lk["p"] as? [String: Any]) ?? [:] { if let n = Int(k) { lookP[String(n + all.count)] = v } }
             }
             var ps = paras
@@ -205,7 +209,7 @@ enum EpubStore {
             all += ps
         }
         // the look rides with the notes (a reserved key): the reader page takes it off before the notes are used
-        if looked, let d = try? JSONSerialization.data(withJSONObject: ["p": lookP, "t": lookT]), let s = String(data: d, encoding: .utf8) {
+        if looked, let d = try? JSONSerialization.data(withJSONObject: ["p": lookP, "t": lookT, "f": lookF, "fonts": fonts, "v": lookVersion]), let s = String(data: d, encoding: .utf8) {
             notes[lookKey] = s
         }
         if !notes.isEmpty, let data = try? JSONSerialization.data(withJSONObject: notes), let json = String(data: data, encoding: .utf8) {
@@ -227,8 +231,12 @@ enum EpubStore {
     /// A kept section that already has the book's look (one kept before 2.5.1 is read again from its book).
     static func hasLook(_ t: ChapterText) -> Bool {
         guard let last = t.paras.last, last.hasPrefix(notesPrefix) else { return false }
-        return last.contains("\"" + lookKey + "\"")
+        guard let d = last.dropFirst(notesPrefix.count).data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
+              let l = (o[lookKey] as? String)?.data(using: .utf8), let k = (try? JSONSerialization.jsonObject(with: l)) as? [String: Any] else { return false }
+        return ((k["v"] as? NSNumber)?.intValue ?? 1) >= lookVersion
     }
+    /// 2: with the book's own fonts and colours (2.7); a section kept with less is read again from its book, once
+    static let lookVersion = 2
 
     /// A section's title and paragraphs (reference marks in the text, notes as the last paragraph). `file` gives the
     /// XHTML of another file of the book (an absolute wirdapp://app/epub/<id>/<path> address) for notes kept there.

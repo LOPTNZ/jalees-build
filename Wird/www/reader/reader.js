@@ -238,7 +238,37 @@
     else if (o.a === 'e') s += 'text-align:end;text-align-last:end;text-indent:0;';
     if (o.b) s += 'font-weight:700;';
     if (o.i) s += 'font-style:italic;';
+    if (P.book !== false) {
+      if (o.f != null) s += 'font-family:' + (o.f ? '&quot;bk ' + esc(o.f) + '&quot;,' : '') + 'var(--font),serif;';
+      if (o.c) s += 'color:' + inkOn(o.c) + ';';
+    }
     return s;
+  }
+  /* a book's fonts, under names of their own so none of them takes the place of one of Jalees's */
+  function bookFonts(look) {
+    if (!look || !look.fonts) return;
+    look.fonts.forEach(function (f) {
+      var id = f.f + '|' + f.w + '|' + f.s;
+      if (bookFonts[id] || !(/^wirdapp:\/\/app\/epub\//.test(f.u) || (/^http/.test(location.protocol) && String(f.u).indexOf(location.origin + '/') === 0))) return;
+      bookFonts[id] = true;
+      var st = document.createElement('style');
+      st.textContent = '@font-face{font-family:' + JSON.stringify('bk ' + f.f) + ';src:url(' + JSON.stringify(f.u) + ');font-weight:' + String(f.w).replace(/[^\w ]/g, '') + ';font-style:' + String(f.s).replace(/[^\w ]/g, '') + ';font-display:swap}';
+      document.head.appendChild(st);
+    });
+  }
+  /* a colour of the book's on this page: its hue kept, lighter or darker until it is read easily (they are titles: three to one) */
+  function rgbOf(c) { var h = /^#([0-9a-f]{6})/i.exec(String(c || '').trim()); return h ? [0, 2, 4].map(function (i) { return parseInt(h[1].substr(i, 2), 16) / 255; }) : null; }
+  function lum(a) { var l = a.map(function (v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; }
+  function inkOn(c) {
+    var bg = rgbOf(getComputedStyle(root).getPropertyValue('--bg')), a = rgbOf(c);
+    if (!bg || !a) return c;
+    var L = lum(bg), to = L < 0.4 ? 1 : 0;
+    for (var i = 0; i < 20; i++) {
+      var l = lum(a);
+      if ((Math.max(l, L) + 0.05) / (Math.min(l, L) + 0.05) >= 3) break;
+      a = a.map(function (v) { return v + (to - v) * 0.12; });
+    }
+    return '#' + a.map(function (v) { return ('0' + Math.round(v * 255).toString(16)).slice(-2); }).join('');
   }
   function makeSec(ch) {
     /* an EPUB section brings its footnotes as a last paragraph «￼notes:{json}» (Epub.swift): they are not text to read */
@@ -258,7 +288,14 @@
     if (!ch.asWritten) ch.asWritten = ch.paras;
     ch.paras = P.talk && !ch.look && window.Speech ? window.Speech.unify(ch.asWritten) : ch.asWritten;
     var el = document.createElement('section');
+    bookFonts(P.book !== false ? ch.look : null);
     el.className = 'chap'; el.setAttribute('data-id', ch.id); el.innerHTML = secHTML(ch);
+    /* the book's own font for its text (Apple Books' «original»): the fallback stays the reader's */
+    if (P.book !== false && ch.look && ch.look.f) {
+      var its = JSON.stringify('bk ' + ch.look.f), r0 = getComputedStyle(root);
+      ['--font', '--latin', '--head'].forEach(function (v) { el.style.setProperty(v, its + ',' + r0.getPropertyValue(v).trim()); });
+      el.classList.add('bkf');
+    }
     var sec = { id: ch.id, ch: ch, el: el, paras: Array.prototype.slice.call(el.querySelectorAll('.body p')), text: ch.paras.slice(), notes: ch.notes || {}, fnBase: [] };
     for (var fi = 0, fc = 0; fi < sec.text.length; fi++) { sec.fnBase.push(fc); fc += (String(sec.text[fi]).match(//g) || []).length; }
     if (ch.marks) marks[ch.id] = fitAll(sec, ch.marks);
@@ -411,7 +448,11 @@
       if (p.cols != null) root.style.setProperty('--cols', String(p.cols));
       if (p.dir != null && p.dir !== P.dir) { P.dir = p.dir; applyDir(bookDir(secs.length ? secs[0].ch : null)); }
       var rebuild = false, curId = secs.length > 1 ? where().id : null;   // read before the mode changes
-      ['mode', 'anim', 'kashida', 'hideHead', 'comments', 'talk'].forEach(function (k) { if (p[k] != null && p[k] !== P[k]) { P[k] = p[k]; rebuild = true; } });
+      ['mode', 'anim', 'kashida', 'hideHead', 'comments', 'talk', 'book'].forEach(function (k) { if (p[k] != null && p[k] !== P[k]) { P[k] = p[k]; rebuild = true; } });
+      /* a book with fonts or colours of its own is drawn again on another page colour or beside another font */
+      var other = (p.bg != null && p.bg !== P.bg) || (p.font != null && p.font !== P.font);
+      if (p.bg != null) P.bg = p.bg; if (p.font != null) P.font = p.font;
+      if (other && secs.some(function (s) { return s.ch.look && (s.ch.look.f || Object.keys(s.ch.look.p || {}).some(function (i) { return s.ch.look.p[i].c; }) || (s.ch.look.t || {}).c); })) rebuild = true;
       root.classList.toggle('paged', paged());
       root.classList.toggle('kashida', !!P.kashida);
       if (p.sysBox != null) root.classList.toggle('nosys', !p.sysBox);

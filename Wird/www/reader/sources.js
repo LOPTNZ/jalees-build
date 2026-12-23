@@ -275,17 +275,26 @@
       /* 2.5.1, the book's own look (like Apple Books): when the page was drawn with the book's stylesheets (SourceRunRendered),
          each paragraph's size, alignment, weight and slant as the book sets them; a page parsed without them has none */
       var view = doc.defaultView && doc.defaultView.getComputedStyle ? doc.defaultView : null, sized = [], looks = {};
+      /* 2.7, the rest of what Apple Books shows: the book's own fonts (the ones inside it) and its headings' colours */
+      var own = view ? bookFonts(doc) : [], ownNames = {};
+      own.forEach(function (f) { ownNames[f.f.toLowerCase()] = f.f; });
       var rtlDoc = true;
       try { if (view) rtlDoc = view.getComputedStyle(body).direction !== 'ltr'; } catch (e0) { view = null; }
       var capture = function (el, at, t) {
         if (!view) return;
-        var cs; try { cs = view.getComputedStyle(el); } catch (e) { return; }
+        /* (all its words inside one span: the span's look is the words') */
+        var in1 = el;
+        while (in1.children.length === 1 && in1.children[0].tagName !== 'IMG' && (in1.textContent || '').trim() === (in1.children[0].textContent || '').trim() && t) in1 = in1.children[0];
+        var cs, cw; try { cs = view.getComputedStyle(el); cw = in1 === el ? cs : view.getComputedStyle(in1); } catch (e) { return; }
         var o = {}, a = cs.textAlign;
         if (a === 'center' || a === '-webkit-center') o.a = 'c';
         else if (a === 'end' || (a === 'left' && rtlDoc) || (a === 'right' && !rtlDoc)) o.a = 'e';
-        if ((parseInt(cs.fontWeight, 10) || 400) >= 600) o.b = 1;
-        if (cs.fontStyle === 'italic' || cs.fontStyle === 'oblique') o.i = 1;
-        sized.push({ at: at, px: parseFloat(cs.fontSize) || 16, n: t.length });
+        if ((parseInt(cw.fontWeight, 10) || 400) >= 600) o.b = 1;
+        if (cw.fontStyle === 'italic' || cw.fontStyle === 'oblique') o.i = 1;
+        var fam = String(cw.fontFamily || '').split(',').map(function (x) { return x.trim().replace(/^["']|["']$/g, '').toLowerCase(); });
+        for (var fi = 0; fi < fam.length; fi++) if (ownNames[fam[fi]]) { o.f = ownNames[fam[fi]]; break; }
+        o.c = hexOf(cw.color);
+        sized.push({ at: at, px: parseFloat(cw.fontSize) || 16, n: t.length, f: o.f || '', c: o.c });
         looks[at] = o;
       };
       var local = function (href) { var base = abs(href, url).split('#')[0]; return base === here || href.charAt(0) === '#'; };
@@ -366,6 +375,9 @@
       var look = null;
       if (view) {
         var weight = {}, best = 16, most = -1;
+        /* the font and the colour most of its words have: the page's own, said once; the rest are said where they differ */
+        var usual = function (key) { var w = {}, top = '', n = -1; sized.forEach(function (s) { w[s[key]] = (w[s[key]] || 0) + s.n; if (w[s[key]] > n) { n = w[s[key]]; top = s[key]; } }); return top; };
+        var baseF = usual('f'), baseC = usual('c');
         sized.forEach(function (s) { var k = Math.round(s.px * 10) / 10; weight[k] = (weight[k] || 0) + s.n; if (weight[k] > most) { most = weight[k]; best = k; } });
         var styleAt = function (i) {
           var o = looks[i]; if (!o) return null;
@@ -373,11 +385,13 @@
           /* a size the engine could not work out (none, or far off) is left to the reader */
           if (s && s.px > 0 && best > 0) { var z = s.px / best; if (z >= 0.5 && z <= 3 && Math.abs(z - 1) >= 0.06) r.z = Math.round(z * 100) / 100; }
           if (o.a) r.a = o.a; if (o.b) r.b = 1; if (o.i) r.i = 1;
+          if ((o.f || '') !== baseF) r.f = o.f || '';
+          if (o.c && o.c !== baseC && !gray(o.c)) r.c = o.c;
           return Object.keys(r).length ? r : null;
         };
         var p = {}, total = out.length + (shifted ? 1 : 0);
         for (var k = shifted ? 1 : 0; k < total; k++) { var st = styleAt(k); if (st) p[String(shifted ? k - 1 : k)] = st; }
-        look = { p: p, t: shifted ? (styleAt(0) || {}) : null };
+        look = { p: p, t: shifted ? (styleAt(0) || {}) : null, f: baseF, fonts: own };
       }
       /* only the notes still to be found in other files go back to the app */
       var open = [];
@@ -423,6 +437,30 @@
     for (var k in S) if (S[k].needsBrowser && S[k].hosts) out = out.concat(S[k].hosts);
     return out;
   };
+  /* the fonts inside a book, from its stylesheets: [{f: the family, u: the file's address, w: weight, s: style}] */
+  function bookFonts(doc) {
+    var out = [];
+    for (var i = 0; i < doc.styleSheets.length && out.length < 24; i++) {
+      var sh = doc.styleSheets[i], rules;
+      try { rules = sh.cssRules || []; } catch (e) { continue; }
+      for (var j = 0; j < rules.length; j++) {
+        var st = rules[j].style;
+        if (rules[j].type !== 5 || !st) continue;
+        var fam = String(st.getPropertyValue('font-family') || '').trim().replace(/^["']|["']$/g, ''), m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(st.getPropertyValue('src') || '');
+        if (!fam || !m) continue;
+        var u; try { u = new URL(m[1], sh.href || doc.baseURI).href; } catch (e2) { continue; }
+        out.push({ f: fam, u: u, w: st.getPropertyValue('font-weight') || '400', s: st.getPropertyValue('font-style') || 'normal' });
+      }
+    }
+    return out;
+  }
+  function hexOf(c) {
+    var m = /rgba?\(\s*(\d+)[, ]+(\d+)[, ]+(\d+)/.exec(String(c || ''));
+    return m ? '#' + [1, 2, 3].map(function (i) { return ('0' + (+m[i]).toString(16)).slice(-2); }).join('') : '';
+  }
+  /* black, white and the grays between are the page's own ink, which the reader's look decides */
+  function gray(h) { var a = [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); return Math.max.apply(null, a) - Math.min.apply(null, a) < 24; }
+
   /* The same, on a page drawn with its own stylesheets (an EPUB section: its CSS files are inside the book, served at the
      section's address), so a definition can read the look the book gives each paragraph. The HTML is written into a hidden
      frame (parsed as HTML, the same as SourceRun's), with the section's address as its base; scripts never run. Waits for

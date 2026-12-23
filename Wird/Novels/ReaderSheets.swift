@@ -330,6 +330,14 @@ struct ReadingSheet: View {
                     Toggle("التعليقات آخر الفصل", isOn: $settings.prefs.comments)
                     Toggle("أخفِ عنوان الفصل", isOn: $settings.prefs.hideHeading)
                     Toggle("صندوق لرسائل النظام [ ]", isOn: $settings.prefs.sysBox)
+                    if Novels.shared.novel(novelID)?.source == "epub" {
+                        Toggle(isOn: $settings.prefs.bookLook) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("خطوط الكتاب وألوانه")
+                                Text("مثل ما صمّمه ناشره. طفّها ويطلع بخطك أنت").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                     Toggle(isOn: $settings.prefs.oneSpeech) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("وحّد علامات الحوار")

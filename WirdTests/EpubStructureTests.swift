@@ -160,6 +160,26 @@ final class EpubStructureTests: XCTestCase {
         XCTAssertNil(t?["z"]); XCTAssertNil(t?["b"]); XCTAssertNil(t?["a"])
     }
 
+    /// 2.7: a book's own fonts and its titles' colour come with the section's look, and an older kept section is read again.
+    func testBookFontsAndColours() async throws {
+        let html = """
+        <html><head><style>@font-face{font-family:"Book Text";src:url(../Fonts/t.woff2)} @font-face{font-family:'Titles';font-weight:600;src:url("../Fonts/k.woff2") format("woff2")}
+        body{direction:rtl;font-family:"Book Text",serif} h2{font-family:Titles,sans-serif;color:#e8731a} h1{color:#222}</style></head>
+        <body><h1>الباب الأول</h1><p>كان المساء هادئًا حين فتح سالم الكتاب أول مرة.</p><h2>عنوان بلون</h2><p>قرأ السطر الأول مرتين، ثم ابتسم.</p></body></html>
+        """
+        let (_, paras, look, _) = try await EpubStore.paragraphsWithLook(html: html, url: "wirdapp://app/epub/none/OEBPS/Text/a.xhtml") { _ in nil }
+        XCTAssertEqual(look?["f"] as? String, "Book Text")
+        let fonts = (look?["fonts"] as? [[String: Any]]) ?? []
+        XCTAssertEqual(fonts.compactMap { $0["u"] as? String }, ["wirdapp://app/epub/none/OEBPS/Fonts/t.woff2", "wirdapp://app/epub/none/OEBPS/Fonts/k.woff2"])
+        let at = String(paras.firstIndex(of: "عنوان بلون") ?? -1)
+        let title = (look?["p"] as? [String: Any])?[at] as? [String: Any]
+        XCTAssertEqual(title?["f"] as? String, "Titles")
+        XCTAssertEqual(title?["c"] as? String, "#e8731a")
+        XCTAssertNil((look?["t"] as? [String: Any])?["c"], "a dark gray is the page's own ink")
+        let old = ChapterText(title: "", paras: ["س", EpubStore.notesPrefix + "{\"_look\":\"{\\\"p\\\":{}}\"}"], removed: 0, breaks: [])
+        XCTAssertFalse(EpubStore.hasLook(old), "kept before 2.7: read once more from its book")
+    }
+
     /// A page's letters, counted byte by byte: spaces as one, no scripts or styles, a share for a picture.
     func testLetters() {
         func n(_ h: String) -> Int { EpubStore.letters([UInt8](h.utf8)) }
@@ -173,8 +193,11 @@ final class EpubStructureTests: XCTestCase {
 
     /// «من فصل … إلى فصل …» in the EPUB he makes: by the chapters' own numbers.
     func testExportRange() {
-        let all = (0..<10).map { i in
-            ChapterRow(row: ["id": Int64(i), "novel": Int64(1), "idx": Int64(i), "num": i == 0 ? "" : String(i + 99), "title": i == 0 ? "مقدمة" : ""])
+        var all: [ChapterRow] = []
+        for i in 0..<10 {
+            let num: String = i == 0 ? "" : String(i + 99), title: String = i == 0 ? "مقدمة" : ""
+            let row: [String: Any] = ["id": Int64(i), "novel": Int64(1), "idx": Int64(i), "num": num, "title": title]
+            all.append(ChapterRow(row: row))
         }
         XCTAssertEqual(EpubExport.range(all, 101, 103), 2...4)
         XCTAssertEqual(EpubExport.range(all, 103, 101), 2...4)     // typed the other way round

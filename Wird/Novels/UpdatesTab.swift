@@ -163,7 +163,8 @@ struct UpdatesTab: View {
                 Button { page(it) } label: { Label("صفحة الرواية", systemImage: "info.circle") }
                 Button { mark(it, read: !done) } label: { Label(done ? "علّمها غير مقروءة" : "علّمها مقروءة", systemImage: done ? "circle" : "checkmark.circle") }
             }
-            Rectangle().fill(Color(look.line)).frame(height: 1)
+            // (one chapter, read and on the phone: nothing to offer, so no line over nothing)
+            if !done || it.chapters.count > 1 || it.chapters.contains(where: { !$0.saved }) { Rectangle().fill(Color(look.line)).frame(height: 1) }
             HStack(spacing: 0) {
                 // what a tap on the card opens, in words
                 if !done { foot(it.next.map { "اقرأ الفصل {}".with($0.num.isEmpty ? "" : $0.num) } ?? (it.at < 0 ? "ابدأ القراءة".tr : "كمّل من {}".with(it.atName)), "book") { go(it) } }

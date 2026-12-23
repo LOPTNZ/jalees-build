@@ -35,7 +35,11 @@ final class BackupTests: XCTestCase {
 
     func testThereAndBack() throws {
         let id = made()
-        for (i, u) in ["a", "b"].enumerated() { db.run("INSERT INTO chapters(novel,idx,num,title,url,read,pos_p,pos_o,found) VALUES(?,?,?,?,?,1,?,0.5,?)", [id, i, String(i + 1), "", url + "/" + u, i * 7, i == 1 ? 99.0 : nil]) }
+        for (i, u) in ["a", "b"].enumerated() {
+            let found: Double? = i == 1 ? 99 : nil
+            let args: [Any?] = [id, i, String(i + 1), "", url + "/" + u, i * 7, found]
+            db.run("INSERT INTO chapters(novel,idx,num,title,url,read,pos_p,pos_o,found) VALUES(?,?,?,?,?,1,?,0.5,?)", args)
+        }
         let b = db.query("SELECT id FROM chapters WHERE novel=? AND idx=1", [id]).first!.int("id")
         db.run("INSERT INTO history(novel,chapter,at,secs) VALUES(?,?,1000,65)", [id, b])
         db.run("INSERT INTO says(novel,name,say,mine) VALUES(?,?,?,1)", [id, "لين", "لِينْ"])

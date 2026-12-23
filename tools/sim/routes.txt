@@ -121,3 +121,27 @@ pad-en-library 8 -JaleesLang en -JaleesRoute tab-library
 reader-scene 14 -JaleesRoute readerscene
 reader-thread 14 -JaleesRoute reader-thread
 recap 10 -JaleesRoute recap
+# 2.7: the updates by day, the relations (a clan, one of its sons, the whole map, the character's form), how names are said,
+# the EPUB he makes, the settings of the novels, «المجتمع» before a server has an address; some in the light look and in English
+updates 8 -JaleesRoute tab-updates
+updates-light 8 -JaleesTheme light -JaleesRoute tab-updates
+addmenu-light 8 -JaleesTheme light -JaleesRoute addmenu
+chars-clan 8 -JaleesRoute chars-clan
+chars-clan-son 8 -JaleesRoute chars-clan-son
+chars-clan-light 8 -JaleesTheme light -JaleesRoute chars-clan
+chars-map 8 -JaleesRoute chars-map
+chars-edit 8 -JaleesRoute chars-edit
+en-chars-clan 8 -JaleesLang en -JaleesRoute chars-clan
+says 8 -JaleesRoute says
+says-light 8 -JaleesTheme light -JaleesRoute says
+en-says 8 -JaleesLang en -JaleesRoute says
+export 8 -JaleesRoute export
+en-export 8 -JaleesLang en -JaleesRoute export
+settings-novels 8 -JaleesRoute settings-novels
+settings-data 8 -JaleesRoute settings-data
+en-recap 10 -JaleesLang en -JaleesRoute recap
+recap-light 10 -JaleesTheme light -JaleesRoute recap
+page-light 10 -JaleesTheme light -JaleesRoute page
+reader-search 12 -JaleesRoute reader-search
+progress-light 8 -JaleesTheme light -JaleesRoute tab-progress
+history-light 8 -JaleesTheme light -JaleesRoute tab-history

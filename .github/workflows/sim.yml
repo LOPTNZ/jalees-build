@@ -39,7 +39,9 @@ jobs:
             ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" \
             COMPILER_INDEX_STORE_ENABLE=NO OTHER_SWIFT_FLAGS='$(inherited) -continue-building-after-errors' \
             2>&1 | tee build.log | grep -E "error:|error |BUILD (SUCCEEDED|FAILED)" | sort -u || true
-          test -f build/Build/Products/Debug-iphonesimulator/Wird.app/Wird && ls build/Build/Products/*.xctestrun
+          # (the app alone is not enough: a test that does not compile would leave every part without its walks)
+          grep -q "BUILD SUCCEEDED" build.log
+          ls build/Build/Products/*.xctestrun
           tar czf products.tgz build/Build/Products
       - uses: actions/upload-artifact@v4
         with: { name: products, path: products.tgz, retention-days: 1, compression-level: 0 }

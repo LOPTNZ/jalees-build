@@ -107,6 +107,8 @@ struct ReaderPrefs: Codable, Equatable {
     var hideHeading = false
     /// speech in “ ”, thoughts in « », marked names in ‘ ’, whatever the site writes (2.7, his rule)
     var oneSpeech = true
+    /// a book from a file in its own fonts and colours, as Apple Books shows it (2.7)
+    var bookLook = true
     /// characters' names lightly marked in the text; a tap shows their card
     var showNames = true
     var showRibbon = false
@@ -135,6 +137,7 @@ struct ReaderPrefs: Codable, Equatable {
         swipeChapters = try c.decodeIfPresent(Bool.self, forKey: .swipeChapters) ?? x.swipeChapters
         hideHeading = try c.decodeIfPresent(Bool.self, forKey: .hideHeading) ?? x.hideHeading
         oneSpeech = try c.decodeIfPresent(Bool.self, forKey: .oneSpeech) ?? x.oneSpeech
+        bookLook = try c.decodeIfPresent(Bool.self, forKey: .bookLook) ?? x.bookLook
         showNames = try c.decodeIfPresent(Bool.self, forKey: .showNames) ?? x.showNames
         showRibbon = try c.decodeIfPresent(Bool.self, forKey: .showRibbon) ?? x.showRibbon
         sysBox = try c.decodeIfPresent(Bool.self, forKey: .sysBox) ?? x.sysBox
@@ -147,7 +150,7 @@ struct ReaderPrefs: Codable, Equatable {
     }
 
     var css: [String: Any] {
-        ["mode": mode, "anim": anim, "comments": comments, "hideHead": hideHeading, "talk": oneSpeech, "cols": landscapeColumns, "sysBox": sysBox]
+        ["mode": mode, "anim": anim, "comments": comments, "hideHead": hideHeading, "talk": oneSpeech, "book": bookLook, "cols": landscapeColumns, "sysBox": sysBox]
     }
 }
 

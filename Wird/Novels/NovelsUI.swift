@@ -15,6 +15,9 @@ enum DebugRoute {
         let route = args[i + 1]
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 800_000_000)
+            // -JaleesTheme light: the screen in the light look (each picture says its own; without it, as the phone is)
+            let theme = args.firstIndex(of: "-JaleesTheme").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "system"
+            if Library.shared.state.settings.raw.str("theme", "system") != theme { Library.shared.change { $0.settings.raw.set("theme", theme) } }
             if route == "live", i + 2 < args.count {
                 do {
                     let r = try await Novels.shared.add(url: args[i + 2]) { s in NSLog("jalees live: %@", s) }
@@ -159,6 +162,16 @@ enum DebugRoute {
             } else if route == "recap", let n = Novels.shared.list.first(where: { $0.source == "sample" }), let h = NovelBridge.host {
                 let cs = Novels.shared.chapters(n.id)
                 NovelBridge.top(h).present(UIHostingController(rootView: RecapSheet(novel: n, chapter: cs[2], read: 3) {}
+                    .environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)), animated: true)
+            } else if route == "says", let h = NovelBridge.host {
+                // «نطق الأسماء» (2.7), with a few names said and one of his own
+                for (n, v, mine) in [("لين شاو", "لِينْ شَاوْ", false), ("كايلو", "كَايْلُو", false), ("مو تشين", "مُو تْشِينْ", true), ("ظل العبد", "ظِلُّ العَبْدِ", false)] {
+                    if mine { Says.set(sample.id, Say(name: n, say: v)) } else { Says.learn(sample.id, [Say(name: n, say: v)]) }
+                }
+                NovelBridge.top(h).present(UIHostingController(rootView: SaysPage(novel: sample.id, title: sample.title)
+                    .environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)), animated: true)
+            } else if route == "export", let h = NovelBridge.host {
+                NovelBridge.top(h).present(UIHostingController(rootView: EpubExportSheet(novel: sample)
                     .environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)), animated: true)
             } else if route == "multi" {
                 Flows.multiAdd()

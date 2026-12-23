@@ -1,6 +1,7 @@
 """Builds tools/sim/sample.epub: a tiny Arabic EPUB 3 book (two sections, a table of contents, a picture, a stylesheet
 like a Hindawi book's: a heading as small as the text and at the start, a centred section number), used by the simulator
-check to test adding and reading EPUB files and that a section keeps the book's own look (2.5.1)."""
+check to test adding and reading EPUB files and that a section keeps the book's own look (2.5.1), its own fonts and its
+headings' colour (2.7: a Hindawi book has a naskh for its text and a kufi, orange, for its titles)."""
 import base64
 import os
 import zipfile
@@ -33,6 +34,8 @@ opf = """<?xml version="1.0" encoding="utf-8"?>
     <item id="c2" href="Text/two%20b.xhtml" media-type="application/xhtml+xml"/>
     <item id="cover" href="Images/cover.png" media-type="image/png" properties="cover-image"/>
     <item id="css" href="Styles/book.css" media-type="text/css"/>
+    <item id="f1" href="Fonts/text.woff2" media-type="font/woff2"/>
+    <item id="f2" href="Fonts/titles.woff2" media-type="font/woff2"/>
   </manifest>
   <spine><itemref idref="c1"/><itemref idref="c2"/></spine>
 </package>"""
@@ -45,8 +48,10 @@ nav = """<?xml version="1.0" encoding="utf-8"?>
 </ol></nav></body></html>"""
 
 
-css = """body { direction: rtl; font-size: 1em; }
-h1 { font-size: 1em; font-weight: normal; text-align: right; margin: 0 0 1em; }
+css = """@font-face { font-family: "Book Text"; src: url(../Fonts/text.woff2); }
+@font-face { font-family: 'Book Titles'; font-weight: 600; src: url("../Fonts/titles.woff2") format("woff2"); }
+body { direction: rtl; font-size: 1em; font-family: "Book Text", serif; }
+h1 { font-family: "Book Titles", sans-serif; font-weight: 600; font-size: 1.3em; color: #e8731a; text-align: right; margin: 0 0 1em; }
 p.lead { font-size: 1.4em; font-weight: bold; text-align: center; }
 p.num { text-align: center; }
 """
@@ -73,6 +78,8 @@ with zipfile.ZipFile(out, "w") as z:
     z.writestr("OEBPS/Text/two b.xhtml", two, compress_type=zipfile.ZIP_DEFLATED)
     z.writestr("OEBPS/Images/cover.png", png, compress_type=zipfile.ZIP_STORED)
     z.writestr("OEBPS/Styles/book.css", css, compress_type=zipfile.ZIP_DEFLATED)
+    for name, file in (("text", "amiri-arabic-400-normal"), ("titles", "reem-kufi-arabic-600-normal")):
+        z.writestr("OEBPS/Fonts/%s.woff2" % name, open(os.path.join(here, "../../Wird/www/fonts", file + ".woff2"), "rb").read(), compress_type=zipfile.ZIP_STORED)
 print(out, os.path.getsize(out))
 
 

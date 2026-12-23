@@ -67,9 +67,8 @@ final class Downloads: ObservableObject {
 
     func add(_ ids: [Int]) {
         // many chapters of one novel: his server packs them and iOS brings them down, with Jalees closed too
-        let first = ids.first.flatMap { Novels.shared.chapter($0)?.novel }
         if ids.count >= PackDownload.least, ServerFirst.usable, !ids.contains(where: anew.contains),
-           ids.allSatisfy({ id in Novels.shared.chapter(id)?.novel == first }) {
+           DB.shared.query("SELECT DISTINCT novel FROM chapters WHERE id IN (" + ids.map(String.init).joined(separator: ",") + ")").count == 1 {
             Task { if !(await PackDownload.shared.start(ids)) { queue(ids) } }
             return
         }
@@ -78,7 +77,8 @@ final class Downloads: ObservableObject {
 
     /// One after another, here.
     func queue(_ ids: [Int]) {
-        let fresh = ids.filter { !waiting.contains($0) && !PackDownload.shared.coming($0) }
+        let queued = Set(waiting)
+        let fresh = ids.filter { !queued.contains($0) && !PackDownload.shared.coming($0) }
         guard !fresh.isEmpty else { return }
         if waiting.isEmpty { begin() }
         failed.removeAll { fresh.contains($0) }

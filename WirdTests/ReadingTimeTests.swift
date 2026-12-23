@@ -50,7 +50,7 @@ final class HistoryDayTests: XCTestCase {
 
     private func novel(_ title: String, _ chapters: [(String, String)]) -> HistoryItem {
         var it = HistoryItem(day: day, novel: title.count, book: "", title: title, last: day.timeIntervalSince1970 + 3600, minutes: 12)
-        it.chapters = chapters.enumerated().map { i, c in .init(id: i + 1, num: c.0, name: c.1, at: 0, secs: 60, idx: i) }
+        for (i, c) in chapters.enumerated() { it.chapters.append(HistoryItem.Chapter(id: i + 1, num: c.0, name: c.1, at: 0, secs: 60, idx: i)) }
         return it
     }
 
