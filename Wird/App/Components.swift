@@ -367,12 +367,24 @@ final class ToastCenter: ObservableObject {
     /// out while its button was still on screen fading, and «تم التراجع» was said even when nothing was undone)
     private var undoRun: (id: UUID, run: () -> Void)?
     private var timer: DispatchWorkItem?
-    /// how long an undo is offered (5.2 s was easy to miss)
-    static let undoSeconds = 8.0
+    /// what can only be done once the undo is no longer offered (a removed novel's chapters going for good)
+    private var finals: [UUID: () -> Void] = [:]
+    /// how long an undo is offered (5.2 s was easy to miss). JALEES_SLOW: a check's machine that takes that many times as long
+    /// to find a button.
+    static let undoSeconds = 8.0 * (Double(ProcessInfo.processInfo.environment["JALEES_SLOW"] ?? "") ?? 1)
+
+    /// A message with an undo, and what is done for good when that has passed unused: never before, and never after an undo.
+    /// (Its own name: two closures in `show` would leave it to the compiler which one a trailing closure is.)
+    func offerUndo(_ text: String, undo: @escaping () -> Void, final: @escaping () -> Void) {
+        show(text, undo: undo)
+        if let u = undoRun { finals[u.id] = final }
+    }
 
     func show(_ text: String, achievement: Bool = false, undo: (() -> Void)? = nil) {
         let it = Item(text: text, undo: undo != nil, achievement: achievement, seconds: undo != nil ? Self.undoSeconds : (achievement ? 3.4 : 2.4))
         if let undo = undo {
+            // (another undo takes the place of the one on screen: that one can no longer be tapped)
+            if let old = undoRun { settle(old.id) }
             undoRun = (it.id, undo)
             // an undo goes first; a plain message showing now is cut short, an achievement waits its turn
             if let c = current, c.achievement { queue.insert(c, at: 0) }
@@ -390,6 +402,7 @@ final class ToastCenter: ObservableObject {
     func doUndo(_ id: UUID) -> Bool {
         guard let u = undoRun, u.id == id else { return false }
         undoRun = nil
+        finals[id] = nil
         u.run()
         // said at once, in its place (show() then next() hid it again when the message had already gone)
         queue.insert(Item(text: "تم التراجع", undo: false, achievement: false, seconds: 2.4), at: 0)
@@ -401,9 +414,10 @@ final class ToastCenter: ObservableObject {
     func expire(_ id: UUID) {
         if current?.id == id { next() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            if self?.undoRun?.id == id { self?.undoRun = nil }
+            if self?.undoRun?.id == id { self?.undoRun = nil; self?.settle(id) }
         }
     }
+    private func settle(_ id: UUID) { finals.removeValue(forKey: id)?() }
 
     private func next() {
         timer?.cancel()

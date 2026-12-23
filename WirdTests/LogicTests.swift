@@ -88,6 +88,28 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(ToastCenter.undoSeconds, 8)
     }
 
+    /// What waits for the undo (a removed novel's chapters) goes only when «تراجع» can no longer be tapped, and never after it.
+    func testWhatWaitsForTheUndo() {
+        let c = ToastCenter()
+        var gone = 0
+        c.offerUndo("أ", undo: {}, final: { gone += 1 })
+        c.doUndo(c.current!.id)
+        XCTAssertEqual(gone, 0, "undone: nothing goes")
+        c.offerUndo("ب", undo: {}, final: { gone += 10 })
+        let id = c.current!.id
+        XCTAssertEqual(gone, 0, "offered: nothing goes yet")
+        c.expire(id)
+        XCTAssertEqual(gone, 0, "still fading, and still undoable")
+        let faded = expectation(description: "faded")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { faded.fulfill() }
+        wait(for: [faded], timeout: 2)
+        XCTAssertEqual(gone, 10)
+        // two removals one after another: the first can no longer be undone
+        c.offerUndo("ج", undo: {}, final: { gone += 100 })
+        c.offerUndo("د", undo: {}, final: { gone += 1000 })
+        XCTAssertEqual(gone, 110)
+    }
+
     // MARK: replacement rules
 
     /// «اميليا» catches «إميليا» (the owner's example): hamza and alef forms don't matter.
@@ -488,6 +510,13 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(RelKind.read("الأم")?.kind, .parent)
         XCTAssertEqual(RelKind.read("زميلة")?.female, true)
         XCTAssertNil(RelKind.read("رفيق السلاح"), "his own words stay his own")
+        // said as his or hers
+        XCTAssertEqual(RelKind.read("أخوه")?.kind, .sibling)
+        XCTAssertEqual(RelKind.read("أخته")?.female, true)
+        XCTAssertEqual(RelKind.read("زوجته")?.kind, .spouse)
+        XCTAssertEqual(RelKind.read("زوجها")?.female, false)
+        XCTAssertEqual(RelKind.read("أمها")?.kind, .parent)
+        XCTAssertNil(RelKind.read("خطيبته"))
         // saving the daughter: her parents hold her as their daughter, and a relation she drops goes from the other side
         var list = all.map(\.raw)
         var d = daughter.raw

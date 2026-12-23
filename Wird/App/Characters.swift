@@ -110,10 +110,26 @@ enum RelKind: String, CaseIterable, Identifiable {
         "عدو": (.enemy, false), "عدوه": (.enemy, true)
     ]
 
+    /// «أخوه», «أمها», «زوجته»: the same words said as his or hers (only the ones that can mean nothing else: «ابنه» may be a
+    /// daughter without her dots)
+    private static let theirs: [String: (RelKind, Bool)] = {
+        var o: [String: (RelKind, Bool)] = [:]
+        for (w, k, f) in [("اخو", RelKind.sibling, false), ("ابو", .parent, false), ("ام", .parent, true), ("اخت", .sibling, true), ("زوجت", .spouse, true),
+                          ("جدت", .grandparent, true), ("ابنت", .child, true), ("بنت", .child, true), ("حفيدت", .grandchild, true), ("معلمت", .master, true),
+                          ("تلميذت", .disciple, true), ("صديقت", .friend, true), ("حبيبت", .lover, true), ("عمت", .uncle, true), ("خالت", .uncle, true)] {
+            o[w + "ه"] = (k, f); o[w + "ها"] = (k, f)
+        }
+        for (w, k) in [("زوج", RelKind.spouse), ("ابن", .child), ("جد", .grandparent), ("حفيد", .grandchild), ("عم", .uncle), ("خال", .uncle), ("معلم", .master),
+                       ("استاذ", .master), ("تلميذ", .disciple), ("صديق", .friend), ("حبيب", .lover), ("عدو", .enemy), ("منافس", .rival), ("سيد", .leader)] {
+            o[w + "ها"] = (k, false)
+        }
+        return o
+    }()
+
     /// the kind of a relation written as a word, and whether the word was a woman's
     static func read(_ text: String) -> (kind: RelKind, female: Bool)? {
-        guard let r = read[norm(text)] else { return nil }
-        return (r.0, r.1)
+        if let r = read[norm(text)] { return (r.0, r.1) }
+        return theirs[norm(text)]
     }
 }
 

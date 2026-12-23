@@ -66,8 +66,15 @@ extension FlowTests {
 
     /// The clock left running, corrected at the end; and «لا تحفظ» asks once there is something to lose.
     func test52ClockLeftRunning() {
+        // (a book with a clock: a novel in the middle would open its reader)
+        for _ in 0..<8 {
+            guard middleWords.waitForExistence(timeout: 6) else { break }
+            if !middleWords.label.contains("الفصل") && !middleWords.label.contains("·") { break }
+            carousel.swipeLeft()
+            sleep(2)
+        }
         guard tap(middleWords, "start reading") else { return }
-        sleep(2)
+        sleep(4)
         guard tap(button("إنهاء"), "end") else { return }
         sleep(1)
         tap(app.buttons["session-minutes"].firstMatch, "correct the time")

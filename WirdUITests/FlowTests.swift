@@ -13,6 +13,10 @@ final class FlowTests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"]
         // the app writes down its own late frames next to the marks (StallWatch)
         if let d = Self.dir { app.launchEnvironment["JALEES_STALLS"] = d.appendingPathComponent("stalls.txt").path }
+        #if arch(x86_64)
+        // (an Intel build machine takes several seconds to find a button: what is offered for a few seconds is offered for longer)
+        app.launchEnvironment["JALEES_SLOW"] = "4"
+        #endif
         app.launch()
         _ = app.buttons["المكتبة"].waitForExistence(timeout: 15)
         sleep(3) // the splash
@@ -1125,15 +1129,15 @@ final class FlowTests: XCTestCase {
         }
         tap(button("رجوع"), "back to دفتري")
         sleep(1)
-        // several quotes picked at once: copy, share, delete (the home kept its place, down at the shelf: up to its tiles)
+        // several thoughts picked at once (the demo's own: this walk may run before any quote is kept): copy, share, delete (the home kept its place, down at the shelf: up to its tiles)
         app.swipeDown(velocity: .fast)
         app.swipeDown(velocity: .fast)
         sleep(1)
-        tap(buttonStarting("اقتباسات"), "quotes")
+        tap(buttonStarting("أفكار"), "thoughts")
         sleep(1)
         if tap(button("تحديد"), "pick several") {
             sleep(1)
-            let q = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "نص اقتباس من اختبار")).firstMatch
+            let q = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "نظام التسلسلات")).firstMatch
             if q.waitForExistence(timeout: 3) { q.tap(); sleep(1) }
             shot("ui107-notebook-picking")
             tap(button("إلغاء"), "stop picking")

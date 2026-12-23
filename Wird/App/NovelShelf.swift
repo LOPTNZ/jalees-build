@@ -250,8 +250,6 @@ enum NovelShelf {
 
     // MARK: taking a book out of the library
 
-    private final class Pending { var undone = false }
-
     /// A book leaves the library (its page's «حذف»): with its sessions and everything in its notebook (its quotes,
     /// thoughts, words, characters, highlights and bookmarks are kept on the book), all of which come back with
     /// «تراجع». A web novel or an EPUB stops being a library book at once; what the owner chose to take off the phone
@@ -277,9 +275,7 @@ enum NovelShelf {
             if hadTimer { s.timer = nil }
         }
         if let n = novel, let p = plan { run(p.now, novel: n, bookID: bookID) }
-        let pending = Pending()
-        ToastCenter.shared.show("تم حذف «" + snap.title + "»") {
-            pending.undone = true
+        ToastCenter.shared.offerUndo("تم حذف «" + snap.title + "»", undo: {
             Library.shared.change { s in
                 guard s.book(snap.id) == nil else { return }
                 s.books.insert(Book(Library.fixBook(snap.raw)), at: min(idx, s.books.count))
@@ -299,14 +295,10 @@ enum NovelShelf {
             if let n = novel { Novels.shared.link(n.id, book: snap.id) }
             NovelBridge.pageNeedsReload()
             WidgetFeed.update()
-        }
-        if let n = novel, let p = plan, !p.later.isEmpty {
-            // the undo lasts 5.2 seconds (ToastCenter)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                guard !pending.undone else { return }
-                run(p.later, novel: n, bookID: bookID)
-            }
-        }
+        }, final: {
+            // only once «تراجع» has gone (it went two seconds before, and an undo in them brought back a book with no chapters)
+            if let n = novel, let p = plan, !p.later.isEmpty { run(p.later, novel: n, bookID: bookID) }
+        })
         NovelBridge.pageNeedsReload()
         WidgetFeed.update()
     }
