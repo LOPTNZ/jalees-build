@@ -67,6 +67,8 @@ struct ChapterText {
     var title: String
     var paras: [String]
     var removed: Int
+    /// the paragraphs the site draws a line before (SceneLines); nil: a copy that does not know
+    var breaks: [Int]? = nil
     var words: Int { readable.reduce(0) { $0 + $1.split(whereSeparator: { $0 == " " || $0 == "\n" }).count } }
     /// The text to read, search or export: without an EPUB's notes paragraph and without footnote markers.
     /// (`paras` stays as stored; the reader page gets it whole and takes the notes from it.)
@@ -991,17 +993,18 @@ final class Novels: ObservableObject {
     // MARK: chapter text
 
     func stored(_ chapter: Int) -> ChapterText? {
-        guard let row = db.query("SELECT title,paras,removed FROM texts WHERE chapter=?", [chapter]).first,
+        guard let row = db.query("SELECT title,paras,removed,breaks FROM texts WHERE chapter=?", [chapter]).first,
               let data = row.str("paras").data(using: .utf8),
               let paras = (try? JSONSerialization.jsonObject(with: data)) as? [String], !paras.isEmpty else { return nil }
-        return ChapterText(title: row.str("title"), paras: paras, removed: row.int("removed"))
+        let breaks = row.str("breaks").data(using: .utf8).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [Int] }
+        return ChapterText(title: row.str("title"), paras: paras, removed: row.int("removed"), breaks: breaks)
     }
 
     /// The chapter's text: the saved copy when there is one, otherwise from the site (and then saved).
     func text(_ ch: ChapterRow, source: String, refresh: Bool = false) async throws -> ChapterText {
         // (the built-in sample is made fresh each time: its English copy for the simulator's English-book checks)
-        // (an EPUB section kept before 2.5.1 is read once more from its book, for the book's own look)
-        if !refresh, source != "sample", let t = stored(ch.id), source != "epub" || EpubStore.hasLook(t) { return t }
+        // (an EPUB section kept before 2.7 is read once more from its book, for the book's own look and its lines)
+        if !refresh, source != "sample", let t = stored(ch.id), source != "epub" || (EpubStore.hasLook(t) && t.breaks != nil) { return t }
         if let running = loading[ch.id] { return try await running.value }
         let task = Task<ChapterText, Error> { [db] in
             let t: ChapterText
@@ -1018,29 +1021,9 @@ final class Novels: ObservableObject {
                 // owner chose the site's own translation for this novel (the server keeps the site's default text)
                 t = s
             } else {
-                var html = try await Fetcher.html(ch.url)
-                // the site's own translation the owner chose for this novel (SiteTranslation), said to the definition
-                // after the address's # (never sent to the site)
-                let asked = SiteTranslation.address(ch.url, source: source, novel: ch.novel)
-                guard var d = try await SourceEngine.shared.run(source, "chapter", html: html, url: asked) as? [String: Any] else { throw NovelError.parse("chapter") }
-                // fetch steps: the definition asks for another address (or a POST) and reads its answer
-                var hops = 0
-                while let f = d["fetch"] as? [String: Any], let u = f["url"] as? String, hops < 3 {
-                    hops += 1
-                    // a definition can only ask for pages of the chapter's own site
-                    guard Fetcher.allowed(u, near: ch.url) else { throw NovelError.blocked }
-                    html = try await Fetcher.html(u, method: (f["method"] as? String) ?? "GET", json: f["json"], headers: (f["headers"] as? [String: String]) ?? [:])
-                    guard let next = try await SourceEngine.shared.run(source, "chapter", html: html, url: asked) as? [String: Any] else { throw NovelError.parse("chapter") }
-                    d = next
-                }
-                let paras = (d["paras"] as? [String]) ?? []
-                guard !paras.isEmpty else { throw NovelError.empty }
-                t = ChapterText(title: (d["title"] as? String) ?? "", paras: paras, removed: (d["removed"] as? Int) ?? 0)
+                t = try await self.fetchText(ch, source: source)
             }
-            let json = String(data: (try? JSONSerialization.data(withJSONObject: t.paras)) ?? Data("[]".utf8), encoding: .utf8) ?? "[]"
-            db.run("INSERT INTO texts(chapter,title,paras,removed,fetched) VALUES(?,?,?,?,?) ON CONFLICT(chapter) DO UPDATE SET title=excluded.title, paras=excluded.paras, removed=excluded.removed, fetched=excluded.fetched",
-                   [ch.id, t.title, json, t.removed, Date().timeIntervalSince1970])
-            db.run("UPDATE chapters SET words=? WHERE id=?", [t.words, ch.id])
+            db.keepText(ch.id, t)
             return t
         }
         loading[ch.id] = task
@@ -1061,11 +1044,28 @@ final class Novels: ObservableObject {
     }
 
     /// Saves a chapter's text got some other way (the server's archive).
-    func keep(_ ch: ChapterRow, _ t: ChapterText) {
-        let json = String(data: (try? JSONSerialization.data(withJSONObject: t.paras)) ?? Data("[]".utf8), encoding: .utf8) ?? "[]"
-        db.run("INSERT INTO texts(chapter,title,paras,removed,fetched) VALUES(?,?,?,?,?) ON CONFLICT(chapter) DO UPDATE SET title=excluded.title, paras=excluded.paras, removed=excluded.removed, fetched=excluded.fetched",
-               [ch.id, t.title, json, t.removed, Date().timeIntervalSince1970])
-        db.run("UPDATE chapters SET words=? WHERE id=?", [t.words, ch.id])
+    func keep(_ ch: ChapterRow, _ t: ChapterText) { db.keepText(ch.id, t) }
+
+    /// The chapter read from its own page on the site (nothing is saved).
+    func fetchText(_ ch: ChapterRow, source: String) async throws -> ChapterText {
+        var html = try await Fetcher.html(ch.url)
+        // the site's own translation the owner chose for this novel (SiteTranslation), said to the definition
+        // after the address's # (never sent to the site)
+        let asked = SiteTranslation.address(ch.url, source: source, novel: ch.novel)
+        guard var d = try await SourceEngine.shared.run(source, "chapter", html: html, url: asked) as? [String: Any] else { throw NovelError.parse("chapter") }
+        // fetch steps: the definition asks for another address (or a POST) and reads its answer
+        var hops = 0
+        while let f = d["fetch"] as? [String: Any], let u = f["url"] as? String, hops < 3 {
+            hops += 1
+            // a definition can only ask for pages of the chapter's own site
+            guard Fetcher.allowed(u, near: ch.url) else { throw NovelError.blocked }
+            html = try await Fetcher.html(u, method: (f["method"] as? String) ?? "GET", json: f["json"], headers: (f["headers"] as? [String: String]) ?? [:])
+            guard let next = try await SourceEngine.shared.run(source, "chapter", html: html, url: asked) as? [String: Any] else { throw NovelError.parse("chapter") }
+            d = next
+        }
+        let paras = (d["paras"] as? [String]) ?? []
+        guard !paras.isEmpty else { throw NovelError.empty }
+        return ChapterText(title: (d["title"] as? String) ?? "", paras: paras, removed: (d["removed"] as? Int) ?? 0, breaks: (d["breaks"] as? [Int]) ?? [])
     }
 
     /// Quietly gets the next few chapters ready so turning to them is instant.
@@ -1128,14 +1128,18 @@ enum Sample {
 
     /// set by the simulator route `readeren…`: the sample's chapters are in English (an English book in the Arabic app)
     static var english = false
+    /// set by the simulator route `readerscene`: the chapter has the site's lines between scenes (a row of tatweel, and
+    /// a rule in the page), as ملوك الروايات writes them (2.6.3)
+    static var scene = false
 
     static func text(_ ch: ChapterRow) -> ChapterText {
         let root = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent(english ? "www/reader/sample-en.json" : "www/reader/sample.json")
         let base = ((try? JSONSerialization.jsonObject(with: (try? Data(contentsOf: root)) ?? Data())) as? [String]) ?? ["نص تجريبي."]
         var paras: [String] = []
         for i in 0..<(base.count * (english ? 6 : 3)) { paras.append(base[(i + ch.idx) % base.count]) }
+        if scene && paras.count > 6 { paras.insert("ـــــــــــــــ", at: 2); paras.insert("♦ ♦ ♦", at: 6) }
         let titles = ["The Door That Would Not Open", "The Smell of Old Paper", "A Map Without North", "A Guest at Midnight", "The Seventh Shelf"]
-        return ChapterText(title: english ? titles[ch.idx % titles.count] : ch.title, paras: paras, removed: 0)
+        return ChapterText(title: english ? titles[ch.idx % titles.count] : ch.title, paras: paras, removed: 0, breaks: scene ? [1, 4] : [])
     }
 }
 

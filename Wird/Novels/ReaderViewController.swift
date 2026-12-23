@@ -315,6 +315,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         if t.removed > 0 { o["removed"] = t.removed == 1 ? "سطر واحد" : (t.removed == 2 ? "سطرين" : "\(t.removed) أسطر") }
         // the page shows the comments button when comments are on, so turning them on works without reopening
         if Comments.supported(novel.source) { o["comments"] = 0 }
+        if let b = t.breaks { o["breaks"] = b }
         o["marks"] = await marks(for: ch.id).marks
         return o
     }
@@ -353,12 +354,24 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 if let place = place { args["pos"] = place }
                 self.call("JR.load(ch, pos)", args)
                 self.refreshBookmarks()
+                self.learnLines(i)
                 Novels.shared.prepare(after: i, in: self.chapters, source: self.novel.source, count: self.settings.prefs.ahead)
             } catch {
                 guard mine == self.token else { return }
                 self.call("JR.state('error', title, detail)", ["title": "ما انفتح \(ch.label)", "detail": error.localizedDescription])
                 UIView.animate(withDuration: 0.2) { self.web.alpha = 1 }
             }
+        }
+    }
+
+    /// A copy of the chapter saved before Jalees read the lines between scenes learns them now; they appear in the page
+    /// without moving the words being read (a copy that had lost its text is shown again whole).
+    private func learnLines(_ i: Int) {
+        let ch = chapters[i], n = novel
+        Task { @MainActor [weak self] in
+            guard let got = await SceneLines.learn(ch, novel: n), let self = self, self.loadedInPage.contains(ch.id) else { return }
+            if got.text, self.chapters.indices.contains(self.index), self.chapters[self.index].id == ch.id { self.show(self.index, place: nil) }
+            else if !got.breaks.isEmpty { self.call("JR.breaks(id, list)", ["id": ch.id, "list": got.breaks]) }
         }
     }
 
@@ -373,6 +386,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             guard let o = try? await self.payload(j) else { self.loadedInPage.remove(self.chapters[j].id); return }
             guard self.loadedInPage.contains(self.chapters[j].id) else { return }   // a new chapter was opened meanwhile
             self.call(dir == "next" ? "JR.append(ch)" : "JR.prepend(ch)", ["ch": o])
+            self.learnLines(j)
             Novels.shared.prepare(after: j, in: self.chapters, source: self.novel.source, count: self.settings.prefs.ahead)
         }
     }
@@ -390,7 +404,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 var d: [String: Any] = ["__en": true]
                 for k in ["ملاحظة", "عدد الكلمات {}", "التعليقات", "الفصل التالي", "وصلت لآخر فصل منشور", "نظّفنا {} من إضافات الموقع",
                           "حاول مرة ثانية", "قارئ", "تعليقات أقدم ({})", "افتحها في الموقع بأسماء أصحابها", "أجيب التعليقات",
-                          "ما فيه تعليقات على هالفصل.", "حرّك دليل السطر", "أجيب الأقدم"] { d[k] = k.tr }
+                          "ما فيه تعليقات على هالفصل.", "حرّك دليل السطر", "أجيب الأقدم", "ردًا على {}"] { d[k] = k.tr }
                 call("JR.lang(d)", ["d": d])
             }
             applyTheme()
@@ -861,7 +875,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             switch id {
             case "copy":
                 UIPasteboard.general.string = text
-                self.toast("انتسخ النص")
+                self.toast("تم النسخ")
             case "replace":
                 // a name the translation spells its own way: this novel's rules, with the word's rule started
                 self.openRules(seed: String(text.prefix(60)))
@@ -1325,13 +1339,18 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 self.commentNext[chapter] = after
                 let known = Set(before.compactMap { $0["id"] as? String })
                 let new = r.items.filter { !known.contains(($0["id"] as? String) ?? "") }
-                let all = Comments.merge(before, r.items)
+                // the site's copy first: a comment saved before keeps its newer replies (2.6.3: replies to replies were
+                // missing from saved chapters), and the page is drawn again when a thread grew
+                let all = Comments.merge(r.items, before)
+                func replies(_ c: [String: Any]) -> Int { ((c["replies"] as? [[String: Any]]) ?? []).count }
+                let had = Dictionary(before.compactMap { c in (c["id"] as? String).map { ($0, replies(c)) } }, uniquingKeysWith: { a, _ in a })
+                let grew = r.items.contains { c in had[(c["id"] as? String) ?? ""].map { $0 != replies(c) } ?? false }
                 let total = max(r.total, all.count)
                 self.commentShown[chapter] = all
                 Comments.save(chapter, all, total: total)
                 if more {
                     self.call("JR.moreComments(ch, list, total)", ["ch": chapter, "list": new, "total": total])
-                } else if before.isEmpty || !new.isEmpty {
+                } else if before.isEmpty || !new.isEmpty || grew {
                     self.call("JR.comments(ch, list, total)", ["ch": chapter, "list": all, "total": total])
                 }
             } catch {
@@ -2079,6 +2098,19 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             setChrome(true)
             openMenu()
         case "rules": openRules(seed: "سالم")
+        case "thread":
+            // a chapter's comments with a reply to a reply (2.6.3), drawn the way the site's answer is shaped, then scrolled to
+            guard let ch = chapters[safe: index]?.id else { break }
+            let list: [[String: Any]] = [
+                ["id": "c1", "who": "ورق الخريف", "when": "قبل ساعتين", "text": "الفصل هذا من أحلى الفصول، المشهد الأخير قوي.",
+                 "replies": [["id": "r1", "who": "نجم الشمال", "when": "قبل ساعة", "text": "صح، خصوصًا لما فتح الباب."],
+                             ["id": "r2", "who": "ورق الخريف", "to": "نجم الشمال", "when": "قبل نص ساعة", "text": "أنتظر الفصل الجاي على نار."],
+                             ["id": "r3", "who": "قارئ الليل", "to": "ورق الخريف", "when": "قبل عشر دقائق", "text": "وأنا بعد."]]],
+                ["id": "c2", "who": "قارئ الليل", "when": "أمس", "text": "شكرًا على الترجمة.", "replies": []]]
+            // the sample has no comments of its own: the box the page makes for a site's chapter
+            call("(function(){if(document.querySelector('[data-cms=\"' + ch + '\"]'))return;var f=document.querySelectorAll('footer.end');f=f[f.length-1];if(!f)return;var m=f.querySelector('.meta')||f.querySelector('.rule');m.insertAdjacentHTML('afterend','<div class=\"cms\" data-cms=\"' + ch + '\"></div>')})()", ["ch": ch])
+            call("JR.comments(ch, list, total)", ["ch": ch, "list": list, "total": 2])
+            call("(function(){var b=document.querySelector('[data-cms=\"' + ch + '\"]');if(b)b.scrollIntoView({block:'center'})})()", ["ch": ch])
         case "select", "select2", "select3", "selectkinds":
             // a few words selected in the third paragraph: the selection bar over them (2.6.2), on the page asked for
             call("(function(){var p=document.querySelector('.body p[data-i=\"2\"]');var w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);var n=w.nextNode();var r=document.createRange();r.setStart(n,0);r.setEnd(n,Math.min(n.nodeValue.length,14));getSelection().removeAllRanges();getSelection().addRange(r)})()")

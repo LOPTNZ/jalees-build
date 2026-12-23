@@ -107,10 +107,7 @@ enum NovelArchive {
                 let cid = Int(db.run("INSERT INTO chapters(novel,idx,num,title,url) VALUES(?,?,?,?,?)",
                                      [nid, i, c.num, c.title, c.url.isEmpty ? "\(key)#\(c.n)" : c.url + "#archive"]))
                 guard cid != 0 else { continue }
-                let json = String(data: (try? JSONSerialization.data(withJSONObject: c.paras)) ?? Data("[]".utf8), encoding: .utf8) ?? "[]"
-                let words = c.paras.reduce(0) { $0 + $1.split(whereSeparator: { $0.isWhitespace }).count }
-                db.run("INSERT INTO texts(chapter,title,paras,removed,fetched) VALUES(?,?,?,?,?)", [cid, c.title, json, 0, now])
-                db.run("UPDATE chapters SET words=? WHERE id=?", [words, cid])
+                db.keepText(cid, ChapterText(title: c.title, paras: c.paras, removed: 0, breaks: []))
             }
         }
         guard nid != 0 else { Toaster.show("«\(r.title)» مستورد من قبل"); return }

@@ -50,6 +50,7 @@ enum DebugRoute {
             if !route.contains("paged") && !route.contains("curl") { ReaderSettings.shared.prefs.mode = route.contains("swipe") ? "continuous" : "chapter" }
             // readeren, readeren-guide, readeren-paged…: the reader on an English book (the sample's English text)
             Sample.english = route.hasPrefix("readeren")
+            Sample.scene = route.hasPrefix("readerscene")
             guard let sample = Sample.ensure() else { return }
             let book = ensureBook(sample)
             if route.hasPrefix("tab-") {

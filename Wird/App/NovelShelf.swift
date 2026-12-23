@@ -148,6 +148,7 @@ enum NovelShelf {
     /// (books saved before 2.5 have neither).
     static func boot() {
         InfoType.load()
+        NovelLibrary.followLines()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refreshAll() }
         // a download left unfinished when Jalees was closed goes on (2.6.2, his note)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Downloads.shared.restore() }

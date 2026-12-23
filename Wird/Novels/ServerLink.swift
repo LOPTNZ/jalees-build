@@ -176,7 +176,7 @@ enum ServerLink {
         let q = chapterURL.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         let d = try await request("/chapter?url=" + q, timeout: 60)
         guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let paras = o["paras"] as? [String], !paras.isEmpty else { throw NovelError.empty }
-        return ChapterText(title: (o["title"] as? String) ?? "", paras: paras, removed: 0)
+        return ChapterText(title: (o["title"] as? String) ?? "", paras: paras, removed: 0, breaks: o["breaks"] as? [Int])
     }
 
     /// The weekly backup, quietly, when Jalees opens.

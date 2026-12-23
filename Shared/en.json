@@ -757,7 +757,6 @@
 "امسح باركود كتاب ورا كتاب، وفي الآخر اضغط «إنهاء»": "Scan one book’s barcode after another, and tap “Done” at the end",
 "امسح كتاب ورا كتاب، وتنضاف كلها مرة وحدة": "Scan one book after another and they are all added at once",
 "امسحه": "Clear it",
-"انتسخ النص": "Text copied",
 "انتقلت الرواية. اللي قريته وحمّلته وظللته باقي، والموقع القديم صار مصدر احتياطي.": "The novel has been moved. What you read, downloaded and highlighted is kept, and the old site became a backup source.",
 "انتهت المراجعة": "Practice finished",
 "انتهى العد التنازلي": "Countdown finished",
@@ -2416,5 +2415,7 @@
 "ترجمة": "Translate",
 "المعجم": "Look Up",
 "استبدال": "Replace",
-"ملخص الرواية": "Novel summary"
+"ملخص الرواية": "Novel summary",
+"ردًا على {}": "replying to {}",
+"القواعد الثانية تغيّر نتيجتها": "Other rules change its result"
 }

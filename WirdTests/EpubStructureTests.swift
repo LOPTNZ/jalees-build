@@ -126,6 +126,15 @@ final class EpubStructureTests: XCTestCase {
         XCTAssertTrue(paras.contains("Text"))
     }
 
+    /// A book's own line (<hr>) stands before the paragraph after it and is no paragraph; one at the start or the end is none.
+    func testABooksOwnLinesStandBesideItsParagraphs() async throws {
+        let html = "<html><body><h2>عنوان</h2><hr/><p>أول</p><p>ثانٍ</p><hr/><p>ثالث</p><hr/></body></html>"
+        let (title, paras, _, lines) = try await EpubStore.paragraphsWithLook(html: html, url: page) { _ in nil }
+        XCTAssertEqual(title, "عنوان")
+        XCTAssertEqual(paras.filter { !$0.hasPrefix(EpubStore.notesPrefix) }, ["أول", "ثانٍ", "ثالث"])
+        XCTAssertEqual(lines, [2])
+    }
+
     /// 2.5.1: a section drawn with its book's stylesheet gives each paragraph the book's look (a centred line, a big bold
     /// one, a heading the book keeps as small as its text and at the start), sizes against the book's usual paragraph
     func testTheBooksOwnLookComesWithTheParagraphs() async throws {
@@ -136,7 +145,7 @@ final class EpubStructureTests: XCTestCase {
         </style></head><body><h3>(كلمة موجهة من المؤلف)</h3><p>نص أول طويل نوعًا ما ليكون هو الحجم الغالب في الصفحة.</p>
         <p class="c">١</p><p class="big">سطر كبير</p><p>نص ثانٍ طويل أيضًا حتى يغلب حجمه.</p></body></html>
         """
-        let (title, paras, look) = try await EpubStore.paragraphsWithLook(html: html, url: page) { _ in nil }
+        let (title, paras, look, _) = try await EpubStore.paragraphsWithLook(html: html, url: page) { _ in nil }
         XCTAssertEqual(title, "(كلمة موجهة من المؤلف)")
         XCTAssertEqual(paras.count, 4)
         XCTAssertEqual(paras.first, "نص أول طويل نوعًا ما ليكون هو الحجم الغالب في الصفحة.")

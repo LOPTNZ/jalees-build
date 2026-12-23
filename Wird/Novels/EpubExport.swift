@@ -32,6 +32,7 @@ enum EpubExport {
         // look (Thmanyah, volumes, your replacement rules); the server only makes the chapters arrive fast (2.5.1: the
         // server's own file had none of that, and the server's chapters came 60 at a time and were all saved on the phone).
         var texts: [Int: ChapterText] = [:]
+        await SceneLines.fetchKnown(novel)   // the lines between scenes of the copies saved without them
         if novel.source != "sample" { for ch in list { if let t = Novels.shared.stored(ch.id) { texts[ch.id] = t } } }
         if ServerFirst.usable {
             let lacking = list.filter { texts[$0.id] == nil && !$0.locked }
@@ -103,7 +104,7 @@ enum EpubExport {
             let file = "chap_\(n + 1).xhtml"
             let paras = Replacer.apply(t.readable, novel: novel.id)
             let title = ch.title.isEmpty ? t.title : ch.title
-            try z.add("OEBPS/" + file, Data(chapterPage(number: ch.numbered ? ch.label : nil, title: title.isEmpty ? ch.label : title, paras: paras).utf8))
+            try z.add("OEBPS/" + file, Data(chapterPage(number: ch.numbered ? ch.label : nil, title: title.isEmpty ? ch.label : title, paras: paras, breaks: t.breaks ?? []).utf8))
             items.append(("chap_\(n + 1)", file, ch.numbered ? (title.isEmpty ? ch.label : "\(ch.label) - \(title)") : (title.isEmpty ? ch.label : title), ch.volume))
             if n % 50 == 0 { progress("أكتب الملف: \(n + 1) من \(list.count)") }
         }
@@ -161,13 +162,15 @@ enum EpubExport {
         """
     }
 
-    private static func chapterPage(number: String?, title: String, paras: [String]) -> String {
+    private static func chapterPage(number: String?, title: String, paras: [String], breaks: [Int]) -> String {
         var h = ""
         if let n = number { h += "<h2 class=\"chapter-number\">\(esc(n))</h2>\n<p class=\"chapter-title\">\(esc(title))</p>\n" }
         else { h += "<h2 class=\"chapter-number\">\(esc(title))</h2>\n" }
         h += "<hr class=\"chapter-divider\"/>\n"
         var words = 0
-        for p in paras {
+        let lines = Set(breaks)
+        for (i, p) in paras.enumerated() {
+            if lines.contains(i) { h += "<hr class=\"scene\"/>\n" }
             if p.hasPrefix("\u{FFFC}img:") { continue }
             let t = p.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { continue }
@@ -205,6 +208,7 @@ enum EpubExport {
         .chapter-number { text-align: center; color: #6b3e26; font-size: 1.9em; font-weight: bold; margin-top: 0; margin-bottom: 0.35em; }
         .chapter-title { text-align: center; font-size: 1em; font-weight: bold; margin-top: 0; margin-bottom: 1em; }
         .chapter-divider { border: 0; border-top: 1px solid #6b3e26; width: 55%; margin: 0 auto 1.8em auto; opacity: 0.45; }
+        hr.scene { border: 0; border-top: 1px solid currentColor; width: 4.5em; margin: 1.7em auto; opacity: 0.3; }
         p { text-align: justify; text-justify: inter-word; margin-bottom: 1.2em; margin-top: 0; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; }
         .word-count { text-align: center; color: #888888; font-size: 0.85em; margin-top: 2em; }
         .cover-page { text-align: center; padding-top: 12%; }

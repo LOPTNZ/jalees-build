@@ -136,12 +136,34 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(apply("سالم"), "سالم")
     }
 
+    /// His two rules (2.6.3): «سيد عظيم أعلى ← سيد عظيم» then «سيد عظيم ← سيد كبير». As before, the second changes the
+    /// first one's result; with the first rule's switch off, what it wrote stays, and the second still works elsewhere.
+    func testARuleWhoseResultStaysIsLeftAloneByTheOthers() {
+        func two(chain: Bool) {
+            var a = ReplaceRule()
+            a.from = "سيد عظيم أعلى"
+            a.to = "سيد عظيم"
+            a.chain = chain
+            var b = ReplaceRule()
+            b.from = "سيد عظيم"
+            b.to = "سيد كبير"
+            Replacer.save([b, a], scope)
+        }
+        two(chain: true)
+        XCTAssertEqual(apply("جاء سيد عظيم أعلى إلى القاعة"), "جاء سيد كبير إلى القاعة")
+        two(chain: false)
+        XCTAssertEqual(apply("جاء سيد عظيم أعلى إلى القاعة"), "جاء سيد عظيم إلى القاعة")
+        XCTAssertEqual(apply("سيد عظيم أعلى، ثم سيد عظيم وحده"), "سيد عظيم، ثم سيد كبير وحده")
+        XCTAssertFalse(apply("سيد عظيم أعلى").contains("\u{E0B0}"), "a mark was left in the words")
+    }
+
     /// Rules saved by an older build (no «more», no «on») still load.
     func testOldRulesDecode() throws {
         let old = #"[{"id":"x","from":"سالم","to":"سليم","forms":true}]"#.data(using: .utf8)!
         let list = try JSONDecoder().decode([ReplaceRule].self, from: old)
         XCTAssertEqual(list.first?.from, "سالم")
         XCTAssertEqual(list.first?.on, true)
+        XCTAssertEqual(list.first?.chain, true)
         XCTAssertEqual(list.first?.more.count, 0)
     }
 
@@ -462,5 +484,48 @@ final class LogicTests: XCTestCase {
         let fam = RelationsPage.families(all, Dictionary(uniqueKeysWithValues: all.map { ($0.id, Relations.of($0, among: all)) }))
         XCTAssertEqual(fam.count, 1)
         XCTAssertEqual(fam.first?.rows.map { $0.map(\.id).sorted() }, [["bai", "jiu"], ["jin"]])
+    }
+
+    // MARK: the lines between scenes (his note on ملوك الروايات; the server's copies and the phone's old ones had none)
+
+    func testLinesAreNeverParagraphs() {
+        let m = SceneLines.mark
+        let s = SceneLines.split([m, "أ", "ب", m, m, "ج", m, "د", m])
+        XCTAssertEqual(s.paras, ["أ", "ب", "ج", "د"])
+        XCTAssertEqual(s.breaks, [2, 3])
+    }
+
+    /// The site's page changed since the copy was saved (a word fixed, a paragraph added): each line stays by its words.
+    func testLinesFindTheirPlaceInAnotherCopy() {
+        let page = ["ملاحظة المترجم", "أ", "ب مصححة", "ج", "د"], saved = ["أ", "ب", "ج", "د"]
+        XCTAssertEqual(SceneLines.align([3], from: page, to: saved), [2])
+        XCTAssertEqual(SceneLines.align([2], from: page, to: saved), [1], "its own words changed: after the ones before it")
+        XCTAssertEqual(SceneLines.align([1], from: page, to: saved), [], "a line over the first paragraph separates nothing")
+        XCTAssertEqual(SceneLines.align([1, 3], from: saved, to: saved), [1, 3])
+    }
+
+    /// A copy learns its lines and keeps them when the same text arrives again from somewhere that does not know them; the
+    /// copies 2.6.3 saved with a line as a paragraph become text and lines, with the places after them.
+    func testKeptTextAndItsLines() throws {
+        let db = DB.shared
+        let n = Int(db.run("INSERT INTO novels(source,url,title) VALUES('kolnovel','test://lines','x')"))
+        defer { db.run("DELETE FROM novels WHERE id=?", [n]) }
+        let c = Int(db.run("INSERT INTO chapters(novel,idx,num,title,url) VALUES(?,0,'1','','test://lines/1')", [n]))
+        XCTAssertGreaterThan(c, 0)
+        let t = ChapterText(title: "", paras: ["أ", "ب", "ج"], removed: 0)
+        db.keepText(c, t)
+        XCTAssertNil(Novels.shared.stored(c)?.breaks)
+        db.keepBreaks(c, [2])
+        db.keepText(c, t)
+        XCTAssertEqual(Novels.shared.stored(c)?.breaks, [2], "the same text again forgot its lines")
+        db.keepText(c, ChapterText(title: "", paras: ["أ", "ب٢", "ج"], removed: 0))
+        XCTAssertNil(Novels.shared.stored(c)?.breaks, "another text must not take the old one's lines")
+
+        db.keepText(c, ChapterText(title: "", paras: ["أ", SceneLines.mark, "ب", "ج", SceneLines.mark, "د"], removed: 0))
+        db.run("UPDATE chapters SET pos_p=3 WHERE id=?", [c])
+        XCTAssertEqual(db.linesOutOfTexts()[c], [1, 4])
+        XCTAssertEqual(Novels.shared.stored(c)?.paras, ["أ", "ب", "ج", "د"])
+        XCTAssertEqual(Novels.shared.stored(c)?.breaks, [1, 3])
+        XCTAssertEqual(Novels.shared.place(in: c)?.p, 2, "the place moved off its words")
     }
 }

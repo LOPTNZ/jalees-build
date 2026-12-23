@@ -15,7 +15,7 @@
 :root{
   --bg:#000; --fg:#fff; --soft:rgba(255,255,255,.5); --line:rgba(255,255,255,.16); --tint:rgba(255,255,255,.06);
   --font:"Thmanyah Serif Text"; --head:"Thmanyah Serif Display"; --latin:"Thmanyah Serif Text";
-  --size:22px; --weight:400; --lh:1.3; --ls:0em; --ws:0em; --side:15px; --align:start; --gap:1.1em;
+  --size:22px; --weight:400; --lh:1.3; --ls:0em; --ws:0em; --side:15px; --align:start;
   --top:64px; --bottom:56px;
 }
 *{-webkit-tap-highlight-color:transparent}
@@ -33,9 +33,10 @@ header.ch .t{font-family:var(--head),var(--font),serif;font-weight:700;font-size
 header.ch.bk{text-align:start;margin:calc(var(--top) * .4) 0 1em}
 header.ch.bk .bt{font-family:var(--font),serif;font-weight:400;font-size:1em;line-height:inherit}
 html.paged header.ch.bk{margin-top:calc(var(--top) * .4)}
-#body p{margin:0 0 var(--gap)}
-#body p.sys{border:1px solid var(--line);background:var(--tint);border-radius:14px;padding:.55em .85em;text-align:start}
-#body p.sep{text-align:center;color:var(--soft);letter-spacing:.3em;margin:1.4em 0}
+.body p{margin:1em 0}
+/* a separator written in characters (***, ♦ ♦ ♦): in the middle */
+#page .body p.sep{text-align:center;text-align-last:center;text-indent:0;color:var(--soft);letter-spacing:.12em;margin:1.4em 0;break-inside:avoid}
+#page .body p.void{display:none}
 footer.end{margin:2.6em 0 1.2em;text-align:center;letter-spacing:0;word-spacing:0;font-family:"Thmanyah Sans",-apple-system,sans-serif;line-height:1.5}
 footer.end .rule{height:1px;background:var(--line);margin:0 12% 1.5em}
 footer.end .meta{color:var(--soft);font-size:15px}
@@ -157,3 +158,10 @@ a.fn::after{content:attr(data-n);font-size:calc(var(--size,20px) * .62);line-hei
   padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--fg) 9%,var(--bg));color:var(--fg);
   box-shadow:0 10px 32px rgba(0,0,0,.38);font-family:var(--font,inherit);font-size:calc(var(--size,20px) * .78);line-height:1.6;text-align:start}
 #fnpop .fb{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* the site's line between scenes (div: the site's own; p: a row of tatweel in the text): a clear line in the middle,
+   its ends fading, never at a page's edge away from the words it separates */
+#page .body .scene{box-sizing:border-box;text-indent:0;height:1.5px;width:42%;min-width:7em;margin:1.9em auto!important;border:0;
+  background:linear-gradient(to right,transparent,currentColor 22%,currentColor 78%,transparent);opacity:.55;break-inside:avoid;break-before:avoid}
+html.paged #page .body .scene{margin-inline:auto!important}
+#page .cm-h small.to{opacity:.75;margin-inline-start:.4em}

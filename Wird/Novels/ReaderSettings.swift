@@ -154,6 +154,9 @@ struct ReplaceRule: Codable, Identifiable, Equatable {
     var to = ""
     var forms = true
     var on = true
+    /// the rules after it change its result too (on, as before); off: what it writes stays (2.6.3, his note:
+    /// «سيد عظيم أعلى ← سيد عظيم» was then turned into «سيد كبير» by the rule for «سيد عظيم»)
+    var chain = true
     var more: [Form] = []
 
     struct Form: Codable, Equatable, Hashable, Identifiable {
@@ -172,6 +175,7 @@ struct ReplaceRule: Codable, Identifiable, Equatable {
         to = try c.decodeIfPresent(String.self, forKey: .to) ?? ""
         forms = try c.decodeIfPresent(Bool.self, forKey: .forms) ?? true
         on = try c.decodeIfPresent(Bool.self, forKey: .on) ?? true
+        chain = try c.decodeIfPresent(Bool.self, forKey: .chain) ?? true
         more = try c.decodeIfPresent([Form].self, forKey: .more) ?? []
     }
 
@@ -262,19 +266,33 @@ enum Replacer {
     }
 
     private static var cache: [Int: [(NSRegularExpression, String)]] = [:]
+    /// what the rules that keep their result write, behind the marks that stand for it while the others run
+    private static var kept: [Int: [String]] = [:]
+
+    /// A mark of private-use characters for the n-th kept result (no letter of a word: no rule matches it).
+    private static func keepMark(_ n: Int) -> String {
+        "\u{E0B0}" + String(Character(Unicode.Scalar(0xE100 + n) ?? "\u{E100}")) + "\u{E0B1}"
+    }
 
     private static func compiled(_ novel: Int) -> [(NSRegularExpression, String)] {
         if let c = cache[novel] { return c }
         let list = (rules(String(novel)) + rules("all")).filter(\.on)
         // longer words first, so «الإلهية» is not caught as «الإله» + «ية» by a shorter rule
-        let pairs = list.flatMap { r in r.pairs.map { (from: $0.0, to: $0.1, forms: r.forms) } }
+        let pairs = list.flatMap { r in r.pairs.map { (from: $0.0, to: $0.1, forms: r.forms, chain: r.chain) } }
             .filter { !$0.from.isEmpty }
             .sorted { plain($0.from).count > plain($1.from).count }
+        var keep: [String] = []
         let out: [(NSRegularExpression, String)] = pairs.compactMap { p in
             guard let re = regex(p.from, forms: p.forms) else { return nil }
+            // a result the later rules leave alone: a mark now, the words once every rule has run
+            if !p.chain && keep.count < 3800 {
+                keep.append(p.to)
+                return (re, "$1" + keepMark(keep.count - 1) + "$2")
+            }
             return (re, "$1" + NSRegularExpression.escapedTemplate(for: p.to) + "$2")
         }
         cache[novel] = out
+        kept[novel] = keep
         return out
     }
 
@@ -282,9 +300,13 @@ enum Replacer {
     static func apply(_ paras: [String], novel: Int) -> [String] {
         let res = compiled(novel)
         guard !res.isEmpty else { return paras }
+        let keep = kept[novel] ?? []
         return paras.map { p in
             var s = p
             for (re, t) in res { s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: t) }
+            if !keep.isEmpty, s.contains("\u{E0B0}") {
+                for (n, w) in keep.enumerated() { s = s.replacingOccurrences(of: keepMark(n), with: w) }
+            }
             return s
         }
     }

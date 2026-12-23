@@ -145,6 +145,7 @@ enum EpubStore {
         let spec = EpubSpec(String(rest[rest.index(after: slash)...]))
         let z = try zip(id)
         var all: [String] = []
+        var breaks: [Int] = []
         var notes: [String: String] = [:]
         var title = ""
         // the book's look of each paragraph (2.5.1): {"p": {"index": {z, a, b, i}}, "t": the title's look or null}
@@ -163,7 +164,7 @@ enum EpubStore {
             if i == 0, let f = spec.from { frag.append("jfrom=" + (f.addingPercentEncoding(withAllowedCharacters: enc) ?? f)) }
             if i == spec.files.count - 1, let t = spec.to { frag.append("jto=" + (t.addingPercentEncoding(withAllowedCharacters: enc) ?? t)) }
             if !frag.isEmpty { url += "#" + frag.joined(separator: "&") }
-            let (t, paras, look) = try await paragraphsWithLook(html: html, url: url) { file in
+            let (t, paras, look, lines) = try await paragraphsWithLook(html: html, url: url) { file in
                 // file: wirdapp://app/epub/<id>/<path inside the book>
                 guard let u = URL(string: file) else { return nil }
                 let parts = u.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
@@ -186,6 +187,7 @@ enum EpubStore {
                     for (k, v) in o { if let n = Int(k) { notes[String(n + before)] = v } }
                 }
             }
+            breaks += lines.map { $0 + all.count }
             all += ps
         }
         // the look rides with the notes (a reserved key): the reader page takes it off before the notes are used
@@ -195,7 +197,7 @@ enum EpubStore {
         if !notes.isEmpty, let data = try? JSONSerialization.data(withJSONObject: notes), let json = String(data: data, encoding: .utf8) {
             all.append(notesPrefix + json)
         }
-        return ChapterText(title: title, paras: all.isEmpty ? [" "] : all, removed: 0)
+        return ChapterText(title: title, paras: all.isEmpty ? [" "] : all, removed: 0, breaks: breaks)
     }
 
     // MARK: footnotes
@@ -218,13 +220,13 @@ enum EpubStore {
     /// XHTML of another file of the book (an absolute wirdapp://app/epub/<id>/<path> address) for notes kept there.
     @MainActor
     static func paragraphs(html: String, url: String, file: (String) -> String?) async throws -> (String, [String]) {
-        let (t, p, _) = try await paragraphsWithLook(html: html, url: url, file: file)
+        let (t, p, _, _) = try await paragraphsWithLook(html: html, url: url, file: file)
         return (t, p)
     }
 
     /// The same, with the book's look of each paragraph when the page could be drawn with the book's stylesheets.
     @MainActor
-    static func paragraphsWithLook(html: String, url: String, file: (String) -> String?) async throws -> (String, [String], [String: Any]?) {
+    static func paragraphsWithLook(html: String, url: String, file: (String) -> String?) async throws -> (String, [String], [String: Any]?, [Int]) {
         let drawn = try? await SourceEngine.shared.runRendered("epub", "chapter", html: html, url: url) as? [String: Any]
         let parsed: [String: Any]?
         if let dd = drawn, dd["paras"] != nil { parsed = dd } else { parsed = try await SourceEngine.shared.run("epub", "chapter", html: html, url: url) as? [String: Any] }
@@ -262,7 +264,7 @@ enum EpubStore {
         if !notes.isEmpty, let data = try? JSONSerialization.data(withJSONObject: notes), let json = String(data: data, encoding: .utf8) {
             paras.append(notesPrefix + json)
         }
-        return ((d["title"] as? String) ?? "", paras, d["look"] as? [String: Any])
+        return ((d["title"] as? String) ?? "", paras, d["look"] as? [String: Any], (d["breaks"] as? [Int]) ?? [])
     }
 
     /// A picture or other file from inside a book, for the reader page (wirdapp://app/epub/<id>/<path>).

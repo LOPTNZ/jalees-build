@@ -268,7 +268,7 @@ extension ServerLink {
                         if row != nil { added += 1 }
                     }
                     guard let ch = row else { continue }
-                    Novels.shared.keep(ch, ChapterText(title: (c["title"] as? String) ?? "", paras: paras, removed: 0))
+                    Novels.shared.keep(ch, ChapterText(title: (c["title"] as? String) ?? "", paras: paras, removed: 0, breaks: c["breaks"] as? [Int]))
                     // the chapter's comments came with it (names given by the server)
                     if let cm = c["comments"] as? [String: Any] { Comments.keepFromServer(ch.id, cm) }
                     if have.insert(url).inserted { progressed = true }

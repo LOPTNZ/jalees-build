@@ -3,7 +3,8 @@
 
    series(doc, url)  -> {title, author, cover, summary, status, total, listPages:[url…], rows:[…]}   (rows = list(doc,url))
    list(doc, url)    -> [{url, num, title, volume, date}]        newest first, as the site shows them
-   chapter(doc, url) -> {title, paras:[…], removed, next, prev}
+   chapter(doc, url) -> {title, paras:[…], removed, next, prev}; the app gets breaks:[…] with it: the paragraphs the
+   site draws a line before (SourceRun makes them from the marks paragraphs() leaves, so paras hold only text)
 
    The same file runs in the app (a hidden web view) and in any desktop browser, so a site can be fixed and tested on a PC. */
 (function () {
@@ -14,12 +15,40 @@
   function meta(doc, name) { var m = doc.querySelector('meta[property="' + name + '"],meta[name="' + name + '"]'); return m ? (m.getAttribute('content') || '').trim() : ''; }
   function digits(s) { return String(s || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[^\d]/g, ''); }
 
+  /* a line the site draws between scenes, among the paragraphs until splitLines takes it out */
+  var LINE = '\uE0A0';
+  /* The lines out of the text: {paras (text only), breaks: [i: a line is drawn before paras[i]]}. A line is never a
+     paragraph of its own, so the places kept by paragraph number (highlights, bookmarks, where you stopped) stay the
+     same whether a copy of the chapter knows its lines or not (2.7; in 2.6.3 a line was a paragraph and moved them). */
+  function splitLines(list) {
+    var paras = [], breaks = [];
+    (list || []).forEach(function (t) {
+      if (t !== LINE) paras.push(t);
+      else if (paras.length && breaks[breaks.length - 1] !== paras.length) breaks.push(paras.length);
+    });
+    /* a line after the last paragraph separates it from nothing */
+    if (breaks[breaks.length - 1] === paras.length) breaks.pop();
+    return { paras: paras, breaks: breaks };
+  }
+  function withBreaks(r) {
+    if (!r || !Array.isArray(r.paras) || Array.isArray(r.breaks)) return r;
+    var s = splitLines(r.paras);
+    r.paras = s.paras; r.breaks = s.breaks;
+    return r;
+  }
+
   /* Paragraphs of a content block, in reading order, skipping what the site hides or injects. */
   function paragraphs(box, skipSel) {
-    var out = [], seen = box.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div');
+    var out = [], seen = box.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div, hr');
     for (var i = 0; i < seen.length; i++) {
       var el = seen[i];
       if (skipSel && el.closest(skipSel)) continue;
+      /* a line between scenes (2.6.3, his note: ملوك الروايات draws one so events do not run together): one mark,
+         never two in a row, never first */
+      if (isLine(el)) {
+        if (out.length && out[out.length - 1] !== LINE) out.push(LINE);
+        continue;
+      }
       if (el.querySelector('p, div, li, blockquote, h1, h2, h3, h4')) continue;          /* only leaf blocks */
       if (el.closest('script, style, noscript, iframe, ins, form, button, nav')) continue;
       var st = (el.getAttribute('style') || '').replace(/\s+/g, '').toLowerCase();
@@ -28,9 +57,53 @@
       var t = txt(el);
       if (t) out.push(t);
     }
-    if (!out.length) { var t0 = txt(box); if (t0) out = t0.split(/\n{2,}/); }
+    /* a page that keeps its text some other way (<pre> blocks, bare lines between <br>s, tables) gave only a part of it,
+       or its title alone (سجلات قاتل الملك): then every block and line is read in order instead */
+    var got = 0; out.forEach(function (t) { got += t.length; });
+    if (got < shownLength(box, skipSel) * 0.8) { var all = everyLine(box, skipSel); if (all.length) return all; }
     return out;
   }
+  var NOT_TEXT = 'script, style, noscript, iframe, ins, form, button, nav, select, textarea';
+  function leftOut(el, skipSel) {
+    if ((skipSel && el.matches(skipSel)) || el.matches(NOT_TEXT) || el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true') return true;
+    return /display:none|visibility:hidden|opacity:0(?![.\d])|font-size:0(?![.\d])|height:0(?![.\d])|text-indent:-\d{3,}/.test((el.getAttribute('style') || '').replace(/\s+/g, '').toLowerCase());
+  }
+  /* how many letters of text the block shows */
+  function shownLength(box, skipSel) {
+    var n = 0;
+    (function walk(el) {
+      for (var c = el.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 3) n += c.nodeValue.replace(/\s+/g, ' ').trim().length;
+        else if (c.nodeType === 1 && !leftOut(c, skipSel)) walk(c);
+      }
+    })(box);
+    return n;
+  }
+  /* every block, and every line inside one (<br>, or a <pre>'s own lines), as a paragraph */
+  var BLOCK = /^(P|DIV|SECTION|ARTICLE|MAIN|H[1-6]|LI|UL|OL|DL|DT|DD|BLOCKQUOTE|PRE|TABLE|TBODY|TR|TD|TH|FIGURE|FIGCAPTION|CENTER)$/;
+  function everyLine(box, skipSel) {
+    var out = [], cur = '';
+    var flush = function () { var t = cur.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim(); if (t) out.push(t); cur = ''; };
+    (function walk(el, pre) {
+      for (var c = el.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 3) {
+          if (!pre) { cur += c.nodeValue; continue; }
+          c.nodeValue.split('\n').forEach(function (l, i) { if (i) flush(); cur += l; });
+          continue;
+        }
+        if (c.nodeType !== 1 || leftOut(c, skipSel)) continue;
+        if (c.tagName === 'BR') { flush(); continue; }
+        if (isLine(c)) { flush(); if (out.length && out[out.length - 1] !== LINE) out.push(LINE); continue; }
+        var b = BLOCK.test(c.tagName);
+        if (b) flush();
+        walk(c, pre || c.tagName === 'PRE');
+        if (b) flush();
+      }
+    })(box, false);
+    flush();
+    return out;
+  }
+  function isLine(el) { return el.tagName === 'HR' || /(^|\s)(wp-block-separator|separator|scene-break)(\s|$)/.test((el.getAttribute && el.getAttribute('class')) || ''); }
   /* Drops site chatter from the first and last few lines only, so story text is never touched. */
   function tidy(paras, rules, edge) {
     var n = paras.length, removed = 0, keep = [];
@@ -216,6 +289,7 @@
         }
         return txt(c);
       };
+      var lines = [];
       var walk = function (el) {
         for (var n = el.firstElementChild; n; n = n.nextElementSibling) {
           if (stopped) return;
@@ -239,6 +313,7 @@
             continue;
           }
           if (/^(script|style|head|nav)$/.test(tag)) continue;
+          if (tag === 'hr') { lines.push(out.length); continue; }
           if (tag === 'img' || tag === 'image') {
             var src = n.getAttribute('src') || n.getAttribute('xlink:href') || n.getAttribute('href');
             if (src) out.push('￼img:' + abs(src, url));
@@ -257,7 +332,8 @@
       walk(body);
       var h = doc.querySelector('h1, h2, h3'), title = (fromEl || toEl) ? headTitle : (h ? txt(h) : (doc.title || ''));
       var shifted = false;
-      if (out.length && title && out[0] === title) { out.shift(); shifted = true; }
+      if (out.length && title && out[0] === title) { out.shift(); shifted = true; lines = lines.map(function (i) { return i - 1; }); }
+      lines = lines.filter(function (i, k) { return i > 0 && i < out.length && lines.indexOf(i) === k; });
       /* the look: sizes against the book's usual paragraph (the size most of its words have), so the reader's own size
          setting still sets the text; the title (when it was the first paragraph) keeps its look apart */
       var look = null;
@@ -279,7 +355,7 @@
       /* only the notes still to be found in other files go back to the app */
       var open = [];
       for (var ri = 0; ri < refs.length; ri++) if (!notes[refs[ri].k] && !local(refs[ri].href)) open.push(refs[ri]);
-      return { title: title, paras: out, removed: 0, next: '', prev: '', notes: notes, refs: open, look: look };
+      return { title: title, paras: out, breaks: lines, removed: 0, next: '', prev: '', notes: notes, refs: open, look: look };
     },
     /* the notes of a file the app opened for the references of a section: the url's #fragment lists the ids, comma
        separated; the answer is {id: text} */
@@ -298,7 +374,7 @@
   /* ---------- entry points used by the app ---------- */
   window.Sources = S;
   /* the helpers, for the sites that live in their own files (www/reader/sites/<id>.js) */
-  window.SourceKit = { txt: txt, abs: abs, meta: meta, digits: digits, paragraphs: paragraphs, tidy: tidy, raw: raw, htmlText: htmlText };
+  window.SourceKit = { txt: txt, abs: abs, meta: meta, digits: digits, paragraphs: paragraphs, tidy: tidy, raw: raw, htmlText: htmlText, LINE: LINE, splitLines: splitLines };
   /* the sites whose definition reads chapter comments (README «Comments») */
   window.SourceCommentSites = function () {
     var out = [];
@@ -336,7 +412,7 @@
         try {
           var d = f.contentDocument;
           if (!d || !d.body) { finish({ error: 'empty' }); return; }
-          finish(s[fn](d, url));
+          finish(withBreaks(s[fn](d, url)));
         } catch (e) { finish({ error: 'parse', detail: String(e && e.message || e) }); }
       };
       document.body.appendChild(f);
@@ -362,6 +438,6 @@
     /* a check page is a refusal; an answer of a site's own API (comments) is judged by its title only, as its text can say anything */
     var probe = fn === 'comments' && state && !state.chapterPage ? (doc.title || '') : (doc.title || '') + ' ' + html.slice(0, 3000);
     if (/just a moment|cf-chl|challenge-platform|attention required|bot verification|you are being redirected|ddos-guard/i.test(probe) && !doc.querySelector('p, #arrticle, #chapters-data')) return { error: 'blocked' };
-    try { return s[fn](doc, url, state == null ? null : state); } catch (e) { return { error: 'parse', detail: String(e && e.message || e) }; }
+    try { return withBreaks(s[fn](doc, url, state == null ? null : state)); } catch (e) { return { error: 'parse', detail: String(e && e.message || e) }; }
   };
 })();

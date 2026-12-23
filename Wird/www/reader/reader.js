@@ -35,8 +35,18 @@
     return t.getBoundingClientRect().height || 0;
   }
   function anchorY() { var v = parseFloat(getComputedStyle(root).getPropertyValue('--top')) || 64; return v + 6; }
+  /* a paragraph that is only a separator written in characters: *** , ———, ⸻, ♦ ♦ ♦, ▬▬ ❃ ◈ ❃ ▬▬. Dots, quotes and
+     dashes that a speaker is silent with («…», “―”, -) are words of the story and stay where they are */
+  function isSep(t) {
+    if (/^[\s*＊٭\-–—_=~•·.]{3,}$/.test(t)) return !/^[\s.·•]+$/.test(t) || /^\s*[•·](\s*[•·])+\s*$/.test(t);
+    return t.length <= 60 && /^[\s\-–—―⸺⸻_=~*•·|\/\\\u2190-\u21FF\u2500-\u27BF\u2900-\u2BFF\u3000-\u303F\uFE0F]+$/.test(t) && /[⸺⸻\u2500-\u27BF\u2900-\u2BFF\u3000-\u303F]/.test(t);
+  }
+  /* a paragraph with nothing to see (only spaces and direction marks, as فضاء الروايات writes some) */
+  function isBlank(t) { return /^[\s\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\u061C\uFEFF]*$/.test(t); }
+  /* a row of tatweel (ـــــ): a line between scenes written in letters; it would vanish once the tatweel is taken out */
+  function isRow(t) { return /^[\sـ]*ـ[\sـ]*ـ[\sـ]*$/.test(t); }
   function kind(t) {
-    if (/^[\s*＊٭\-–—_=~•·.]{3,}$/.test(t)) return 'sep';
+    if (isSep(t)) return 'sep';
     if (/^[\[【［『].*[\]】］』]$/.test(t) && t.length < 400) return 'sys';
     return '';
   }
@@ -92,7 +102,7 @@
     return out;
   }
   function paintPara(sec, i) {
-    var el = sec.paras[i]; if (!el || el.classList.contains('pic')) return;
+    var el = sec.paras[i]; if (!el || /(^| )(pic|scene|void)( |$)/.test(el.className)) return;
     var list = (marks[sec.id] || []).map(function (m) {
       var pe = m.pe == null ? m.p : m.pe;
       if (i < m.p || i > pe) return null;
@@ -135,6 +145,20 @@
   function namesAll() { secs.forEach(function (s) { s.paras.forEach(nameIn); }); }
 
   /* ---------- building a chapter ---------- */
+  /* the lines the site draws between scenes (his note on ملوك الروايات): ch.breaks holds the paragraphs with a line before
+     them. A line is not a paragraph (no data-i), so highlights and places stay by paragraph number. None where the text
+     already has a separator of its own beside it */
+  var LINE = '<div class="scene" aria-hidden="true"></div>';
+  function linesOf(ch) {
+    var on = {}, ps = ch.paras, own = function (i) { return i >= 0 && i < ps.length && (isRow(ps[i]) || isSep(ps[i])); };
+    (ch.breaks || []).forEach(function (i) {
+      if (i <= 0 || i >= ps.length) return;
+      for (var a = i - 1; a > 0 && isBlank(ps[a]); a--) { /* over the empty ones */ }
+      for (var b = i; b < ps.length - 1 && isBlank(ps[b]); b++) { /* the same */ }
+      if (!own(a) && !own(b)) on[i] = 1;
+    });
+    return on;
+  }
   function secHTML(ch) {
     var h = '';
     /* an English chapter (its title and first lines in Latin letters) gets an English heading */
@@ -147,9 +171,13 @@
     else if (!P.hideHead) h += '<header class="ch' + (latin ? ' lt' : '') + '">' + (label ? '<div class="n">' + esc(label) + '</div>' : '') + (ch.title ? '<div class="t">' + esc(ch.title) + '</div>' : '') + '</header>';
     else h += '<div class="ch-gap"></div>';
     h += '<article class="body">';
+    var lines = linesOf(ch);
     for (var i = 0; i < ch.paras.length; i++) {
       var t = ch.paras[i];
+      if (lines[i]) h += LINE;
       if (t.indexOf('￼img:') === 0) { h += '<p data-i="' + i + '" class="pic"><img src="' + esc(t.slice(5)) + '" alt="" loading="lazy"></p>'; continue; }
+      if (isBlank(t)) { h += '<p data-i="' + i + '" class="void" aria-hidden="true"></p>'; continue; }
+      if (isRow(t)) { h += '<p data-i="' + i + '" class="scene" aria-hidden="true"></p>'; continue; }
       var k = kind(t), ar = /[؀-ۿ]/.test(t), lk = ch.look && ch.look.p ? ch.look.p[String(i)] : null;
       h += '<p data-i="' + i + '" class="' + [k, ar ? 'ar' : 'lt', lk ? 'bk' : ''].join(' ').trim() + '"' + (lk ? ' style="' + lookCSS(lk) + '"' : '') + '></p>';
     }
@@ -336,7 +364,6 @@
       if (p.ls != null) root.style.setProperty('--ls', p.ls + 'em');
       if (p.ws != null) root.style.setProperty('--ws', p.ws + 'em');
       if (p.side != null) root.style.setProperty('--side', p.side + 'px');
-      if (p.gap != null) root.style.setProperty('--gap', p.gap + 'em');
       if (p.top != null) root.style.setProperty('--top', p.top + 'px');
       if (p.bottom != null) root.style.setProperty('--bottom', p.bottom + 'px');
       if (p.cols != null) root.style.setProperty('--cols', String(p.cols));
@@ -369,6 +396,19 @@
     var done = function () { goTo(target); report(true); guideRefresh(true); post({ t: 'loaded', id: ch.id }); };
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { requestAnimationFrame(done); });
     else requestAnimationFrame(done);
+  };
+  /* the lines of a chapter already on the page (a copy kept before Jalees knew them: they arrive a moment later):
+     the words being read stay where they are */
+  JR.breaks = function (id, list) {
+    var s = secById(id); if (!s) return 0;
+    s.ch.breaks = list || [];
+    var on = linesOf(s.ch), n = 0;
+    keepPlace(function () {
+      s.el.querySelectorAll('.body > div.scene').forEach(function (d) { d.remove(); });
+      Object.keys(on).forEach(function (i) { var p = s.paras[i]; if (p) { p.insertAdjacentHTML('beforebegin', LINE); n++; } });
+    });
+    guideRefresh(true);
+    return n;
   };
   /* continuous reading: the next chapter joins the page below, the previous one above (the view stays put) */
   JR.append = function (ch) {
@@ -541,7 +581,7 @@
     return list.map(function (c) {
       return '<div class="cm' + (c.spoiler ? ' spoil' : '') + '"><div class="cm-h"><b>' + esc(c.who || T('قارئ')) + '</b><small>' + esc(c.when || '') + '</small></div>' +
         '<p>' + esc(c.text).replace(/\n/g, '<br>') + '</p>' +
-        (c.replies && c.replies.length ? '<div class="cm-r">' + c.replies.map(function (r) { return '<div class="cm"><div class="cm-h"><b>' + esc(r.who || T('قارئ')) + '</b><small>' + esc(r.when || '') + '</small></div><p>' + esc(r.text).replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') + '</div>';
+        (c.replies && c.replies.length ? '<div class="cm-r">' + c.replies.map(function (r) { return '<div class="cm"><div class="cm-h"><b>' + esc(r.who || T('قارئ')) + '</b>' + (r.to ? '<small class="to">' + esc(T('ردًا على {}', r.to)) + '</small>' : '') + '<small>' + esc(r.when || '') + '</small></div><p>' + esc(r.text).replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') + '</div>';
     }).join('');
   }
   function cmTail(box, ch, total) {

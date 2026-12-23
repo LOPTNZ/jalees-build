@@ -51,11 +51,23 @@ enum ServerFirst {
             let d = try await ServerLink.request("/chapter?only=1&url=" + q, timeout: 12)
             guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let paras = o["paras"] as? [String], !paras.isEmpty else { return nil }
             if let c = o["comments"] as? [String: Any] { Comments.keepFromServer(ch.id, c) }
-            return ChapterText(title: (o["title"] as? String) ?? "", paras: paras, removed: 0)
+            return ChapterText(title: (o["title"] as? String) ?? "", paras: paras, removed: 0, breaks: o["breaks"] as? [Int])
         } catch {
             failed(error)
             return nil
         }
+    }
+
+    /// The lines between scenes the server knows of these chapters, with how many paragraphs they were counted in; `now`
+    /// (the chapter on the screen) is read from its site by the server before it answers, the others after (SceneLines).
+    static func lines(novel url: String, urls: [String], now: String?) async -> [String: (breaks: [Int], count: Int)] {
+        guard usable, archived(url), !urls.isEmpty else { return [:] }
+        var b: [String: Any] = ["url": url, "urls": urls]
+        if let n = now { b["now"] = n }
+        guard let d = try? await ServerLink.request("/lines", method: "POST", body: try? JSONSerialization.data(withJSONObject: b), timeout: 15),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let got = o["breaks"] as? [String: [Int]] else { return [:] }
+        let counts = (o["paras"] as? [String: Int]) ?? [:]
+        return got.reduce(into: [:]) { $0[$1.key] = ($1.value, counts[$1.key] ?? -1) }
     }
 
     // MARK: many chapters (the download queue, an EPUB export)
@@ -107,7 +119,7 @@ enum ServerFirst {
                 var answered = Set<String>((o["missing"] as? [String]) ?? [])
                 for c in (o["chapters"] as? [[String: Any]]) ?? [] {
                     guard let url = c["url"] as? String, let row = byURL[url], let paras = c["paras"] as? [String], !paras.isEmpty else { continue }
-                    out[row.id] = ChapterText(title: (c["title"] as? String) ?? "", paras: paras, removed: 0)
+                    out[row.id] = ChapterText(title: (c["title"] as? String) ?? "", paras: paras, removed: 0, breaks: c["breaks"] as? [Int])
                     answered.insert(url)
                 }
                 let rest = left.filter { !answered.contains($0.url) }
@@ -133,7 +145,7 @@ enum ServerFirst {
             guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return [] }
             for c in (o["chapters"] as? [[String: Any]]) ?? [] {
                 guard let url = c["url"] as? String, let row = byURL[url], let paras = c["paras"] as? [String], !paras.isEmpty else { continue }
-                Novels.shared.keep(row, ChapterText(title: (c["title"] as? String) ?? "", paras: paras, removed: 0))
+                Novels.shared.keep(row, ChapterText(title: (c["title"] as? String) ?? "", paras: paras, removed: 0, breaks: c["breaks"] as? [Int]))
                 if let cm = c["comments"] as? [String: Any] { Comments.keepFromServer(row.id, cm) }
                 saved.insert(row.id)
             }

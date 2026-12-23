@@ -114,11 +114,8 @@ extension Novels {
                 let html = try await Fetcher.html(u)
                 guard let d = try await SourceEngine.shared.run(m.source, "chapter", html: html, url: u) as? [String: Any],
                       let paras = d["paras"] as? [String], !paras.isEmpty else { continue }
-                let t = ChapterText(title: (d["title"] as? String) ?? ch.title, paras: paras, removed: (d["removed"] as? Int) ?? 0)
-                let json = String(data: (try? JSONSerialization.data(withJSONObject: t.paras)) ?? Data("[]".utf8), encoding: .utf8) ?? "[]"
-                DB.shared.run("INSERT INTO texts(chapter,title,paras,removed,fetched) VALUES(?,?,?,?,?) ON CONFLICT(chapter) DO UPDATE SET title=excluded.title, paras=excluded.paras, removed=excluded.removed, fetched=excluded.fetched",
-                              [ch.id, t.title, json, t.removed, Date().timeIntervalSince1970])
-                DB.shared.run("UPDATE chapters SET words=? WHERE id=?", [t.words, ch.id])
+                let t = ChapterText(title: (d["title"] as? String) ?? ch.title, paras: paras, removed: (d["removed"] as? Int) ?? 0, breaks: (d["breaks"] as? [Int]) ?? [])
+                DB.shared.keepText(ch.id, t)
                 DB.shared.set("chapter.source.\(ch.id)", m.source)
                 return t
             } catch { lastError = error }

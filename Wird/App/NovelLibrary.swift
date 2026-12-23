@@ -222,6 +222,26 @@ enum NovelLibrary {
         return (any(b.marks), any(b.bmarks))
     }
 
+    /// 2.6.3 counted a line between scenes as a paragraph: the highlights, bookmarks and notes made on such a copy move with
+    /// their words (once, after DB.linesOutOfTexts).
+    static func followLines() {
+        guard let s = DB.shared.get("lines.moved"), let d = s.data(using: .utf8),
+              let moved = (try? JSONSerialization.jsonObject(with: d)) as? [String: [Int]] else { return }
+        DB.shared.set("lines.moved", nil)
+        func fix(_ o: JSONObject) -> JSONObject? {
+            guard let were = moved[String(o.int("ch"))] else { return nil }
+            var o = o
+            for k in ["p", "pe"] where o[k] != nil { let p = o.int(k); o.set(k, Double(p - were.filter { $0 < p }.count)) }
+            return o
+        }
+        for b in lib.state.books where (b.marks + b.bmarks).contains(where: { moved[String($0.int("ch"))] != nil }) {
+            lib.changeBook(b.id) { b in
+                b.marks = b.marks.map { fix($0) ?? $0 }
+                b.bmarks = b.bmarks.map { fix($0) ?? $0 }
+            }
+        }
+    }
+
     static func mark(_ id: String, _ m: [String: Any]) {
         guard var o = JSONValue(any: m).object else { return }
         if o.num("at") == 0 { o.set("at", Millis.now) }

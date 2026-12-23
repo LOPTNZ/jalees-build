@@ -89,6 +89,15 @@ final class DB {
             run("CREATE TABLE IF NOT EXISTS mirrors(novel INTEGER NOT NULL, source TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY(novel, url))")
             run("PRAGMA user_version=7")
         }
+        if v < 8 {
+            // the lines a site draws between scenes, beside the text (NULL: a copy saved before Jalees read them)
+            run("ALTER TABLE texts ADD COLUMN breaks TEXT")
+            let moved = linesOutOfTexts()
+            if !moved.isEmpty {
+                set("lines.moved", Self.json(Dictionary(uniqueKeysWithValues: moved.map { (String($0.key), $0.value) })))
+            }
+            run("PRAGMA user_version=8")
+        }
     }
 
     // MARK: statements

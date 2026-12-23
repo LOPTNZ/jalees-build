@@ -59,13 +59,19 @@ enum Comments {
                     return ["id": (c["id"] as? String) ?? "", "created": created, "who": who, "text": (c["text"] as? String) ?? "",
                             "spoiler": (c["spoiler"] as? Bool) ?? false, "when": created.isEmpty ? ((c["when"] as? String) ?? "") : ago(created)]
                 }
-                // replies of replies go under the first comment, in order (the page shows one level)
-                func thread(_ c: [String: Any]) -> [[String: Any]] {
-                    ((c["replies"] as? [[String: Any]]) ?? []).flatMap { r in [r] + thread(r) }
+                // replies of replies go under the first comment, in order; one that answers a reply says whom (2.6.3)
+                func thread(_ c: [String: Any], depth: Int) -> [[String: Any]] {
+                    guard depth < 8 else { return [] }
+                    let parent = (shown(c)["who"] as? String) ?? ""
+                    return ((c["replies"] as? [[String: Any]]) ?? []).flatMap { r -> [[String: Any]] in
+                        var x = shown(r)
+                        if depth > 0, !parent.isEmpty { x["to"] = parent }
+                        return [x] + thread(r, depth: depth + 1)
+                    }
                 }
                 let list: [[String: Any]] = items.map { c in
                     var o = shown(c)
-                    o["replies"] = thread(c).map(shown)
+                    o["replies"] = thread(c, depth: 0)
                     return o
                 }
                 let total = (d["total"] as? NSNumber)?.intValue ?? list.count
@@ -227,28 +233,45 @@ enum Comments {
         guard let cu = url("comments", ["filter": "entity = \"\(eid)\" && (parentId = \"\" || parentId = null)", "sort": "-created", "perPage": "30", "page": "\(page)"]),
               let list = try await getJSON(cu) as? [String: Any] else { return Result(items: [], total: 0) }
         let top = ((list["items"] as? [[String: Any]]) ?? []).filter { ($0["isDeleted"] as? Bool) != true }
+        // replies at every level (2.6.3, his note: a reply to a reply never showed): each level asked for by its
+        // parents' ids, up to five levels
         var replies: [String: [[String: Any]]] = [:]
-        if !top.isEmpty {
-            let f = top.compactMap { $0["id"] as? String }.map { "parentId = \"\($0)\"" }.joined(separator: " || ")
-            if let ru = url("comments", ["filter": f, "sort": "created", "perPage": "200"]), let rl = try? await getJSON(ru) as? [String: Any] {
+        var frontier = top.compactMap { $0["id"] as? String }
+        var depth = 0
+        while !frontier.isEmpty && depth < 5 {
+            var next: [String] = []
+            for chunk in stride(from: 0, to: frontier.count, by: 25).map({ Array(frontier[$0..<min(frontier.count, $0 + 25)]) }) {
+                let f = chunk.map { "parentId = \"\($0)\"" }.joined(separator: " || ")
+                guard let ru = url("comments", ["filter": f, "sort": "created", "perPage": "200"]), let rl = try? await getJSON(ru) as? [String: Any] else { continue }
                 for x in (rl["items"] as? [[String: Any]]) ?? [] where (x["isDeleted"] as? Bool) != true {
                     if let p = x["parentId"] as? String { replies[p, default: []].append(x) }
+                    if let id = x["id"] as? String { next.append(id) }
                 }
             }
+            frontier = next
+            depth += 1
         }
         // the site keeps names private; each writer id gets a stable, distinct name (CommenterNames), the same in every
         // reply, chapter and novel of the site
         func label(_ c: [String: Any]) -> String {
             CommenterNames.label(site: site, novel: novel, author: (c["author"] as? String) ?? "", commentID: (c["id"] as? String) ?? "")
         }
+        // a thread under its first comment, in order: each reply then the replies to it; one that answers a reply says whom
+        func thread(_ id: String, depth: Int) -> [[String: Any]] {
+            guard depth < 6 else { return [] }
+            return (replies[id] ?? []).flatMap { x -> [[String: Any]] in
+                var r = shape(x)
+                r["who"] = label(x)
+                if depth > 0, let p = x["parentId"] as? String, let parent = replies.values.joined().first(where: { ($0["id"] as? String) == p }) {
+                    r["to"] = label(parent)
+                }
+                return [r] + thread((x["id"] as? String) ?? "", depth: depth + 1)
+            }
+        }
         let items: [[String: Any]] = top.map { c in
             var o = shape(c)
             o["who"] = label(c)
-            o["replies"] = (replies[(c["id"] as? String) ?? ""] ?? []).map { x -> [String: Any] in
-                var r = shape(x)
-                r["who"] = label(x)
-                return r
-            }
+            o["replies"] = thread((c["id"] as? String) ?? "", depth: 0)
             return o
         }
         let total = (list["totalItems"] as? Int) ?? items.count

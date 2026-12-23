@@ -807,7 +807,7 @@ final class MarkBar: UIVisualEffectView {
         list.append(tool("doc.on.doc", "نسخ") { [weak self] in
             UIPasteboard.general.string = (self?.mark["text"] as? String) ?? ""
             self?.reader?.closeOverlays()
-            self?.reader?.toast("انتسخ النص")
+            self?.reader?.toast("تم النسخ")
         })
         list.append(tool("trash", "إزالة", tint: UIColor(red: 1, green: 0.42, blue: 0.4, alpha: 1)) { [weak self] in
             guard let self = self else { return }
