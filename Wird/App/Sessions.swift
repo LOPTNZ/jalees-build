@@ -312,7 +312,7 @@ struct SessionScreen: View {
             VStack(spacing: 6) {
                 Text(b.verbs.now).font(JFont.body(13)).opacity(0.75)
                 Text(b.posLabel).font(JFont.body(13.5)).opacity(0.8)
-                Text(b.title).font(JFont.display(24, .bold)).multilineTextAlignment(.center).lineLimit(2)
+                Text(verbatim: b.title).font(JFont.display(24, .bold)).multilineTextAlignment(.center).lineLimit(2)
                 if !b.author.isEmpty { Text("بقلم " + b.author).font(JFont.body(14)).opacity(0.8) }
             }
             .frame(maxWidth: .infinity).padding(16)

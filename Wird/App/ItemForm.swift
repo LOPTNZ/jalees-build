@@ -337,7 +337,7 @@ struct ItemForm: View {
             }
             .accessibilityIdentifier("pickBook")
         } else if let b = m.book {
-            Text(b.title).font(JFont.body(14.5, .medium)).foregroundStyle(Color(L.ink2))
+            Text(verbatim: b.title).font(JFont.body(14.5, .medium)).foregroundStyle(Color(L.ink2))
         }
     }
 

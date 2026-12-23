@@ -106,7 +106,7 @@ struct SiteIcon: View {
                     .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
             } else {
                 // until (or unless) the site gives its icon: its first letter
-                Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1))).font(JFont.display(size * 0.45, .bold))
+                Text(verbatim: String(name.trimmingCharacters(in: .whitespaces).prefix(1))).font(JFont.display(size * 0.45, .bold))
                     .foregroundStyle(Color(look.primary))
             }
         }

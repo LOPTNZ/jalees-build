@@ -3,7 +3,7 @@
 # Its failures in words, and its pictures joined in sheets of ten (build/chk/sheet-N.jpg) with tools/sim/sheets.py.
 cd "$(dirname "$0")/../.."
 R=LOPTNZ/jalees-build ID=$1; shift
-P=("$@"); [ ${#P[@]} = 0 ] && P=(pictures unit walk-1 walk-2 walk-3 ipad)
+P=("$@"); [ ${#P[@]} = 0 ] && P=(pictures unit walk-1 walk-2 walk-3 walk-4 ipad)
 mkdir -p build/chk
 for p in "${P[@]}"; do ( rm -rf "build/chk/$p"; mkdir -p "build/chk/$p"; gh run download -R $R "$ID" -n "sim-$p" -D "build/chk/$p" > /dev/null 2>&1 || echo "$p: nothing yet" ) & done; wait
 for p in "${P[@]}"; do

@@ -1163,7 +1163,7 @@ struct ChapterRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name ?? ch.label).font(JFont.body(15, current ? .semibold : .medium))
                 if ch.numbered, !ch.title.isEmpty, !hideTitle {
-                    Text(ch.title).font(JFont.body(13)).foregroundStyle(Color(look.ink2)).lineLimit(1)
+                    Text(verbatim: ch.title).font(JFont.body(13)).foregroundStyle(Color(look.ink2)).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)

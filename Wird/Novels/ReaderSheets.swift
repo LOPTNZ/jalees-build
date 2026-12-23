@@ -750,7 +750,7 @@ struct ChapterLine: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ch.label).font(.system(size: 15, weight: on ? .bold : .semibold))
-                if ch.numbered, !ch.title.isEmpty { Text(ch.title).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1) }
+                if ch.numbered, !ch.title.isEmpty { Text(verbatim: ch.title).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
             if ch.saved { Image(systemName: "arrow.down.circle.fill").font(.system(size: 13)).foregroundStyle(.secondary).accessibilityLabel("محفوظ") }

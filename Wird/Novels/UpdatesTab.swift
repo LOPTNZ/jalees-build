@@ -147,7 +147,7 @@ struct UpdatesTab: View {
                 HStack(alignment: .top, spacing: 14) {
                     cover(it).opacity(done ? 0.6 : 1)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(it.title).font(JFont.body(16, .semibold)).foregroundStyle(Color(done ? look.ink2 : look.ink)).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(verbatim: it.title).font(JFont.body(16, .semibold)).foregroundStyle(Color(done ? look.ink2 : look.ink)).lineLimit(2).multilineTextAlignment(.leading)
                         Text(it.what).font(JFont.body(14)).foregroundStyle(Color(done ? look.ink2 : look.ink)).lineLimit(2).multilineTextAlignment(.leading)
                         if !it.facts.isEmpty { Text(it.facts).font(JFont.body(12.5)).foregroundStyle(Color(look.ink2)).monospacedDigit() }
                     }

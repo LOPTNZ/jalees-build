@@ -370,7 +370,7 @@ private struct PadSidebar: View {
                         .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("تابع القراءة").font(JFont.body(12.5, .medium)).foregroundStyle(Color(L.primary))
-                        Text(b.title).font(JFont.body(15, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(2)
+                        Text(verbatim: b.title).font(JFont.body(15, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(2)
                         if let p = b.pct {
                             HStack(spacing: 6) {
                                 JBar(value: p, height: 4)

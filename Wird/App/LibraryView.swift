@@ -405,7 +405,7 @@ struct LibraryGrid: View {
                         VStack(alignment: .leading, spacing: 6) {
                             BookCover(book: b).frame(maxWidth: .infinity).coverSpot(b.id)
                                 .shadow(color: .black.opacity(0.3), radius: 7, y: 6)
-                            Text(b.title).font(JFont.body(cols == 4 ? 12 : 13.5, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(2)
+                            Text(verbatim: b.title).font(JFont.body(cols == 4 ? 12 : 13.5, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(2)
                             Text(verbatim: b.author.isEmpty ? " " : b.author).font(JFont.body(cols == 4 ? 11 : 12)).foregroundStyle(Color(L.ink2)).lineLimit(1)
                         }
                     }

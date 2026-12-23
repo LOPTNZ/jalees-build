@@ -585,7 +585,7 @@ struct NoteRow: View {
                 switch kind {
                 case .char:
                     HStack(spacing: 10) {
-                        Text(String(r.str("name").prefix(1))).font(JFont.display(18, .bold)).foregroundStyle(.white)
+                        Text(verbatim: String(r.str("name").prefix(1))).font(JFont.display(18, .bold)).foregroundStyle(.white)
                             .frame(width: 44, height: 44).background(Circle().fill(Color(hue: Double(r.str("name").unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 360 }) / 360, saturation: 0.35, brightness: 0.45)))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(r.str("name")).font(JFont.body(15, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
@@ -856,7 +856,7 @@ struct BookHero: View {
             }
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(b.title).font(JFont.display(26, .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: b.title).font(JFont.display(26, .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                     let by = [b.author.isEmpty ? nil : "بقلم " + b.author, b.translated && !b.translator.isEmpty ? "ترجمة " + b.translator : nil,
                               b.isAudio && !b.narrator.isEmpty ? "بصوت " + b.narrator : nil].compactMap { $0 }.joined(separator: " · ")
                     if !by.isEmpty { Text(by).font(JFont.body(14.5)).foregroundStyle(.white.opacity(0.85)) }

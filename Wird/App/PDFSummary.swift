@@ -392,7 +392,7 @@ struct PDFSummarySheet: View {
         JSheet(title: "ملخص الكتاب") {
             if let b = book {
                 (Text("ملخص مرتب فيه كل اللي كتبته عن ").font(JFont.body(14))
-                    + Text(b.title).font(JFont.body(14, .semibold))
+                    + Text(verbatim: b.title).font(JFont.body(14, .semibold))
                     + Text("، بألوان الكتاب. اختر وش يدخل فيه، وكيف تحفظه.").font(JFont.body(14)))
                     .foregroundStyle(Color(L.ink2))
                     .frame(maxWidth: .infinity, alignment: .leading)

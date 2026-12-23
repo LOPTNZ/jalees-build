@@ -338,14 +338,14 @@ struct Spine: View {
     /// smaller, ending in «…» (it was cut wherever the spine ended: «Soul Land: Koi Fish Martial Soul, Luck-»).
     @ViewBuilder private var label: some View {
         let size = min(14, max(9.5, width * 0.42))
-        let one = Text(book.title).font(JFont.display(size, .semibold)).lineLimit(1).fixedSize()
-        let wrapped = Text(book.title).font(JFont.display(size, .semibold))
+        let one = Text(verbatim: book.title).font(JFont.display(size, .semibold)).lineLimit(1).fixedSize()
+        let wrapped = Text(verbatim: book.title).font(JFont.display(size, .semibold))
             .lineLimit(width >= 34 ? 2 : 1).minimumScaleFactor(0.7).truncationMode(.tail).multilineTextAlignment(.center)
         if height > 160, !book.author.isEmpty {
             ViewThatFits {
                 HStack(spacing: 6) {
-                    Text(book.title).font(JFont.display(size, .semibold))
-                    Text(book.author).font(JFont.body(min(10, max(7.5, width * 0.3)))).opacity(0.8)
+                    Text(verbatim: book.title).font(JFont.display(size, .semibold))
+                    Text(verbatim: book.author).font(JFont.body(min(10, max(7.5, width * 0.3)))).opacity(0.8)
                 }
                 .lineLimit(1).fixedSize()
                 one
@@ -378,7 +378,7 @@ struct FlatSpine: View {
                 Image(uiImage: img).resizable().scaledToFill().frame(width: height, height: width).rotationEffect(.degrees(90))
             } else {
                 LinearGradient(colors: [Color(c).opacity(0.8), Color(c)], startPoint: .top, endPoint: .bottom)
-                Text(book.title).font(JFont.display(min(12, max(8, height * 0.55)), .semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 8)
+                Text(verbatim: book.title).font(JFont.display(min(12, max(8, height * 0.55)), .semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 8)
             }
         }
         .frame(width: width, height: height)

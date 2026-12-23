@@ -91,7 +91,7 @@ struct SocialCover: View {
         let h = book.hue.map { $0 / 360 } ?? hueOf(book.title)
         return ZStack {
             LinearGradient(colors: [Color(hue: h, saturation: 0.45, brightness: 0.6), Color(hue: h, saturation: 0.5, brightness: 0.4)], startPoint: .top, endPoint: .bottom)
-            Text(book.title).font(JFont.display(width * 0.2, .semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+            Text(verbatim: book.title).font(JFont.display(width * 0.2, .semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
                 .lineLimit(4).minimumScaleFactor(0.6).padding(5)
         }
     }
@@ -209,7 +209,7 @@ struct FriendsHome: View {
             HStack(spacing: 14) {
                 SocialAvatar(user: u, size: 64)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(u.name).font(JFont.display(21, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1)
+                    Text(verbatim: u.name).font(JFont.display(21, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1)
                     Text("@" + u.username).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
                 }
                 Spacer(minLength: 0)
@@ -244,7 +244,7 @@ struct FriendsHome: View {
                     SocialAvatar(user: u, size: 38)
                     Button { sheet = .profile(u.username) } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(u.name).font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink))
+                            Text(verbatim: u.name).font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink))
                             Text("@" + u.username).font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
                         }
                     }.buttonStyle(.plain)
@@ -297,7 +297,7 @@ struct FriendsHome: View {
                     HStack(spacing: 12) {
                         SocialAvatar(user: u, size: 44)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(u.name).font(JFont.body(16, .medium)).foregroundStyle(Color(L.ink))
+                            Text(verbatim: u.name).font(JFont.body(16, .medium)).foregroundStyle(Color(L.ink))
                             Text("@" + u.username).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
                         }
                         Spacer(minLength: 0)
@@ -355,7 +355,7 @@ private struct FeedRow: View {
                     .foregroundStyle(Color(L.ink)).fixedSize(horizontal: false, vertical: true)
                 if item.rating > 0 && item.type != "quote" { StarsText(r: item.rating) }
                 if !item.text.isEmpty {
-                    Text(item.text).font(item.type == "quote" ? JFont.quote(16) : JFont.body(15)).foregroundStyle(Color(L.ink)).lineSpacing(4)
+                    Text(verbatim: item.text).font(item.type == "quote" ? JFont.quote(16) : JFont.body(15)).foregroundStyle(Color(L.ink)).lineSpacing(4)
                         .spoiler(item.spoiler)
                 }
                 heart
@@ -494,7 +494,7 @@ private struct FriendProfileSheet: View {
         HStack(spacing: 14) {
             SocialAvatar(user: p.user, size: 72)
             VStack(alignment: .leading, spacing: 3) {
-                Text(p.user.name).font(JFont.display(22, .bold)).foregroundStyle(Color(L.ink))
+                Text(verbatim: p.user.name).font(JFont.display(22, .bold)).foregroundStyle(Color(L.ink))
                 Text("@" + p.user.username).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
             }
             Spacer(minLength: 0)
@@ -548,7 +548,7 @@ private struct FriendProfileSheet: View {
             ForEach(p.reviews) { r in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack { Text("«" + r.title + "»").font(JFont.body(15, .semibold)).foregroundStyle(Color(L.ink)); Spacer(); if r.rating > 0 { StarsText(r: r.rating) } }
-                    Text(r.text).font(JFont.body(15)).foregroundStyle(Color(L.ink)).lineSpacing(4).spoiler(r.spoiler)
+                    Text(verbatim: r.text).font(JFont.body(15)).foregroundStyle(Color(L.ink)).lineSpacing(4).spoiler(r.spoiler)
                 }
                 .padding(.vertical, 6)
             }
@@ -738,7 +738,7 @@ private struct SocialSettingsSheet: View {
                     HStack(spacing: 10) {
                         SocialAvatar(user: u, size: 34)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(u.name).font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).lineLimit(1)
+                            Text(verbatim: u.name).font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).lineLimit(1)
                             Text("@" + u.username).font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
                         }
                         Spacer(minLength: 0)
@@ -795,7 +795,7 @@ private struct ShareQuoteSheet: View {
                         ToastCenter.shared.show("شاركته مع أصدقائك")
                         dismiss()
                     } label: {
-                        Text(q.text).font(JFont.quote(16)).foregroundStyle(Color(L.ink)).lineSpacing(4).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(verbatim: q.text).font(JFont.quote(16)).foregroundStyle(Color(L.ink)).lineSpacing(4).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.surface2)))
                     }.buttonStyle(.plain)
                 }

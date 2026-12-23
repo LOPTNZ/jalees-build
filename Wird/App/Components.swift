@@ -94,11 +94,11 @@ struct BookCover: View {
                 GeometryReader { g in
                     VStack(spacing: 6) {
                         Spacer(minLength: 0)
-                        Text(book.title).font(JFont.display(max(11, g.size.width * 0.13), .semibold)).foregroundStyle(.white)
+                        Text(verbatim: book.title).font(JFont.display(max(11, g.size.width * 0.13), .semibold)).foregroundStyle(.white)
                             .multilineTextAlignment(.center).lineLimit(4).minimumScaleFactor(0.6)
                         Spacer(minLength: 0)
                         if !book.author.isEmpty {
-                            Text(book.author).font(JFont.body(max(8, g.size.width * 0.075))).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                            Text(verbatim: book.author).font(JFont.body(max(8, g.size.width * 0.075))).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                         }
                     }
                     .padding(.horizontal, g.size.width * 0.1)

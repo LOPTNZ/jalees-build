@@ -142,7 +142,7 @@ private struct BookCardArt: View {
             }
             .padding(.top, 34)
             if !book.author.isEmpty {
-                Text(book.author).ui(Cards.plex(32)).foregroundColor(.white.opacity(0.75)).padding(.top, 16)
+                Text(verbatim: book.author).ui(Cards.plex(32)).foregroundColor(.white.opacity(0.75)).padding(.top, 16)
             }
             if book.rating > 0 {
                 Text(Words.starsOf5(book.rating))

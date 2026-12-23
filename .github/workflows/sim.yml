@@ -11,7 +11,7 @@ on:
         default: macos-26
       parts:
         description: which parts
-        default: '["unit","pictures","walk-1","walk-2","walk-3","ipad"]'
+        default: '["unit","pictures","walk-1","walk-2","walk-3","walk-4","ipad"]'
 permissions:
   contents: read
 concurrency:
@@ -56,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         # (a commit named "… quick" takes only the pictures, "… padonly" walks only the iPad)
-        part: ${{ fromJSON(contains(github.event.head_commit.message, 'quick') && '["pictures"]' || contains(github.event.head_commit.message, 'padonly') && '["ipad"]' || inputs.parts || '["unit","pictures","walk-1","walk-2","walk-3","ipad"]') }}
+        part: ${{ fromJSON(contains(github.event.head_commit.message, 'quick') && '["pictures"]' || contains(github.event.head_commit.message, 'padonly') && '["ipad"]' || inputs.parts || '["unit","pictures","walk-1","walk-2","walk-3","walk-4","ipad"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

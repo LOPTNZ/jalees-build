@@ -34,7 +34,7 @@ struct FinishSheet: View {
                     BookCover(book: b, radius: 6, marks: false).frame(width: 64)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(vi.map { "المجلد \($0 + 1)" + (b.volumes[$0].title.isEmpty ? "" : " · " + b.volumes[$0].title) } ?? b.title).font(JFont.body(16, .semibold))
-                        if vi != nil { Text(b.title).font(JFont.body(13)).foregroundStyle(Color(L.ink2)) }
+                        if vi != nil { Text(verbatim: b.title).font(JFont.body(13)).foregroundStyle(Color(L.ink2)) }
                         else if b.readNo > 1 { Text("القراءة \(Words.ord(b.readNo))").font(JFont.body(13)).foregroundStyle(Color(L.ink2)) }
                     }
                 }

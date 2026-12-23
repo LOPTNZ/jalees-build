@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One part of the full check, on a Mac of its own, with the app already built (sim.yml's «build» job made it):
-#   bash tools/sim/part.sh pictures | unit | walk-1 | walk-2 | walk-3 | ipad
+#   bash tools/sim/part.sh pictures | unit | walk-1 | walk-2 | walk-3 | walk-4 | ipad
 # The parts ran one after another on one Mac for two hours; beside each other they take a third of that.
 set -uo pipefail
 PART=$1
@@ -12,14 +12,15 @@ case "$PART" in
   unit) T="WirdTests";;
   walk-1) T="$W/test01Tabs $W/test02AddBookByHand $W/test03BookPage $W/test04Session $W/test05NotebookQuote $W/test05bNotebookFab $W/test05cCardAndPDF $W/test06Progress $W/test07Settings $W/test08aPageOpensReader $W/test08ReaderAloud $W/test09Transitions";;
   walk-2) T="$W/test10ReaderChapters $W/test11SelectionKeepsChapter $W/test12ReplaceRuleLive $W/test13NumberFieldShowsDigits $W/test14BrowseSites $W/test14bSourceStaysPut $W/test15GlobalSearch $W/test16HeaderMenus $W/test17WordReview $W/test18OpenPlaceFromNote $W/test19ReaderNotebook $W/test20EnglishDevice";;
-  # (what is in neither list above, so a new walk is never forgotten)
-  walk-3) T="WirdUITests";;
+  walk-3) T="$W/test40JourneyBrowsingTheLibrary $W/test41JourneyRemovingAndUndoing $W/test42JourneyKeepingAQuote $W/test43RandomUse $W/test44JourneySelectingWords $W/test45JourneyFaceCircle $W/test46JourneyPictureFromTheWeb";;
+  # (what is in no list above, so a new walk is never forgotten)
+  walk-4) T="WirdUITests";;
   ipad) T="$W/test01Tabs $W/test03BookPage $W/test05NotebookQuote $W/test10ReaderChapters $W/test14BrowseSites $W/test19ReaderNotebook $W/test20EnglishDevice $W/test23RulesBack $W/test24PadShell $W/test40JourneyBrowsingTheLibrary";;
   *) echo "no part called $PART"; exit 1;;
 esac
 ONLY=(); for t in $T; do ONLY+=("-only-testing:$t"); done
-if [ "$PART" = walk-3 ]; then
-  for t in $(sed -n 's/^  walk-[12]) T="\(.*\)";;$/\1/p' "$0"); do ONLY+=("-skip-testing:$(eval echo "$t")"); done
+if [ "$PART" = walk-4 ]; then
+  for t in $(sed -n 's/^  walk-[123]) T="\(.*\)";;$/\1/p' "$0"); do ONLY+=("-skip-testing:$(eval echo "$t")"); done
   ONLY+=("-skip-testing:WirdUITests/LiveDriver")
 fi
 

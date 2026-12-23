@@ -87,7 +87,7 @@ struct HistoryTab: View {
                 HStack(alignment: .top, spacing: 14) {
                     cover(it)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(it.title).font(JFont.body(16, .semibold)).foregroundStyle(Color(look.ink)).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(verbatim: it.title).font(JFont.body(16, .semibold)).foregroundStyle(Color(look.ink)).lineLimit(2).multilineTextAlignment(.leading)
                         Text(it.what).font(JFont.body(14)).foregroundStyle(Color(look.ink)).lineLimit(2).multilineTextAlignment(.leading)
                         Text(it.facts).font(JFont.body(12.5)).foregroundStyle(Color(look.ink2)).monospacedDigit()
                     }

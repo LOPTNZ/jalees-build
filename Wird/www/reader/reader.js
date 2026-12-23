@@ -655,10 +655,18 @@
     var sel = window.getSelection(); if (!sel || !sel.rangeCount) return '';
     var p = paraOf(sel.getRangeAt(0).startContainer); if (!p) return '';
     var t = plain(p.textContent).replace(/‍/g, ''), w = plain(sel.toString()).replace(/‍/g, '').trim(), i = t.indexOf(w); if (i < 0) return t.slice(0, 240);
-    var a = Math.max(t.lastIndexOf('.', i - 1), t.lastIndexOf('؟', i - 1), t.lastIndexOf('!', i - 1), t.lastIndexOf('\n', i - 1)) + 1;
-    var ends = ['.', '؟', '!', '\n'].map(function (c) { var k = t.indexOf(c, i + w.length); return k < 0 ? t.length : k + 1; });
-    return t.slice(a, Math.min.apply(null, ends)).trim().slice(0, 300);
+    return sentenceAt(t, i, i + w.length);
   };
+  /* the sentence that holds t[i..j]: between two stops, without the closing sign of the speech before it («” قال العجوز…»)
+     and with its own */
+  function sentenceAt(t, i, j) {
+    var a = Math.max(t.lastIndexOf('.', i - 1), t.lastIndexOf('؟', i - 1), t.lastIndexOf('!', i - 1), t.lastIndexOf('\n', i - 1)) + 1;
+    var b = Math.min.apply(null, ['.', '؟', '!', '\n'].map(function (c) { var k = t.indexOf(c, j); return k < 0 ? t.length : k + 1; }));
+    while (a < i && /[\s”»’)\]]/.test(t.charAt(a))) a++;
+    var pairs = { '”': '“', '»': '«', '’': '‘' };
+    while (pairs[t.charAt(b)] && t.slice(a, b).lastIndexOf(pairs[t.charAt(b)]) > t.slice(a, b).lastIndexOf(t.charAt(b))) b++;
+    return t.slice(a, b).trim().slice(0, 300);
+  }
   JR.markRect = function (id) { var el = document.querySelector('mark[data-m="' + id + '"]'); if (!el) return null; var r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
 
   /* ---------- comments at the end of a chapter ---------- */

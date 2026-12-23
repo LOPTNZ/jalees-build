@@ -763,7 +763,7 @@ struct Avatar: View {
         ZStack {
             let h = Double(name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7fffffff } % 360) / 360
             LinearGradient(colors: [Color(hue: h, saturation: 0.42, brightness: 0.55), Color(hue: h, saturation: 0.5, brightness: 0.38)], startPoint: .top, endPoint: .bottom)
-            Text(String(name.prefix(1))).font(JFont.display(size * 0.42, .bold)).foregroundStyle(.white)
+            Text(verbatim: String(name.prefix(1))).font(JFont.display(size * 0.42, .bold)).foregroundStyle(.white)
             if let p = photo, let img = Library.shared.image(p) { Image(uiImage: img).resizable().scaledToFill() }
         }
         .frame(width: size, height: size)

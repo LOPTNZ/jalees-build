@@ -371,7 +371,7 @@ struct CarouselView: View {
                     .accessibilityLabel(Text(n.curNum + " من " + n.lastNum))
                 }
             }
-            Text(b.title).font(JFont.display(26, .bold)).foregroundStyle(Color(L.ink)).lineLimit(2).minimumScaleFactor(0.8)
+            Text(verbatim: b.title).font(JFont.display(26, .bold)).foregroundStyle(Color(L.ink)).lineLimit(2).minimumScaleFactor(0.8)
             // the interface's word translated alone: with someone's name in it the sentence is left as it is (QA #46)
             Text(verbatim: b.author.isEmpty ? " " : "بقلم ".tr + b.author).font(JFont.body(14.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
             Text(verbatim: metaLine(b)).font(JFont.body(13)).foregroundStyle(Color(L.ink2)).lineLimit(1)
@@ -402,7 +402,7 @@ struct CarouselView: View {
                         ProgressRing(value: b.pct, size: 22)
                     }
                 }
-                Text(b.title).font(JFont.display(30, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(verbatim: b.title).font(JFont.display(30, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.7)
                 Text(verbatim: [b.author.isEmpty ? "" : "بقلم ".tr + b.author, metaLine(b)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(JFont.body(14.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
             }
@@ -730,7 +730,7 @@ struct PadShelves: View {
                                             VStack(alignment: .leading, spacing: 6) {
                                                 BookCover(book: b, radius: 7).frame(height: coverH).coverSpot(b.id)
                                                     .shadow(color: .black.opacity(0.3), radius: 7, y: 5)
-                                                Text(b.title).font(JFont.body(13, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
+                                                Text(verbatim: b.title).font(JFont.body(13, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
                                                     .frame(width: coverH * CGFloat(b.coverAspect), alignment: .leading)
                                             }
                                         }

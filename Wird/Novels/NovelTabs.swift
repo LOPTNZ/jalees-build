@@ -99,6 +99,8 @@ struct BrowseTab: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color(look.bg).ignoresSafeArea())
+        // (the sites' icons ran over the clock and the battery)
+        .statusBarBackdrop(Color(look.bg))
         .toolbar(.hidden, for: .navigationBar)
         .tint(Color(look.primary))
         .preferredColorScheme(look.dark ? .dark : .light)
@@ -517,6 +519,9 @@ struct SourceBrowse: View {
         .background(Color(look.bg).ignoresSafeArea())
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
+        // a solid bar: the covers passed under the site's name and the clock, and neither could be read over a dark one
+        .toolbarBackground(Color(look.bg), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .overlay { if let b = busy { BusyCard(look: look, text: b) } }
         .alert(note ?? "", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button("تمام", role: .cancel) {} }
         .task {

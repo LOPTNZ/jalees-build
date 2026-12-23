@@ -223,8 +223,8 @@ struct BookWidgetView: View {
                     HStack(alignment: .top, spacing: 8) {
                         coverView(44, 66)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(b.title).font(.system(size: 14, weight: .bold)).lineLimit(3)
-                            if !b.author.isEmpty { Text(b.author).font(.system(size: 10)).foregroundColor(.white.opacity(0.75)).lineLimit(1) }
+                            Text(verbatim: b.title).font(.system(size: 14, weight: .bold)).lineLimit(3)
+                            if !b.author.isEmpty { Text(verbatim: b.author).font(.system(size: 10)).foregroundColor(.white.opacity(0.75)).lineLimit(1) }
                         }
                         Spacer(minLength: 0)
                     }
@@ -254,8 +254,8 @@ struct BookWidgetView: View {
                     coverView(70, 105)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(b.audio ? "تستمع الآن" : (b.status == "reading" ? "تقرأ الآن" : "آخر كتاب")).font(.system(size: 11)).foregroundColor(.white.opacity(0.7))
-                        Text(b.title).font(.system(size: 17, weight: .bold)).lineLimit(2)
-                        if !b.author.isEmpty { Text(b.author).font(.system(size: 12)).foregroundColor(.white.opacity(0.75)).lineLimit(1) }
+                        Text(verbatim: b.title).font(.system(size: 17, weight: .bold)).lineLimit(2)
+                        if !b.author.isEmpty { Text(verbatim: b.author).font(.system(size: 12)).foregroundColor(.white.opacity(0.75)).lineLimit(1) }
                         Spacer(minLength: 0)
                         if b.novel == true {
                             novelLine(b)
@@ -370,7 +370,7 @@ struct SessionLockView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(context.attributes.audio ? "جلسة استماع" : "جلسة قراءة").font(.system(size: 12)).foregroundColor(.white.opacity(0.7))
-                Text(context.attributes.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                Text(verbatim: context.attributes.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
                 if !context.state.pos.isEmpty {
                     Text(context.state.pos).font(.system(size: 11)).foregroundColor(.white.opacity(0.7)).lineLimit(1)
                 }
@@ -408,7 +408,7 @@ struct SessionLiveActivity: Widget {
                     SessionTimer(state: context.state).font(.title3).frame(maxWidth: 90)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.attributes.title).lineLimit(1)
+                    Text(verbatim: context.attributes.title).lineLimit(1)
                 }
             } compactLeading: {
                 Image(systemName: context.attributes.audio ? "headphones" : "book.fill").foregroundColor(teal)
