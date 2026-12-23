@@ -222,7 +222,8 @@ final class SessionModel: ObservableObject {
         return s + p1
     }
 
-    func save(vi: Int, pos: Double) -> String? {
+    /// `minutes`: the time he corrected it to (a clock left running while he slept is not reading)
+    func save(vi: Int, pos: Double, minutes: Double? = nil) -> String? {
         guard let t = timer, let b = book else { return nil }
         now = Date()
         let v = min(max(0, vi), max(0, b.volumes.count - 1))
@@ -230,7 +231,7 @@ final class SessionModel: ObservableObject {
         if b.volumes.indices.contains(v), let tot = b.volumes[v].total, p > tot {
             return b.unit.time ? "الوقت أكبر من مدة الكتاب (\(Words.hm(tot)))." : "الرقم أكبر من عدد \(b.unit.plu) (\(Int(tot)))."
         }
-        let ms = elapsed
+        let ms = minutes.map { $0 * 60_000 } ?? elapsed
         let start = t.optNum("sessionStart") ?? (Millis.now - ms)
         let s = Session(["id": .string(uid()), "bookId": .string(b.id), "start": .number(start), "minutes": .number((ms / 6000).rounded() / 10),
                          "units": .number(Self.unitsBetween(b, t.int("vi"), t.num("pos"), v, p)), "unit": .string(b.unit.rawValue),
@@ -414,10 +415,17 @@ struct EndSessionSheet: View {
     @State private var pos: Double = 0
     @State private var err = ""
     @State private var loaded = false
+    /// the time as he corrects it; nil: as the clock has it
+    @State private var minutes: Double?
+    @State private var askDrop = false
+
+    /// so long that the clock was more likely forgotten than read by
+    static let long = 180.0
 
     var body: some View {
         if let b = s.book, let t = s.timer {
-            JSheet(title: "إنهاء الجلسة".tr, subtitle: b.title + " · " + Words.fmtMin(s.elapsed / 60_000), fit: true) {
+            let read = minutes ?? s.elapsed / 60_000
+            JSheet(title: "إنهاء الجلسة".tr, subtitle: b.title + " · " + Words.fmtMin(read), fit: true) {
                 if b.series {
                     Picker("المجلد", selection: $vi) {
                         ForEach(b.volumes.indices, id: \.self) { i in Text("المجلد \(i + 1)" + (b.volumes[i].title.isEmpty ? "" : " · " + b.volumes[i].title)).tag(i) }
@@ -430,19 +438,35 @@ struct EndSessionSheet: View {
                         .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
                 }
                 Text(preview(b, t)).font(JFont.body(13.5)).foregroundStyle(Color(L.ink2))
+                if minutes != nil {
+                    JLabel(text: "المدة")
+                    DurationField(minutes: Binding(get: { minutes ?? 0 }, set: { minutes = max(0, $0) }))
+                } else {
+                    Button { minutes = (s.elapsed / 60_000).rounded() } label: {
+                        Label(read > Self.long ? "المدة طويلة. لو نسيتها شغّالة، عدّلها" : "تعديل المدة", systemImage: "clock").font(JFont.body(14, .medium))
+                            .foregroundStyle(Color(read > Self.long ? L.accentInk : L.primary)).frame(minHeight: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("session-minutes")
+                }
                 if !err.isEmpty { Text(err).font(JFont.body(14)).foregroundStyle(Color(L.danger)) }
-                Button { afterEditing { if let e = s.save(vi: vi, pos: pos) { err = e } } } label: { Text("حفظ الجلسة").frame(maxWidth: .infinity) }
+                Button { afterEditing { if let e = s.save(vi: vi, pos: pos, minutes: minutes) { err = e } } } label: { Text("حفظ الجلسة").frame(maxWidth: .infinity) }
                     .buttonStyle(JButtonStyle(look: L, primary: true))
-                Button { s.discard() } label: { Text("لا تحفظ الجلسة").frame(maxWidth: .infinity) }.buttonStyle(.plain).foregroundStyle(Color(L.ink2))
+                // (a tap under «حفظ» threw an evening away: asked first once there is something to lose)
+                Button { if s.elapsed > 180_000 { askDrop = true } else { s.discard() } } label: { Text("لا تحفظ الجلسة").frame(maxWidth: .infinity) }.buttonStyle(.plain).foregroundStyle(Color(L.ink2))
             }
             .presentationDetents([.medium, .large])
+            .confirmationDialog("تترك جلسة {} بدون حفظ؟".with(Words.fmtMin(s.elapsed / 60_000)), isPresented: $askDrop, titleVisibility: .visible) {
+                Button("لا تحفظها", role: .destructive) { s.discard() }
+                Button("إلغاء", role: .cancel) {}
+            }
             .onAppear { if !loaded { loaded = true; let x = s.suggestedEnd(); vi = x.vi; pos = x.pos } }
         }
     }
 
     private func preview(_ b: Book, _ t: JSONObject) -> String {
         let n = SessionModel.unitsBetween(b, t.int("vi"), t.num("pos"), vi, pos)
-        let ms = s.elapsed
+        let ms = minutes.map { $0 * 60_000 } ?? s.elapsed
         if b.unit.time { return "استمعت إلى " + Words.fmtMin(n) + " من الكتاب" }
         let sp = ms >= 60_000 && n > 0 ? n / (ms / 3_600_000) : nil
         return (b.isAudio ? "استمعت إلى " : "قرأت ") + Words.cnt(n, b.unit.forms) + (sp.map { " · " + Words.n0($0) + " " + b.unit.pl + " في الساعة" } ?? "")

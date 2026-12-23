@@ -20,6 +20,8 @@ final class PackDownload: NSObject, ObservableObject {
         var bytes = 0.0, total = 0.0
     }
     @Published private(set) var jobs: [Job] = []
+    /// being put in their places now (a job left «saving» by a Jalees that was closed meanwhile is not)
+    private var saving = Set<Int>()
 
     private static let key = "packs", session = "com.abdullah.wird.reader.packs"
     /// iOS's own «done with this session» (AppDelegate), called once everything it woke Jalees for is saved
@@ -50,7 +52,9 @@ final class PackDownload: NSObject, ObservableObject {
         web.getAllTasks { tasks in
             let alive = Set(tasks.compactMap(\.taskDescription))
             Task { @MainActor in
-                for j in self.jobs where !alive.contains(String(j.novel)) && j.state != "saving" { self.giveUp(j.novel) }
+                // (what finished while Jalees was closed is told a moment after the session is taken up)
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                for j in self.jobs where !alive.contains(String(j.novel)) && !self.saving.contains(j.novel) { self.giveUp(j.novel) }
             }
         }
     }
@@ -105,6 +109,7 @@ final class PackDownload: NSObject, ObservableObject {
     fileprivate func arrived(_ novel: Int, _ file: URL) {
         guard let j = jobs.first(where: { $0.novel == novel }) else { try? FileManager.default.removeItem(at: file); done(); return }
         change(novel) { $0.state = "saving" }
+        saving.insert(novel)
         let rows = Novels.shared.chapters(novel)
         let byURL = Dictionary(rows.map { ($0.url, $0.id) }, uniquingKeysWith: { a, _ in a })
         Task.detached(priority: .userInitiated) {
@@ -112,6 +117,7 @@ final class PackDownload: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: file)
             await MainActor.run {
                 self.jobs.removeAll { $0.novel == novel }
+                self.saving.remove(novel)
                 self.save()
                 NSLog("jalees pack: %d chapters of novel %d saved", n, novel)
                 NovelBridge.pageNeedsReload()
@@ -124,7 +130,7 @@ final class PackDownload: NSObject, ObservableObject {
         }
     }
 
-    private func done() { if !jobs.contains(where: { $0.state == "saving" }) { finished?(); finished = nil } }
+    private func done() { if saving.isEmpty { finished?(); finished = nil } }
 
     private static func tell(_ j: Job, _ n: Int) {
         let c = UNMutableNotificationContent()

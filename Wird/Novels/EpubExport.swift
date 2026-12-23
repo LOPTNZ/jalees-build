@@ -15,6 +15,18 @@ enum EpubExport {
         var groupBy = "volumes"    // volumes · hundreds · none
     }
 
+    /// The chapters from one number to another, by the numbers the novel gives them (a number it has none of: that place in
+    /// the list), whichever of the two is typed first.
+    static func range(_ all: [ChapterRow], _ from: Int, _ to: Int) -> ClosedRange<Int> {
+        guard !all.isEmpty else { return 0...0 }
+        func place(_ n: Int, last: Bool) -> Int {
+            let s = String(n)
+            return (last ? all.lastIndex { $0.num == s } : all.firstIndex { $0.num == s }) ?? min(max(0, n - 1), all.count - 1)
+        }
+        let a = place(min(from, to), last: false), b = place(max(from, to), last: true)
+        return min(a, b)...max(a, b)
+    }
+
     /// Builds the file; `progress` gets a short line now and then. Returns its address in the temporary folder.
     @MainActor
     static func build(_ novel: Novel, options o: Options, progress: @escaping (String) -> Void, skipped: @escaping (Int) -> Void = { _ in }) async throws -> URL {
@@ -22,7 +34,9 @@ enum EpubExport {
         var list = all
         switch o.scope {
         case "saved": list = all.filter(\.saved)
-        case "range": list = Array(all.dropFirst(max(0, o.from - 1)).prefix(max(0, o.to - o.from + 1)))
+        case "range":
+            let r = range(all, o.from, o.to)
+            list = all.isEmpty ? [] : Array(all[r])
         default: break
         }
         guard !list.isEmpty else { throw NovelError.message("ما فيه فصول تنصدّر") }
@@ -99,14 +113,29 @@ enum EpubExport {
 
         // chapters
         var items: [(id: String, file: String, title: String, volume: String)] = []
+        var pictures: [String] = []     // their files, for the book's list
+        let speech = ReaderSettings.shared.prefs.oneSpeech ? SpeechScript() : nil
         for (n, ch) in list.enumerated() {
+            // (a breath for the screen: a thousand chapters are written in one go otherwise, and «إيقاف» is not heard)
+            if n % 20 == 0 { try await Task.sleep(nanoseconds: 2_000_000) }
             // a novel read in Jalees's translation is exported in it (its chapters that have one)
             guard let own = texts[ch.id] else { continue }
             let t = Translation.shown(own, ch), translated = Translation.on(novel.id) && Translation.has(ch.id)
             let file = "chap_\(n + 1).xhtml"
-            let paras = Replacer.apply(t.readable, novel: novel.id)
+            // as he reads it: his replacements, and the signs of speech one way when that is on
+            var paras = Replacer.apply(t.readable, novel: novel.id)
+            if let s = speech { paras = s.unify(paras) }
+            // the pictures the translator put in the chapter, where they stood (as JPEG: Kindle reads no WebP)
+            var pics: [(at: Int, file: String)] = []
+            for (k, p) in ChapterPictures.list(own.paras).enumerated() {
+                guard let d = await ChapterPictures.data(p.url, chapter: ch.url), let img = UIImage(data: d),
+                      let jpg = img.resized(maxSide: 1600).jpegData(compressionQuality: 0.85) else { continue }
+                let f = "images/chap_\(n + 1)_\(k + 1).jpg"
+                try z.add("OEBPS/" + f, jpg, compress: false)
+                pictures.append(f); pics.append((p.at, f))
+            }
             let title = ch.title.isEmpty || (translated && !t.title.isEmpty) ? t.title : ch.title
-            try z.add("OEBPS/" + file, Data(chapterPage(number: ch.numbered ? ch.label : nil, title: title.isEmpty ? ch.label : title, paras: paras, breaks: t.breaks ?? []).utf8))
+            try z.add("OEBPS/" + file, Data(chapterPage(number: ch.numbered ? ch.label : nil, title: title.isEmpty ? ch.label : title, paras: paras, breaks: t.breaks ?? [], pics: pics).utf8))
             items.append(("chap_\(n + 1)", file, ch.numbered ? (title.isEmpty ? ch.label : "\(ch.label) - \(title)") : (title.isEmpty ? ch.label : title), ch.volume))
             if n % 50 == 0 { progress("أكتب الملف: \(n + 1) من \(list.count)") }
         }
@@ -127,7 +156,7 @@ enum EpubExport {
         }
         try z.add("OEBPS/nav.xhtml", Data(nav(novel, items: items, groups: groups).utf8))
         try z.add("OEBPS/toc.ncx", Data(ncx(novel, items: items, groups: groups).utf8))
-        try z.add("OEBPS/content.opf", Data(opf(novel, items: items, fonts: fonts, cover: coverFile).utf8))
+        try z.add("OEBPS/content.opf", Data(opf(novel, items: items, fonts: fonts, cover: coverFile, pictures: pictures).utf8))
         try z.finish()
         return url
     }
@@ -164,14 +193,18 @@ enum EpubExport {
         """
     }
 
-    private static func chapterPage(number: String?, title: String, paras: [String], breaks: [Int]) -> String {
+    private static func chapterPage(number: String?, title: String, paras: [String], breaks: [Int], pics: [(at: Int, file: String)] = []) -> String {
         var h = ""
         if let n = number { h += "<h2 class=\"chapter-number\">\(esc(n))</h2>\n<p class=\"chapter-title\">\(esc(title))</p>\n" }
         else { h += "<h2 class=\"chapter-number\">\(esc(title))</h2>\n" }
         h += "<hr class=\"chapter-divider\"/>\n"
         var words = 0
         let lines = Set(breaks)
+        func pictures(_ from: Int, _ to: Int) -> String {
+            pics.filter { $0.at >= from && $0.at < to }.map { "<div class=\"picture\"><img src=\"\($0.file)\" alt=\"\"/></div>\n" }.joined()
+        }
         for (i, p) in paras.enumerated() {
+            h += pictures(i, i + 1)
             if lines.contains(i) { h += "<hr class=\"scene\"/>\n" }
             if p.hasPrefix("\u{FFFC}") { continue }
             let t = p.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -179,6 +212,7 @@ enum EpubExport {
             words += t.split(whereSeparator: { $0.isWhitespace }).count
             h += "<p>\(esc(t))</p>\n"
         }
+        h += pictures(paras.count, .max)
         let f = NumberFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.numberStyle = .decimal
@@ -213,6 +247,8 @@ enum EpubExport {
         hr.scene { border: 0; border-top: 1px solid currentColor; width: 4.5em; margin: 1.7em auto; opacity: 0.3; }
         p { text-align: justify; text-justify: inter-word; margin-bottom: 1.2em; margin-top: 0; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; }
         .word-count { text-align: center; color: #888888; font-size: 0.85em; margin-top: 2em; }
+        .picture { text-align: center; margin: 1.2em 0; }
+        .picture img { max-width: 100%; max-height: 90vh; height: auto; }
         .cover-page { text-align: center; padding-top: 12%; }
         .cover-image img { max-width: 70%; max-height: 55vh; height: auto; }
         .cover-page h1 { font-size: 2em; color: #6b3e26; }
@@ -260,7 +296,7 @@ enum EpubExport {
         """
     }
 
-    private static func opf(_ n: Novel, items: [Item], fonts: [(file: String, family: String, weight: Int)], cover: String?) -> String {
+    private static func opf(_ n: Novel, items: [Item], fonts: [(file: String, family: String, weight: Int)], cover: String?, pictures: [String] = []) -> String {
         let d = ISO8601DateFormatter()
         var manifest = "<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>"
         manifest += "<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>"
@@ -268,6 +304,7 @@ enum EpubExport {
         manifest += "<item id=\"cover_page\" href=\"cover_page.xhtml\" media-type=\"application/xhtml+xml\"/>"
         if let c = cover { manifest += "<item id=\"cover\" href=\"\(c)\" media-type=\"image/jpeg\" properties=\"cover-image\"/>" }
         for (i, f) in fonts.enumerated() { manifest += "<item id=\"font_\(i)\" href=\"style/fonts/\(f.file)\" media-type=\"font/otf\"/>" }
+        for (i, f) in pictures.enumerated() { manifest += "<item id=\"pic_\(i)\" href=\"\(f)\" media-type=\"image/jpeg\"/>" }
         for it in items { manifest += "<item id=\"\(it.id)\" href=\"\(it.file)\" media-type=\"application/xhtml+xml\"/>" }
         let spine = "<itemref idref=\"cover_page\"/><itemref idref=\"nav\"/>" + items.map { "<itemref idref=\"\($0.id)\"/>" }.joined()
         return """
@@ -395,9 +432,15 @@ struct EpubExportSheet: View {
             JLabel(text: "الفصول")
             JSeg(options: [("all", "كلها (\(all.count))"), ("saved", "المحمّل (\(saved))"), ("range", "من إلى")], value: $o.scope)
             if o.scope == "range" {
+                // (typed: a step at a time to chapter 1200 was no way to choose it)
                 HStack(spacing: 10) {
-                    Stepper("من \(o.from)", value: $o.from, in: 1...max(1, all.count)).font(JFont.body(15))
-                    Stepper("إلى \(o.to)", value: $o.to, in: o.from...max(o.from, all.count)).font(JFont.body(15))
+                    place("من الفصل", $o.from)
+                    place("إلى الفصل", $o.to)
+                }
+                let r = EpubExport.range(all, o.from, o.to)
+                if !all.isEmpty {
+                    Text(Words.cnt(r.count, Unit.chapter.forms) + " · " + all[r.lowerBound].line + " ← " + all[r.upperBound].line)
+                        .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).lineLimit(2)
                 }
             }
             if o.scope == "all" && saved < all.count {
@@ -417,10 +460,23 @@ struct EpubExportSheet: View {
                     .buttonStyle(JButtonStyle(look: L, primary: true))
             }
         }
-        .onAppear { o.to = max(1, all.count) }
+        .onAppear { o.to = Int(all.last { $0.numbered }?.num ?? "") ?? max(1, all.count) }
+    }
+
+    private func place(_ label: String, _ v: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+            TextField("1", value: v, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+                .keyboardType(.asciiCapableNumberPad).font(JFont.body(17, .medium)).monospacedDigit().multilineTextAlignment(.center)
+                .frame(height: 46)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.bg)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                .accessibilityLabel(label)
+        }
     }
 
     private func start() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         busy = true
         status = "أبدأ"
         missing = ""

@@ -25,6 +25,13 @@ final class LogicTests: XCTestCase {
 
     // MARK: undo (2.6.1: a walk tapped «تراجع» as the message faded: nothing came back, and it said «تم التراجع»)
 
+    /// Counts as Arabic says them, the hundreds too («100 فصل», not «100 فصلًا»).
+    func testCounts() {
+        let f = ["فصل واحد", "فصلان", "فصول", "فصلًا"]
+        XCTAssertEqual([1, 2, 3, 10, 11, 99, 100, 102, 103, 111, 1200].map { Words.cnt($0, f) },
+                       ["فصل واحد", "فصلان", "3 فصول", "10 فصول", "11 فصلًا", "99 فصلًا", "100 فصل", "102 فصل", "103 فصول", "111 فصلًا", "1200 فصل"])
+    }
+
     func testAnUndoWorksWhileOfferedAndAnExpiredOneDoesNothingAndSaysNothing() {
         let c = ToastCenter()
         var undone = 0

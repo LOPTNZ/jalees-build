@@ -121,6 +121,7 @@ enum SettingsIndex {
         SettingsEntry(id: "bg", title: "أفحص الفصول الجديدة بالخلفية", topic: .novels, section: "الفصول الجديدة", words: "تحديثات فصول جديده خلفيه بطاريه updates background"),
         SettingsEntry(id: "badge", title: "عدد الفصول الجديدة على أيقونة جليس", topic: .novels, section: "الفصول الجديدة", words: "رقم ايقونه شاره badge icon"),
         SettingsEntry(id: "repo", title: "مستودع المواقع", topic: .novels, section: "المواقع", words: "مواقع تعريفات مستودع sites repository"),
+        SettingsEntry(id: "pics", title: "صور الفصول", topic: .novels, section: "المساحة على الجوال", words: "صور فصول مساحه تخزين مسح pictures images storage space"),
         SettingsEntry(id: "engine", title: "القارئ", topic: .voice, section: "القارئ", words: "قراءه صوتيه صوت gemini تشكيل جوال voice read aloud tts"),
         SettingsEntry(id: "keys", title: "مفاتيح Gemini", topic: .voice, section: "مفاتيح Gemini", words: "مفتاح جيميناي حد يومي gemini key quota"),
         SettingsEntry(id: "cache", title: "الصوت المحفوظ", topic: .voice, section: "الصوت المحفوظ", words: "مساحه صوت محفوظ cache storage"),
@@ -525,6 +526,9 @@ struct SettingsNovelsPage: View {
     @ObservedObject private var lib = Library.shared
     @Environment(\.look) private var L
     @State private var repo = false
+    /// what the chapters' pictures take on the phone; nil until it is counted
+    @State private var pics: Int?
+    @State private var askPics = false
 
     var body: some View {
         SettingsPage(title: SettingsTopic.novels.title, focus: focus) {
@@ -541,6 +545,16 @@ struct SettingsNovelsPage: View {
                 JButtonRow(title: "مستودع المواقع", sub: "تعريفات المواقع اللي يقرأ منها جليس", chevron: true) { repo = true }
                     .settingsAnchor("repo")
             }
+            JFormSection(title: "المساحة على الجوال", note: "الصور اللي يحطها المترجم داخل الفصل. لو مسحتها ترجع لحالها لما تفتح الفصل ومعك نت.") {
+                JButtonRow(title: "صور الفصول", sub: (pics ?? 0) > 0 ? "اضغط عشان تمسحها" : "ما فيه صور محفوظة",
+                           value: pics.map { ArchiveFormat.bytes(Double($0)) }) { if (pics ?? 0) > 0 { askPics = true } }
+                    .settingsAnchor("pics")
+            }
+        }
+        .task { pics = await Task.detached { ChapterPictures.bytes }.value }
+        .confirmationDialog("تمسح صور الفصول من الجوال؟", isPresented: $askPics, titleVisibility: .visible) {
+            Button("امسح", role: .destructive) { ChapterPictures.clear(); pics = 0 }
+            Button("إلغاء", role: .cancel) {}
         }
         .sheet(isPresented: $repo) { SiteRepoSheet(look: L).environment(\.look, L).environment(\.layoutDirection, Lang.direction) }
     }

@@ -190,12 +190,19 @@ struct BookWidgetView: View {
         VStack(alignment: .leading, spacing: 3) {
             if let c = b.chapter, !c.isEmpty { Text(c).font(.system(size: 11, weight: .semibold)).lineLimit(1) }
             if let f = b.fresh, f > 0 {
-                Text("\(f) \(f == 1 ? "فصل جديد" : (f <= 10 ? "فصول جديدة" : "فصلًا جديدًا"))").font(.system(size: 11, weight: .bold))
+                Text(Self.fresh(f)).font(.system(size: 11, weight: .bold))
                     .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(accent.opacity(0.85))).foregroundColor(.black)
             } else if let u = b.unread, u > 0 {
                 Text("\(u) غير مقروء").font(.system(size: 11)).foregroundColor(.white.opacity(0.8))
             }
         }
+    }
+
+    /// «فصل جديد», «فصلان جديدان», «7 فصول جديدة», «12 فصلًا جديدًا», «100 فصل جديد»
+    private static func fresh(_ n: Int) -> String {
+        if n == 1 { return "فصل جديد" }
+        if n == 2 { return "فصلان جديدان" }
+        return "\(n) " + (3...10 ~= n % 100 ? "فصول جديدة" : (n % 100 <= 2 ? "فصل جديد" : "فصلًا جديدًا")).tr
     }
 
     private var dailyLine: some View {

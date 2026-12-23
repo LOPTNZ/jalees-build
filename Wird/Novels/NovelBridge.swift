@@ -58,9 +58,9 @@ enum NovelBridge {
     // MARK: EPUB books (read in place)
 
     /// Adds a book from a file and says what the library needs to make its book (cover as a picture).
-    static func epubInfo(_ url: URL) -> [String: Any] {
+    static func epubInfo(_ url: URL) async -> [String: Any] {
         do {
-            let r = try EpubStore.add(url)
+            let r = try await EpubStore.add(url)
             var o: [String: Any] = ["id": r.novel.id, "title": r.novel.title, "author": r.novel.author, "site": "epub", "total": r.novel.total, "complete": true]
             if let c = r.cover, let img = UIImage(data: c), let jpg = img.jpegData(compressionQuality: 0.85) {
                 o["coverData"] = "data:image/jpeg;base64," + jpg.base64EncodedString()
@@ -73,8 +73,21 @@ enum NovelBridge {
 
     /// A book opened from the Files app ("فتح في جليس" or the «جليس» folder): added in place, then shown.
     static func importEpub(_ url: URL) {
-        NovelLibrary.epubAdded(epubInfo(url))
+        guard !adding.contains(url) else { return }   // (tapped twice while it was being read)
+        adding.insert(url)
+        Task { @MainActor in
+            // a long book, or one still coming from iCloud: said, not a frozen screen
+            let say = Task { @MainActor in
+                try await Task.sleep(nanoseconds: 700_000_000)
+                Toaster.show("أقرأ الكتاب…")
+            }
+            let r = await epubInfo(url)
+            say.cancel()
+            adding.remove(url)
+            NovelLibrary.epubAdded(r)
+        }
     }
+    private static var adding: Set<URL> = []
 
     // MARK: keeping the library in step
 

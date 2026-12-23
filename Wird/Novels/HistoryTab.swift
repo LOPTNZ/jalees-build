@@ -231,13 +231,22 @@ struct HistoryDay: Identifiable, Equatable {
     var name: String {
         if Calendar.current.isDateInToday(day) { return "اليوم" }
         if Calendar.current.isDateInYesterday(day) { return "أمس" }
-        if Date().timeIntervalSince(day) < 6 * 86_400 { return Self.weekday.string(from: day) }
+        if Date().timeIntervalSince(day) < 6 * 86_400 { return Self.say("EEEE", day) }
         return Words.date(Millis.ms(day))
     }
 
-    private static let weekday: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "EEEE"; return f }()
-    private static let time: DateFormatter = { let f = DateFormatter(); f.locale = Lang.locale; f.dateFormat = "h:mm a"; return f }()
-    static func clock(_ t: Double) -> String { time.string(from: Date(timeIntervalSince1970: t)) }
+    // (made once for each language: the language can change while Jalees is open)
+    private static var made: [String: DateFormatter] = [:]
+    private static func say(_ format: String, _ d: Date) -> String {
+        let k = Lang.locale.identifier + format
+        if let f = made[k] { return f.string(from: d) }
+        let f = DateFormatter()
+        f.locale = Lang.locale
+        f.dateFormat = format
+        made[k] = f
+        return f.string(from: d)
+    }
+    static func clock(_ t: Double) -> String { say("h:mm a", Date(timeIntervalSince1970: t)) }
 
     func has(novels: Bool) -> Bool { items.contains { ($0.novel != 0) == novels } }
 

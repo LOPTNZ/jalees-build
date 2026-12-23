@@ -3,7 +3,7 @@ import UIKit
 
 // The library's sheets (inventory-1, section 3.4): adding, the view, the options, the status filter, progress, notes.
 
-//// «إضافة» (design-2.5.md 3.4): three groups (a web novel first, what he adds most, then a book and a file), each with its colour. Restoring a backup
+/// «إضافة» (design-2.5.md 3.4): three groups (a web novel first, what he adds most, then a book and a file), each with its colour. Restoring a backup
 /// left this sheet: it replaces the whole library and adds nothing (it is in Settings → الخصوصية والبيانات, and on the
 /// welcome page).
 struct AddMenu: View {
@@ -59,7 +59,7 @@ enum EpubPick {
         guard let h = NovelBridge.host else { return }
         EpubStore.pick(from: NovelBridge.top(h)) { url in
             guard let u = url else { return }
-            NovelLibrary.epubAdded(NovelBridge.epubInfo(u))
+            NovelBridge.importEpub(u)
         }
     }
 }

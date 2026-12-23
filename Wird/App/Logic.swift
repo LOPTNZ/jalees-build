@@ -111,7 +111,9 @@ enum Words {
         if n == 1 { return f[0] }
         if n == 2 { return f[1] }
         let m = n % 100
-        return "\(n) " + (m >= 3 && m <= 10 ? f[2] : f[3])
+        // «100 فصل», «102 فصل», as «11 فصلًا»
+        if m <= 2 { return "\(n) " + f[3].replacingOccurrences(of: "ًا", with: "") }
+        return "\(n) " + (m <= 10 ? f[2] : f[3])
     }
 
     static func fmtMin(_ m: Double) -> String {

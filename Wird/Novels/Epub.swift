@@ -69,9 +69,31 @@ enum EpubStore {
         let cover: Data?
     }
 
+    /// What is read from a book's file before it is added.
+    private struct Prepared {
+        let mark: String
+        let title: String, author: String, summary: String
+        let planned: [Planned]
+        let cover: Data?
+    }
+
+    /// The reading of the file, away from the screen: a book of a thousand chapters is opened a thousand times over to plan
+    /// them, and one still in iCloud comes down first.
+    private static func prepare(_ url: URL) throws -> Prepared {
+        let mark = try url.bookmarkData()
+        let z = try ZipFile(url: url)
+        let opfPath = try rootFile(z)
+        let opf = try OPF(data: z.read(opfPath))
+        let base = (opfPath as NSString).deletingLastPathComponent
+        // no readable sections: a book that opens to nothing is not made
+        guard !opf.spine.isEmpty else { throw Failure(errorDescription: "ما لقيت فصول تنقرأ في هذا الملف") }
+        return Prepared(mark: mark.base64EncodedString(), title: opf.title.isEmpty ? url.deletingPathExtension().lastPathComponent : opf.title, author: opf.author,
+                        summary: opf.summary, planned: plan(z, opf, base: base), cover: opf.coverHref.flatMap { try? z.read(normPath(base, $0)) })
+    }
+
     /// Reads the book's table of contents and makes it a novel whose chapters are the book's sections.
     @MainActor
-    static func add(_ url: URL) throws -> Added {
+    static func add(_ url: URL) async throws -> Added {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         // the same file (name and size) added before: that book opens, no second copy of it
@@ -81,24 +103,17 @@ enum EpubStore {
             upgrade(old)   // a book added by an older version gets the sections of its table of contents now
             return Added(novel: Novels.shared.novel(old) ?? novel, cover: nil)
         }
-        let mark = try url.bookmarkData()
-        let z = try ZipFile(url: url)
-        let opfPath = try rootFile(z)
-        let opf = try OPF(data: z.read(opfPath))
-        let base = (opfPath as NSString).deletingLastPathComponent
-        func full(_ href: String) -> String { normPath(base, href) }
-        // no readable sections: a book that opens to nothing is not made
-        guard !opf.spine.isEmpty else { throw Failure(errorDescription: "ما لقيت فصول تنقرأ في هذا الملف") }
-        let planned = plan(z, opf, base: base)
+        let p = try await Task.detached(priority: .userInitiated) { try prepare(url) }.value
+        let planned = p.planned
         let id = UUID().uuidString
-        DB.shared.set(key(id), mark.base64EncodedString())
+        DB.shared.set(key(id), p.mark)
         let db = DB.shared
         var novelID = 0
         var n = 0
         db.transaction {
             novelID = Int(db.run("INSERT INTO novels(source,url,title,author,summary,status,total,added,updated) VALUES('epub',?,?,?,?,?,?,?,?)",
-                                 ["epub:" + id, opf.title.isEmpty ? url.deletingPathExtension().lastPathComponent : opf.title, opf.author,
-                                  opf.summary, "مكتملة", planned.count, Date().timeIntervalSince1970, Date().timeIntervalSince1970]))
+                                 ["epub:" + id, p.title, p.author,
+                                  p.summary, "مكتملة", planned.count, Date().timeIntervalSince1970, Date().timeIntervalSince1970]))
             for c in planned {
                 db.run("INSERT OR IGNORE INTO chapters(novel,idx,num,title,url) VALUES(?,?,?,?,?)", [novelID, n, "", c.title.isEmpty ? "القسم \(n + 1)" : c.title, "epub:" + id + "/" + c.spec.encoded])
                 n += 1
@@ -108,8 +123,7 @@ enum EpubStore {
         Novels.shared.reload()
         guard let novel = Novels.shared.novel(novelID) else { throw Failure(errorDescription: "ما انحفظ الكتاب") }
         DB.shared.set(sameKey, String(novelID))
-        let cover = opf.coverHref.flatMap { try? z.read(full($0)) }
-        return Added(novel: novel, cover: cover)
+        return Added(novel: novel, cover: p.cover)
     }
 
     private static func rootFile(_ z: ZipFile) throws -> String {
@@ -516,14 +530,47 @@ extension EpubStore {
     /// How much of a file is words and pictures, for `plan`.
     fileprivate static func weight(_ z: ZipFile, _ path: String) -> Int {
         guard let d = try? z.read(path) else { return 0 }
-        let html = String(decoding: d, as: UTF8.self)
-        let body = html.range(of: "<body", options: .caseInsensitive).map { String(html[$0.lowerBound...]) } ?? html
-        let text = body.replacingOccurrences(of: #"(?is)<(script|style)\b.*?</\1>"#, with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let pics = body.range(of: #"<(img|image)\b"#, options: [.regularExpression, .caseInsensitive]) != nil ? 200 : 0
-        return text.count + pics
+        return letters([UInt8](d))
+    }
+
+    /// The letters of a page after its `<body`, spaces as one, plus a share for pictures; read byte by byte (four regular
+    /// expressions over every file made a long book's adding a matter of seconds).
+    static func letters(_ b: [UInt8]) -> Int {
+        let n = b.count
+        /// whether the bytes at i spell this word (lowercase given)
+        func at(_ i: Int, _ w: StaticString) -> Bool {
+            let c = w.utf8CodeUnitCount
+            guard i + c <= n else { return false }
+            let p = w.utf8Start
+            for k in 0..<c where (b[i + k] | 0x20) != (p[k] | 0x20) { return false }
+            return true
+        }
+        /// a tag's name ends here (space, slash, > )
+        func ends(_ i: Int) -> Bool { i >= n || b[i] <= 0x20 || b[i] == 0x2F || b[i] == 0x3E }
+        var i = 0
+        while i < n { if b[i] == 0x3C, at(i, "<body"), ends(i + 5) { break }; i += 1 }
+        if i >= n { i = 0 }
+        var count = 0, space = true, pics = false
+        while i < n {
+            let c = b[i]
+            if c == 0x3C {
+                if (at(i, "<img") && ends(i + 4)) || (at(i, "<image") && ends(i + 6)) || at(i, "<svg:image") { pics = true }
+                let script = at(i, "<script") && ends(i + 7), style = at(i, "<style") && ends(i + 6)
+                if script || style {
+                    i += 1
+                    while i < n, !(b[i] == 0x3C && (script ? at(i, "</script") : at(i, "</style"))) { i += 1 }
+                }
+                while i < n, b[i] != 0x3E { i += 1 }
+                i += 1
+                if !space { count += 1; space = true }
+                continue
+            }
+            if c <= 0x20 { if !space { count += 1; space = true } }
+            else if c & 0xC0 != 0x80 { count += 1; space = false }   // (one letter, however many bytes)
+            i += 1
+        }
+        if space, count > 0 { count -= 1 }
+        return count + (pics ? 200 : 0)
     }
 
     fileprivate static func plan(_ z: ZipFile, _ opf: OPF, base: String) -> [Planned] {

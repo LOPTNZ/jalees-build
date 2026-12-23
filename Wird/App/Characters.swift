@@ -233,7 +233,7 @@ extension Relations {
             } else if let k = g.kids(of: c.id).first(where: { g.spouses(of: $0).contains(id) }), let kid = byID[k] {
                 out[id] = (f ? "زوجة" : "زوج").tr + " " + (female(kid, hint: nil) ? (him ? "ابنتها" : "ابنته") : (him ? "ابنها" : "ابنه")).tr
             } else if let b = g.siblings(of: c.id).first(where: { g.parents(of: $0).contains(id) }), let o = byID[b] {
-                out[id] = (f ? "أم" : "أب").tr + " " + (female(o, hint: nil) ? (him ? "أختها" : "أخته") : (him ? "أخوها" : "أخيه")).tr
+                out[id] = (f ? "أم" : "أب").tr + " " + (female(o, hint: nil) ? (him ? "أختها" : "أخته") : (him ? "أخيها" : "أخيه")).tr
             }
         }
         return out

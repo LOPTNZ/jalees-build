@@ -504,7 +504,7 @@ private struct ArchiveSiteSheet: View {
                     } else if let e = estimate {
                         let novels = Int(ArchiveFormat.num(e["novels"])), hours = ArchiveFormat.num(e["hours"]), gb = ArchiveFormat.num(e["gb"])
                         Text("نحو {}".with(Words.cnt(novels, Words.novels))).font(JFont.body(16, .semibold)).foregroundStyle(Color(L.ink))
-                        Text("تقدير: حوالي \(Words.cnt(Int(ArchiveFormat.num(e["chapters"])), Unit.chapter.forms))، \(ArchiveFormat.duration(hours * 3600))، ومساحة \(String(format: "%.1f", gb)) جيجا (على أساس ١٥٠ فصل لكل رواية).")
+                        Text("تقدير: حوالي \(Words.cnt(Int(ArchiveFormat.num(e["chapters"])), Unit.chapter.forms))، \(ArchiveFormat.duration(hours * 3600))، ومساحة \(String(format: "%.1f", gb)) جيجا (على أساس 150 فصل لكل رواية).")
                             .font(JFont.body(13)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
                     }
                     if let e = error { Text(e).font(JFont.body(13)).foregroundStyle(Color(L.danger)) }

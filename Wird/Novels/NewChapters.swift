@@ -62,8 +62,8 @@ enum NewChapters {
             let c = UNMutableNotificationContent()
             c.title = n.title
             let k = rows.count
-            c.body = (k == 1 ? "وصل فصل جديد" : (k == 2 ? "وصل فصلان جديدان" : (k <= 10 ? "وصلت \(k) فصول جديدة" : "وصل \(k) فصلًا جديدًا")))
-                + (rows.first.map { r in " · آخرها الفصل " + r.str("num") } ?? "")
+            c.body = (k == 1 ? "وصل فصل جديد".tr : (k == 2 ? "وصل فصلان جديدان".tr : (3...10 ~= k % 100 ? "وصلت {} فصول جديدة".with("\(k)") : (k % 100 <= 2 ? "وصل {} فصل جديد".with("\(k)") : "وصل {} فصلًا جديدًا".with("\(k)")))))
+                + (rows.first.map { r in " · آخرها الفصل {}".with(r.str("num")) } ?? "")
             c.sound = .default
             c.userInfo = ["novel": n.id, "book": n.book]
             c.threadIdentifier = "wird.ch.\(n.id)"

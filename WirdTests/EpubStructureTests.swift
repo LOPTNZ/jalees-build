@@ -159,4 +159,27 @@ final class EpubStructureTests: XCTestCase {
         XCTAssertNotNil(t, "the title was the first paragraph: its look comes apart")
         XCTAssertNil(t?["z"]); XCTAssertNil(t?["b"]); XCTAssertNil(t?["a"])
     }
+
+    /// A page's letters, counted byte by byte: spaces as one, no scripts or styles, a share for a picture.
+    func testLetters() {
+        func n(_ h: String) -> Int { EpubStore.letters([UInt8](h.utf8)) }
+        XCTAssertEqual(n("<html><head><title>اسم</title></head><body class='a'><p>أهلا  بك</p>\n<p>هنا</p></body></html>"), 11)
+        XCTAssertEqual(n("<html><head><title>اسم</title></head><body><style>p{a:b}</style><script>if(a<b){}</script></body></html>"), 0)
+        XCTAssertEqual(n("<body><p><IMG src='a.jpg'/></p></body>"), 200)
+        XCTAssertEqual(n("<body><imgx/></body>"), 0)
+        XCTAssertEqual(n(""), 0)
+        XCTAssertEqual(n("<body"), 0)
+    }
+
+    /// «من فصل … إلى فصل …» in the EPUB he makes: by the chapters' own numbers.
+    func testExportRange() {
+        let all = (0..<10).map { i in
+            ChapterRow(row: ["id": Int64(i), "novel": Int64(1), "idx": Int64(i), "num": i == 0 ? "" : String(i + 99), "title": i == 0 ? "مقدمة" : ""])
+        }
+        XCTAssertEqual(EpubExport.range(all, 101, 103), 2...4)
+        XCTAssertEqual(EpubExport.range(all, 103, 101), 2...4)     // typed the other way round
+        XCTAssertEqual(EpubExport.range(all, 1, 102), 0...3)       // no chapter 1: the first place
+        XCTAssertEqual(EpubExport.range(all, 105, 9999), 6...9)
+        XCTAssertEqual(EpubExport.range([], 1, 5), 0...0)
+    }
 }

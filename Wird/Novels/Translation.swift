@@ -163,6 +163,25 @@ enum Translation {
     }
 }
 
+/// speech.js in a small engine of its own: the signs of speech as the reader shows them, for what leaves the reader (the
+/// EPUB he makes).
+final class SpeechScript {
+    private let ctx: JSContext
+
+    init?() {
+        guard let c = JSContext(), let u = Bundle.main.resourceURL?.appendingPathComponent("www/reader/speech.js"), let src = try? String(contentsOf: u, encoding: .utf8) else { return nil }
+        c.evaluateScript(src)
+        c.evaluateScript("function jUnify(p) { return Speech.unify(p); }")
+        guard c.objectForKeyedSubscript("Speech")?.isObject == true else { return nil }
+        ctx = c
+    }
+
+    func unify(_ paras: [String]) -> [String] {
+        guard let r = ctx.objectForKeyedSubscript("jUnify")?.call(withArguments: [paras])?.toArray() as? [String], r.count == paras.count else { return paras }
+        return r
+    }
+}
+
 /// translate.js in a small engine of its own: one job at a time, spoken to in JSON.
 final class TranslateScript {
     private let ctx: JSContext
