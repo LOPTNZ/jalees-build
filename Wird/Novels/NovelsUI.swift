@@ -155,7 +155,8 @@ enum DebugRoute {
                 }
             } else if route == "webpic" || route == "webpic-local" {
                 // «من النت» (2.6.2): the search with a character's name; -local: a page of the walk's own with a picture
-                if let h = NovelBridge.host { NovelBridge.top(h).present(UIHostingController(rootView: WebPicCheck(local: route == "webpic-local")), animated: true) }
+                if let h = NovelBridge.host { NovelBridge.top(h).present(UIHostingController(rootView: WebPicCheck(local: route == "webpic-local")
+                    .environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)), animated: true) }
             } else if route == "facecrop" {
                 // «حدد مكان الوجه» (2.6.2) on a drawn picture, wider than tall; «تم» shows the cut and its size
                 if let h = NovelBridge.host { NovelBridge.top(h).present(UIHostingController(rootView: FaceCropCheck()), animated: true) }
