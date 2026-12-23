@@ -225,7 +225,8 @@ extension FlowTests {
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 4), "the quotes list shows it")
         // a long press: its menu, delete
-        row.press(forDuration: 1.2)
+        // (a slow machine took a press of 1.2 s for a tap once, and opened the quote)
+        row.press(forDuration: Self.slow > 1 ? 3 : 1.2)
         sleep(1)
         shot("j42-row-menu")
         guard tap(app.buttons.matching(NSPredicate(format: "label == %@", "حذف")).firstMatch, "«حذف» in its menu") else { return }

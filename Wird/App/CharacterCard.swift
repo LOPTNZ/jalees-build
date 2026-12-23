@@ -194,7 +194,7 @@ struct CharacterCard: View {
                     Text("العلاقات").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
                     Spacer()
                     Button { showMap = true } label: {
-                        Label("كل الرواية", systemImage: "point.3.connected.trianglepath.dotted").font(JFont.body(13.5, .medium))
+                        Label("كل الرواية", systemImage: "point.3.connected.trianglepath.dotted").font(JFont.body(13.5, .medium)).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(Color(L.primary))
                     .accessibilityIdentifier("char-novel-map")

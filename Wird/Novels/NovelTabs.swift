@@ -522,6 +522,8 @@ struct SourceBrowse: View {
         // a solid bar: the covers passed under the site's name and the clock, and neither could be read over a dark one
         .toolbarBackground(Color(look.bg), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        // (iOS 26 colours the title by what is under the bar, not by the bar: white over the covers it hides)
+        .toolbarColorScheme(look.dark ? .dark : .light, for: .navigationBar)
         .overlay { if let b = busy { BusyCard(look: look, text: b) } }
         .alert(note ?? "", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button("تمام", role: .cancel) {} }
         .task {

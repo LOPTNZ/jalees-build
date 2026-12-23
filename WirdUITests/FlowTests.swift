@@ -5,6 +5,12 @@ import XCTest
 /// and into the test results. Tests run in name order on one install: the demo library first, then what they add.
 final class FlowTests: XCTestCase {
     var app: XCUIApplication!
+    /// how many times longer things are waited for: an Intel build machine once took 19 s to answer whether a page was there
+    #if arch(x86_64)
+    static let slow = 4.0
+    #else
+    static let slow = 1.0
+    #endif
     static var dir: URL? { ProcessInfo.processInfo.environment["SHOTS"].map { URL(fileURLWithPath: $0) } }
 
     override func setUp() {
@@ -13,10 +19,8 @@ final class FlowTests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"]
         // the app writes down its own late frames next to the marks (StallWatch)
         if let d = Self.dir { app.launchEnvironment["JALEES_STALLS"] = d.appendingPathComponent("stalls.txt").path }
-        #if arch(x86_64)
-        // (an Intel build machine takes several seconds to find a button: what is offered for a few seconds is offered for longer)
-        app.launchEnvironment["JALEES_SLOW"] = "4"
-        #endif
+        // (what is offered for a few seconds is offered for longer on a machine that takes several to find a button)
+        if Self.slow > 1 { app.launchEnvironment["JALEES_SLOW"] = String(Int(Self.slow)) }
         app.launch()
         _ = app.buttons["المكتبة"].waitForExistence(timeout: 15)
         sleep(3) // the splash
@@ -514,7 +518,7 @@ final class FlowTests: XCTestCase {
         app.launch()
         sleep(6)
         let web = app.webViews.firstMatch
-        XCTAssertTrue(web.waitForExistence(timeout: 20), "the reader's page is not there")
+        XCTAssertTrue(web.waitForExistence(timeout: 20 * Self.slow), "the reader's page is not there")
         return web
     }
 

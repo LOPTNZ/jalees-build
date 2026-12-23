@@ -668,6 +668,8 @@ final class ClockInk {
         guard !splash else { return .default }
         let t = Router.shared.tab
         if let p = pages.last(where: { $0.tab == t }) { return p.light ? .lightContent : .default }
+        // a book's page is over the library and says nothing of a colour behind the clock (the iPad's, in two parts, has its strip)
+        if BookLayer.shared.covering && BookLayer.shared.tab == t { return .default }
         return t == .library && library ? .lightContent : .default
     }
 

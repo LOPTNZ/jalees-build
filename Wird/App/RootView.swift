@@ -83,6 +83,7 @@ struct RootView: View {
         .overlay(alignment: .top) { ToastView().padding(.top, 6) }
         .overlay(alignment: .bottom) { if router.group == .novels { SessionChip().padding(.bottom, pad ? 24 : 92) } }
         .onChange(of: router.tab) { _ in ClockInk.shared.tell() }
+        .onReceive(BookLayer.shared.$covering) { _ in DispatchQueue.main.async { ClockInk.shared.tell() } }
         .overlay { if splash { SplashView { splash = false; ClockInk.shared.splash = false }.environment(\.look, L) } }
         .modifier(SessionCover(look: L))
         .sheet(item: $present.modal, onDismiss: { present.dismissed() }) { m in
