@@ -114,6 +114,11 @@ final class DB {
             run("CREATE TABLE IF NOT EXISTS terms(novel INTEGER NOT NULL, s TEXT NOT NULL COLLATE NOCASE, t TEXT NOT NULL, k TEXT, g TEXT, mine INTEGER DEFAULT 0, PRIMARY KEY(novel, s))")
             run("PRAGMA user_version=10")
         }
+        if v < 11 {
+            // how each novel's names are said aloud (Says.swift)
+            run("CREATE TABLE IF NOT EXISTS says(novel INTEGER NOT NULL, name TEXT NOT NULL, say TEXT NOT NULL, mine INTEGER DEFAULT 0, PRIMARY KEY(novel, name))")
+            run("PRAGMA user_version=11")
+        }
     }
 
     // MARK: statements

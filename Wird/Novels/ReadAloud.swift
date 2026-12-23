@@ -216,6 +216,9 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
     }
 
     /// After a change of engine or Gemini voice: what was made for the old one is set aside.
+    /// a name is said another way from now on: what is not heard yet is made again
+    func saysChanged() { restartChunks() }
+
     private func restartChunks() {
         gen += 1
         renditions = [:]
@@ -302,8 +305,9 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
 
     // MARK: chunks
 
-    /// Whole paragraphs together up to about 1,400 letters (a minute or two of listening); a longer paragraph is cut
-    /// between its sentences.
+    /// Whole paragraphs together: the first stretch about 1,400 letters, so the reading starts soon, the ones after it about
+    /// 3,600 (Google counts the times it is asked, not the letters: a chapter takes three instead of six, and a day's
+    /// allowance reads twice as much). A longer paragraph is cut between its sentences.
     static func chunks(_ pieces: [Piece], lead: String) -> [Chunk] {
         var out: [Chunk] = []
         var lo = 0
@@ -339,7 +343,7 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
         while i < pieces.count {
             let len = pieces[i].text.count
             let newPara = i > lo && pieces[i].para != pieces[i - 1].para
-            if i > lo && ((newPara && size >= 1_400) || size + len > 2_600) {
+            if i > lo && ((newPara && size >= (out.isEmpty ? 1_400 : 3_600)) || size + len > (out.isEmpty ? 2_600 : 4_800)) {
                 make(lo, i); lo = i; size = 0
             }
             size += len + 1
@@ -358,7 +362,7 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
         let texts = pieces[ch.lo..<ch.hi].map(\.text)
         let g = gen
         let t = Task { @MainActor [weak self] () -> Rendition in
-            let r = await Self.render(ch.text, texts: texts) { self?.tell($0) }
+            let r = await Self.render(ch.text, texts: texts, novel: self?.reader?.novel.id ?? 0) { self?.tell($0) }
             // Gemini's audio is listened to for its pauses, so each sentence's start is found, not guessed
             var times: [Double]?
             if case .audio(let url) = r {
@@ -376,11 +380,12 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
     }
 
     /// Gemini's audio, else Gemini's diacritics for the phone's voice, else the text as it is.
-    static func render(_ text: String, texts: [String], tell: @escaping (String) -> Void) async -> Rendition {
+    static func render(_ text: String, texts: [String], novel: Int, tell: @escaping (String) -> Void) async -> Rendition {
         var engine = GeminiVoice.engine
         if GeminiVoice.badKey { engine = .phone }
         if engine == .gemini {
-            do { return .audio(try await GeminiVoice.audio(text)) } catch {
+            // the vowels first (2.7): a voice left to guess them stumbles, on the names most of all
+            do { return .audio(try await GeminiVoice.audio(await voweled(text, texts, novel))) } catch {
                 switch error as? GeminiVoice.Failure {
                 case .badKey?: tell(GeminiVoice.Failure.badKey.localizedDescription); return .speech(texts, diacritized: false)
                 case .exhausted?: tell("خلص حد Gemini المجاني لليوم، أكمل بصوت الجوال مع تشكيل Gemini")
@@ -391,10 +396,22 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
             engine = .tashkeel
         }
         if engine == .tashkeel && isArabic(text) {
-            if let d = try? await GeminiVoice.diacritize(texts) { return .speech(d, diacritized: true) }
+            if let d = try? await GeminiVoice.diacritize(texts, novel: novel) { return .speech(d, diacritized: true) }
             tell("ما قدرت أشكّل النص، أكمل بصوت الجوال")
         }
         return .speech(texts, diacritized: false)
+    }
+
+    /// The stretch with its sentences voweled in their places (its title and breaks as they are); as it was when that cannot be had.
+    private static func voweled(_ text: String, _ texts: [String], _ novel: Int) async -> String {
+        guard isArabic(text), let d = try? await GeminiVoice.diacritize(texts, novel: novel), d.count == texts.count else { return text }
+        var out = "", rest = text[...]
+        for (a, b) in zip(texts, d) {
+            guard let r = rest.range(of: a) else { continue }
+            out += rest[..<r.lowerBound] + b
+            rest = rest[r.upperBound...]
+        }
+        return out + rest
     }
 
     /// A word on why the reading changed, once per kind while reading.
@@ -415,7 +432,7 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
             guard let t = try? await Novels.shared.text(next, source: source) else { return }
             let ps = Self.split(Replacer.apply(Translation.shown(t, next).readable, novel: novel))
             guard let first = Self.chunks(ps, lead: next.line).first else { return }
-            _ = await Self.render(first.text, texts: ps[first.lo..<first.hi].map(\.text)) { _ in }
+            _ = await Self.render(first.text, texts: ps[first.lo..<first.hi].map(\.text), novel: novel) { _ in }
         }
     }
 
@@ -798,6 +815,9 @@ final class ReadAloudBar: UIVisualEffectView {
             }
         } else {
             top.append(UIAction(title: "صوت عربي أدق: مفتاح Gemini".tr, subtitle: "مجاني، من الإعدادات ← القراءة الصوتية".tr, image: UIImage(systemName: "sparkles"), attributes: .disabled) { _ in })
+        }
+        if GeminiVoice.hasKey, let r = a.reader {
+            top.append(UIAction(title: "نطق الأسماء".tr, subtitle: "تصحح كيف ينقال كل اسم".tr, image: UIImage(systemName: "character.phonetic")) { _ in r.openSays() })
         }
         let phone = UIMenu(title: "صوت الجوال".tr, image: UIImage(systemName: "iphone"), children: [
             voiceMenu("ar", "الصوت العربي"), voiceMenu("en", "الصوت الإنجليزي"),

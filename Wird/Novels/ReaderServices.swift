@@ -568,8 +568,10 @@ enum TextSearch {
                 let sp = ns.range(of: " ", options: .backwards, range: NSRange(location: NSMaxRange(m), length: e0 - NSMaxRange(m)))
                 if sp.location != NSNotFound, sp.location > NSMaxRange(m) { e0 = sp.location }
             }
-            let pre = ns.rangeOfComposedCharacterSequences(for: NSRange(location: s0, length: m.location - s0))
-            let post = ns.rangeOfComposedCharacterSequences(for: NSRange(location: NSMaxRange(m), length: e0 - NSMaxRange(m)))
+            // (asked about nothing, it answers with the letter there: a result at a line's start began with its first letter twice)
+            let none = NSRange(location: 0, length: 0)
+            let pre = m.location > s0 ? ns.rangeOfComposedCharacterSequences(for: NSRange(location: s0, length: m.location - s0)) : none
+            let post = e0 > NSMaxRange(m) ? ns.rangeOfComposedCharacterSequences(for: NSRange(location: NSMaxRange(m), length: e0 - NSMaxRange(m))) : none
             out.append(SearchHit(chapter: chapter, para: para, nth: out.count,
                                  before: (s0 > 0 ? "…" : "") + (pre.length > 0 ? ns.substring(with: pre) : ""),
                                  match: ns.substring(with: m),

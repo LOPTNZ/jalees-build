@@ -45,7 +45,10 @@ def _resolve(host, *a, **k):
         ip = state().get('ip')
         if not ip or state().get('ip_for') != host:
             q = urllib.request.Request(f'https://dns.google/resolve?name={host}&type=A', headers={'accept': 'application/dns-json'})
-            ip = [x['data'] for x in json.load(urllib.request.urlopen(q, timeout=15)).get('Answer', []) if x['type'] == 1][0]
+            ips = [x['data'] for x in json.load(urllib.request.urlopen(q, timeout=15)).get('Answer', []) if x['type'] == 1]
+            if not ips:
+                raise socket.gaierror('the tunnel has no address yet')
+            ip = ips[0]
             keep(ip=ip, ip_for=host)
         host = ip
     return _named(host, *a, **k)

@@ -605,6 +605,12 @@ final class FlowTests: XCTestCase {
                 shot("ui65b-rules-list")
                 // 2.6.2: each rule is one line («اخر ← زمرد») that opens to edit; a lone rule opens by itself
                 let delete = buttonStarting("حذف القاعدة")
+                // (the panel is half a screen: an open rule's last line is under its edge)
+                if !delete.waitForExistence(timeout: 2), app.textFields.matching(NSPredicate(format: "value == %@", "زمرد")).firstMatch.exists {
+                    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+                    from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+                    sleep(1)
+                }
                 if !delete.waitForExistence(timeout: 2) {
                     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "زمرد")).firstMatch
                     XCTAssertTrue(row.waitForExistence(timeout: 3), "the new rule is not a line in the list (newest first)")
@@ -1075,6 +1081,11 @@ final class FlowTests: XCTestCase {
         let anyCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "nb-book-")).firstMatch
         guard anyCard.waitForExistence(timeout: 5) else { XCTFail("no shelf of notebooks on the home"); return }
         reveal(anyCard)
+        // (a swipe can carry the shelf half under the clock, where a drag along it moves nothing)
+        if anyCard.frame.minY < 110 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+            sleep(1)
+        }
         shot("ui101-notebook-shelf")
         let lotm = app.buttons.matching(NSPredicate(format: "identifier == %@", "nb-book-cc9bfeteov4")).firstMatch
         dragRow(until: lotm, y: anyCard.frame.midY / max(1, app.frame.height), tries: 10)

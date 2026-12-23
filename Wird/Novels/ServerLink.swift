@@ -58,6 +58,14 @@ enum ServerLink {
         }
     }
 
+    /// A plain GET of the server's, with its token, for a download the system does by itself (PackDownload).
+    static func plain(_ path: String) -> URLRequest? {
+        guard isOn, let u = URL(string: url + path) else { return nil }
+        var r = URLRequest(url: u)
+        r.setValue(token, forHTTPHeaderField: "x-jalees-token")
+        return r
+    }
+
     static func request(_ path: String, method: String = "GET", body: Data? = nil, timeout: Double = 30) async throws -> Data {
         guard isOn, let u = URL(string: url + path) else { throw Failure.off }
         var r = URLRequest(url: u, timeoutInterval: timeout)

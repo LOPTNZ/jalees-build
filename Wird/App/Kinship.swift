@@ -29,7 +29,11 @@ struct KinGraph: Hashable {
     func parents(of id: String) -> [String] { unions.filter { $0.kids.contains(id) }.flatMap(\.parents) }
     func kids(of id: String) -> [String] { unique(unions.filter { $0.parents.contains(id) }.flatMap(\.kids)) }
     func spouses(of id: String) -> [String] { couples.filter { $0.contains(id) }.compactMap { $0.first { $0 != id } } }
-    func siblings(of id: String) -> [String] { unique(unions.filter { $0.kids.contains(id) }.flatMap(\.kids)).filter { $0 != id } }
+    /// brothers and sisters, of both parents or of one (his father's children by another wife are his brothers too)
+    func siblings(of id: String) -> [String] {
+        let up = Set(parents(of: id))
+        return unique(unions.filter { $0.kids.contains(id) || !up.isDisjoint(with: $0.parents) }.flatMap(\.kids)).filter { $0 != id && !up.contains($0) }
+    }
 
     // MARK: from what he wrote
 
@@ -368,14 +372,14 @@ struct KinLayout {
         return out
     }
 
-    /// where the children of a marriage hang from: between the two when they stand side by side, else under the one further out
-    private static func anchor(_ u: KinGraph.Union, _ x: [String: CGFloat], _ g: KinGraph, _ m: Metrics) -> CGFloat? {
-        let ps = u.parents.compactMap { x[$0] }
-        guard let a = ps.first else { return nil }
-        guard ps.count > 1 else { return a }
-        if abs(ps[0] - ps[1]) < m.w + m.near + 1 { return (ps[0] + ps[1]) / 2 }
+    /// where the children of a marriage hang from, and whose place that is: between the two when they stand side by side,
+    /// else under the one further out
+    private static func anchor(_ u: KinGraph.Union, _ x: [String: CGFloat], _ g: KinGraph, _ m: Metrics) -> (x: CGFloat, by: [String])? {
+        guard let p = u.parents.first, let a = x[p] else { return nil }
+        guard u.parents.count > 1, let b = x[u.parents[1]] else { return (a, [p]) }
+        if abs(a - b) < m.w + m.near + 1 { return ((a + b) / 2, u.parents) }
         // the one with a single marriage is the children's own mother (or father)
-        return g.spouses(of: u.parents[0]).count > g.spouses(of: u.parents[1]).count ? ps[1] : ps[0]
+        return g.spouses(of: p).count > g.spouses(of: u.parents[1]).count ? (b, [u.parents[1]]) : (a, [p])
     }
 
     private static func place(_ rows: inout [[Cluster]], _ g: KinGraph, _ m: Metrics) {
@@ -388,32 +392,38 @@ struct KinLayout {
             }
             for i in rows[l].indices { rows[l][i].x -= (x - m.far) / 2 }
         }
-        /// `near`: how much each child is also drawn to its own parents, not only the group of them (else a brother pushed
-        /// aside once stays out there with his whole branch)
-        func pull(_ l: Int, up: Bool, near: CGFloat) {
+        // Least squares, row by row until it rests: a family's children stand with their middle under their parents (1), and
+        // each of them is drawn a little towards that place too (0.12), so nobody pushed aside stays out there with his
+        // whole branch. (Moving each row to where it wished instead never came to rest, and slid further out every time.)
+        let whole: CGFloat = 1, each: CGFloat = 0.12
+        func settle(_ l: Int) {
             let x = xs(rows, m)
             var want: [(CGFloat, CGFloat)] = []
             for c in rows[l] {
-                var d: [CGFloat] = []
+                var pull: CGFloat = 0, weight: CGFloat = 0
                 for u in g.unions {
+                    guard let a = anchor(u, x, g, m) else { continue }
                     let kids = u.kids.compactMap { x[$0] }
-                    guard let a = anchor(u, x, g, m), let lo = kids.min(), let hi = kids.max() else { continue }
-                    let off = (lo + hi) / 2 - a
-                    if up { if u.parents.contains(where: c.ids.contains) { d.append(off) } }
-                    else { for k in u.kids where c.ids.contains(k) { d.append(-off * (1 - near) + (a - (x[k] ?? a)) * near) } }
+                    guard !kids.isEmpty else { continue }
+                    let middle = kids.reduce(0, +) / CGFloat(kids.count), mine = u.kids.filter(c.ids.contains)
+                    if !mine.isEmpty {
+                        let part = CGFloat(mine.count) / CGFloat(kids.count)
+                        pull += whole * part * (a.x - middle); weight += whole * part * part
+                        for k in mine { pull += each * (a.x - (x[k] ?? a.x)); weight += each }
+                    }
+                    if a.by.contains(where: c.ids.contains) {
+                        pull += whole * (middle - a.x); weight += whole
+                        for v in kids { pull += each * (v - a.x); weight += each }
+                    }
                 }
-                want.append(d.isEmpty ? (c.x, 0.02) : (c.x + d.reduce(0, +) / CGFloat(d.count), CGFloat(d.count)))
+                want.append(weight > 0 ? (c.x + pull / weight, weight) : (c.x, 0.02))
             }
             let half = rows[l].map { (CGFloat($0.ids.count) * (m.w + m.near) - m.near) / 2 }
             let to = spread(want, rows[l].indices.map { $0 == 0 ? 0 : half[$0 - 1] + half[$0] + m.far })
             for i in rows[l].indices { rows[l][i].x = to[i] }
         }
         guard rows.count > 1 else { return }
-        for i in 0..<80 {
-            let near = max(0, 0.6 - CGFloat(i) / 80)
-            for l in rows.indices.dropFirst() { pull(l, up: false, near: near) }
-            for l in rows.indices.dropLast().reversed() { pull(l, up: true, near: near) }
-        }
+        for _ in 0..<40 { for l in Array(rows.indices) + rows.indices.reversed() { settle(l) } }
     }
 
     /// The nearest places to the wanted ones that keep the order and the distances (least squares: pool the ones in each other's way).
@@ -443,7 +453,7 @@ struct KinLayout {
         struct Bar { var u: Int; var row: Int; var from: CGFloat?; var lo: CGFloat; var hi: CGFloat; var track = 0 }
         var bars: [Bar] = []
         for (i, u) in g.unions.enumerated() {
-            let kids = u.kids.compactMap { x[$0] }, a = Self.anchor(u, x, g, m)
+            let kids = u.kids.compactMap { x[$0] }, a = Self.anchor(u, x, g, m)?.x
             guard let row = u.kids.compactMap({ g.gen[$0] }).min(), !kids.isEmpty else { continue }
             let all = kids + (a.map { [$0] } ?? [])
             bars.append(Bar(u: i, row: row, from: a, lo: all.min()!, hi: all.max()!))

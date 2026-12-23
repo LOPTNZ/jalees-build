@@ -156,7 +156,8 @@ enum GeminiVoice {
     static let models = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview",
                          "gemini-2.5-pro-preview-tts", "gemini-2.5-flash-preview-tts"]
     /// The text models that write the diacritics in.
-    static let textModels = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+    /// (tried on 2026-12-23 on lines with passives, women spoken to and Chinese names: 3.1 lite right in 2.6 s, hydrogen in 9)
+    static let textModels = ["gemini-3.1-flash-lite", "gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"]
     /// The text models that translate and proofread, the best first; each free with a key, with a daily allowance of its own
     /// (the server's list is the same: server/translate.js).
     static let writers = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
@@ -315,21 +316,25 @@ enum GeminiVoice {
 
     /// The same sentences with full diacritics, written by Gemini's text model (kept on the phone like the audio).
     /// A sentence that came back with other words than it had is kept as it was.
-    static func diacritize(_ lines: [String]) async throws -> [String] {
+    /// The novel's names are said its way (Says): the ones known go with the question, new ones are learnt from the answer.
+    static func diacritize(_ lines: [String], novel: Int = 0) async throws -> [String] {
         guard hasKey, !badKey else { throw Failure.noKey }
-        let id = hash("tashkeel\n" + lines.joined(separator: "\n"))
+        let known = Says.within(novel == 0 ? [] : Says.list(novel), lines.joined(separator: "\n"))
+        let said = { (l: [String], n: [Say]) in l.map { Says.apply($0, n) } }
+        let id = hash("tashkeel 2\n" + lines.joined(separator: "\n"))
         let f = cacheDir().appendingPathComponent(id + ".json")
-        if let d = try? Data(contentsOf: f), let a = try? JSONDecoder().decode([String].self, from: d), a.count == lines.count { return a }
+        if let d = try? Data(contentsOf: f), let a = try? JSONDecoder().decode([String].self, from: d), a.count == lines.count { return said(a, known) }
         let list = entries
         for m in textModels {
             for e in list where usable(e.id, m) {
                 let rk = e.id + "|" + m
                 if let r = resting[rk], r > Date() { continue }
-                switch await Speech.diacritize(model: m, lines: lines, key: e.key) {
-                case .lines(let out):
+                switch await Speech.diacritize(model: m, lines: lines, known: known, key: e.key) {
+                case .lines(let out, let names):
                     let fixed = zip(lines, out).map { o, n in Speech.bare(o) == Speech.bare(n) ? n : o }
                     if let d = try? JSONEncoder().encode(fixed) { try? d.write(to: f) }
-                    return fixed
+                    Says.learn(novel, names)
+                    return said(fixed, novel == 0 ? names : Says.within(Says.list(novel), lines.joined(separator: "\n")))
                 case .daily: markOut(e.id, m, until: nextReset())
                 case .unsupported: for x in list { markOut(x.id, m, until: nextReset()) }
                 case .minute(let s): resting[rk] = Date().addingTimeInterval(min(90, max(5, s)))
@@ -421,10 +426,10 @@ enum GeminiKeyRotation {
 /// The requests themselves, away from the main thread.
 enum Speech {
     enum Answer { case audio(Data, Double), daily, minute(Double), unsupported, badKey, offline, failed(String) }
-    enum TextAnswer { case lines([String]), daily, minute(Double), unsupported, badKey, offline, failed(String) }
+    enum TextAnswer { case lines([String], [Say]), daily, minute(Double), unsupported, badKey, offline, failed(String) }
 
     private static let base = "https://generativelanguage.googleapis.com/v1beta/"
-    static let style = "Calm, clear audiobook narrator. Read the text exactly as written, word for word. For Arabic, use correct Modern Standard Arabic pronunciation with proper case endings (i'rab)."
+    static let style = "Professional audiobook narrator telling a story: natural, lively pace a little quicker than usual, the tone following the dialogue and the tension, short pauses between sentences. Read the text exactly as written, word for word. For Arabic, use correct Modern Standard Arabic and pronounce the diacritics exactly as they are written, names included."
 
     static func request(model: String, text: String, voice: String, key: String) async -> Answer {
         // the Interactions API (the current one), then generateContent for models that only answer there
@@ -459,28 +464,33 @@ enum Speech {
         }
     }
 
-    static func diacritize(model: String, lines: [String], key: String) async -> TextAnswer {
+    static func diacritize(model: String, lines: [String], known: [Say], key: String) async -> TextAnswer {
         guard let arr = try? JSONSerialization.data(withJSONObject: lines), let list = String(data: arr, encoding: .utf8) else { return .failed("json") }
+        let names = known.isEmpty ? "" : "\nهذه الأسماء شُكّلت من قبل، فاكتبها كما هي: " + known.prefix(80).map(\.say).joined(separator: "، ")
         let prompt = """
-        شكّل كل نص في المصفوفة التالية تشكيلًا كاملًا صحيحًا بالعربية الفصحى، مع علامات الإعراب في أواخر الكلمات، كما يقرؤه قارئ متقن.
-        لا تغيّر أي حرف ولا كلمة ولا ترتيب ولا علامة ترقيم، ولا تضف شيئًا ولا تحذف شيئًا. النصوص غير العربية تبقى كما هي.
-        أعد مصفوفة JSON من النصوص المشكولة، بنفس العدد ونفس الترتيب.
+        شكّل كل نص في المصفوفة التالية تشكيلًا كاملًا صحيحًا بالعربية الفصحى مع علامات الإعراب في أواخر الكلمات، كما يقرؤه راوٍ متقن. افهم الجملة أولًا: من الفاعل ومن المفعول، والفعل معلوم أم مجهول، والمخاطب رجل أم امرأة، ثم شكّل.
+        الأسماء الأجنبية (أشخاص وأماكن وتقنيات بلغتها) تُشكّل كما تُنطق في لغتها، ساكنة الآخر لا يدخلها الإعراب، وبالشكل نفسه في كل مرة.
+        لا تغيّر حرفًا ولا كلمة ولا ترتيبًا ولا علامة ترقيم، ولا تضف ولا تحذف. النص غير العربي يبقى كما هو.\(names)
+        أعد lines: النصوص المشكولة بالعدد والترتيب نفسيهما، وnames: كل اسم أجنبي ورد فيها، n كما كُتب وv مشكولًا كما يُنطق.
 
         \(list)
         """
         let body: [String: Any] = [
             "contents": [["role": "user", "parts": [["text": prompt]]]],
             "generationConfig": ["temperature": 0, "responseMimeType": "application/json",
-                                 "responseSchema": ["type": "ARRAY", "items": ["type": "STRING"]]]
+                                 "responseSchema": ["type": "OBJECT", "required": ["lines", "names"], "properties": [
+                                    "lines": ["type": "ARRAY", "items": ["type": "STRING"]],
+                                    "names": ["type": "ARRAY", "items": ["type": "OBJECT", "required": ["n", "v"], "properties": ["n": ["type": "STRING"], "v": ["type": "STRING"]]]]
+                                 ]]]
         ]
         switch await post(base + "models/\(model):generateContent", body, key: key, timeout: 90) {
         case .ok(let json):
             let parts = (((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]]) ?? []
             let text = parts.compactMap { $0["text"] as? String }.joined()
-            guard let d = text.data(using: .utf8), let out = try? JSONSerialization.jsonObject(with: d) as? [String], out.count == lines.count else {
+            guard let d = text.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let out = o["lines"] as? [String], out.count == lines.count else {
                 return .failed("bad answer")
             }
-            return .lines(out)
+            return .lines(out, (o["names"] as? [[String: Any]] ?? []).map { Say(name: ($0["n"] as? String ?? "").trimmingCharacters(in: .whitespaces), say: ($0["v"] as? String ?? "").trimmingCharacters(in: .whitespaces)) })
         case .status(let c, let r):
             switch classify(c, r) {
             case .daily: return .daily

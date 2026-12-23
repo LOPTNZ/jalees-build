@@ -1882,6 +1882,14 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         show(i, place: ["p": paragraph, "o": 0])
     }
 
+    /// how the novel's names are said by the reading voice; what was made with the old saying is made again
+    func openSays() {
+        let was = Says.list(novel.id)
+        let sheet = SaysPage(novel: novel.id, title: novel.title).environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)
+            .onDisappear { [weak self] in if let s = self, Says.list(s.novel.id) != was { ReadAloud.shared.saysChanged() } }
+        present(UIHostingController(rootView: sheet), animated: true)
+    }
+
     func openSearch() {
         closeOverlays()
         setChrome(false)

@@ -227,6 +227,6 @@ struct ReadAloudSettings: View {
 
 /// Keeps the sample playing after the button's work is done.
 @MainActor
-private enum SamplePlayer {
+enum SamplePlayer {
     static var player: AVAudioPlayer?
 }

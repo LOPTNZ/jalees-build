@@ -13,9 +13,9 @@ final class ServerArchiveTests: XCTestCase {
 
     func testDuration() {
         XCTAssertEqual(ArchiveFormat.duration(20), "أقل من دقيقة")
-        XCTAssertEqual(ArchiveFormat.duration(600), "10 دقيقة")
-        XCTAssertEqual(ArchiveFormat.duration(7200), "2 ساعة")
-        XCTAssertEqual(ArchiveFormat.duration(3 * 86_400), "3 يوم")
+        XCTAssertEqual(ArchiveFormat.duration(600), "10 دقائق")
+        XCTAssertEqual(ArchiveFormat.duration(7200), "ساعتان")
+        XCTAssertEqual(ArchiveFormat.duration(3 * 86_400), "3 أيام")
     }
 
     func testFractionAndPace() {

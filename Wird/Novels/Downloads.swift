@@ -66,7 +66,19 @@ final class Downloads: ObservableObject {
     }
 
     func add(_ ids: [Int]) {
-        let fresh = ids.filter { !waiting.contains($0) }
+        // many chapters of one novel: his server packs them and iOS brings them down, with Jalees closed too
+        let first = ids.first.flatMap { Novels.shared.chapter($0)?.novel }
+        if ids.count >= PackDownload.least, ServerFirst.usable, !ids.contains(where: anew.contains),
+           ids.allSatisfy({ id in Novels.shared.chapter(id)?.novel == first }) {
+            Task { if !(await PackDownload.shared.start(ids)) { queue(ids) } }
+            return
+        }
+        queue(ids)
+    }
+
+    /// One after another, here.
+    func queue(_ ids: [Int]) {
+        let fresh = ids.filter { !waiting.contains($0) && !PackDownload.shared.coming($0) }
         guard !fresh.isEmpty else { return }
         if waiting.isEmpty { begin() }
         failed.removeAll { fresh.contains($0) }
@@ -105,6 +117,7 @@ final class Downloads: ObservableObject {
 
     /// Drops these chapters from the queue (a novel's page: only its own), or all of them.
     func cancel(_ ids: Set<Int>? = nil) {
+        PackDownload.shared.cancel(ids)
         waiting.removeAll { ids?.contains($0) ?? true }
         failed.removeAll { ids?.contains($0) ?? true }
         anew.formIntersection(waiting)
@@ -115,6 +128,7 @@ final class Downloads: ObservableObject {
 
     /// The queue left when Jalees was closed (or put away by the system): it goes on by itself.
     func restore() {
+        PackDownload.shared.restore()
         func ids(_ k: String) -> [Int] { (DB.shared.get(k) ?? "").split(separator: ",").compactMap { Int($0) } }
         let left = ids(Self.key)
         guard waiting.isEmpty, !left.isEmpty else { return }
@@ -230,11 +244,14 @@ struct DownloadLine: View {
     /// the bar of the whole run (the downloads tab)
     var bar = false
     @ObservedObject private var q = Downloads.shared
+    @ObservedObject private var packs = PackDownload.shared
 
     var body: some View {
+        let whole = packs.jobs.filter { j in only.map { o in j.ids.contains(where: o.contains) } ?? true }
         let left = only.map { o in q.waiting.filter(o.contains).count } ?? q.waiting.count
         let lost = only.map { o in q.failed.filter(o.contains) } ?? q.failed
         VStack(alignment: .leading, spacing: 8) {
+            ForEach(whole, id: \.novel) { j in pack(j) }
             if left > 0 {
                 HStack(spacing: 12) {
                     Image(systemName: q.paused ? "pause.circle.fill" : q.offline ? "wifi.slash" : "arrow.down.circle.fill").foregroundStyle(Color(look.primary))
@@ -263,8 +280,26 @@ struct DownloadLine: View {
         .buttonStyle(.borderless)
     }
 
+    /// a whole novel on its way as one file
+    private func pack(_ j: PackDownload.Job) -> some View {
+        let p = j.total > 0 ? min(1, j.bytes / j.total) : 0
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Image(systemName: "shippingbox.fill").foregroundStyle(Color(look.primary))
+                Text(verbatim: (only == nil ? j.title + " · " : "") + (j.state == "packing" ? "سيرفرك يجهّزها…".tr : j.state == "saving" ? "تنحفظ…".tr : "تنزل كاملة · {}".with(Words.pct(p))))
+                    .font(JFont.body(14, .medium)).foregroundStyle(Color(look.ink)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+                Button("ألغِ") { packs.cancel(Set(j.ids)) }.font(JFont.body(14)).foregroundStyle(Color(look.ink2))
+            }
+            if j.state == "coming" { ProgressView(value: p).tint(Color(look.primary)) }
+            Text("تقدر تطلع من جليس أو تقفل الجوال، وتكمل وحدها.").font(JFont.body(12.5)).foregroundStyle(Color(look.ink2))
+        }
+        .accessibilityIdentifier("dl-pack")
+    }
+
     /// Is there anything to show here?
     static func has(_ only: Set<Int>? = nil) -> Bool {
+        if PackDownload.shared.has(only) { return true }
         let q = Downloads.shared
         guard let o = only else { return !q.waiting.isEmpty || !q.failed.isEmpty }
         return q.waiting.contains(where: o.contains) || q.failed.contains(where: o.contains)

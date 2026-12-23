@@ -18,7 +18,8 @@ final class KinTests: XCTestCase {
     }
 
     /// Nobody over anybody, couples side by side, children under their own parents.
-    private func check(_ g: KinGraph, file: StaticString = #filePath, line: UInt = #line) {
+    /// `sane`: what he wrote does not contradict itself (thrown together at random, a father can be his son's grandson)
+    private func check(_ g: KinGraph, sane: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
         let m = KinLayout.Metrics(), l = KinLayout(g, m)
         XCTAssertEqual(Set(l.at.keys), Set(g.people), file: file, line: line)
         for (i, a) in g.people.enumerated() {
@@ -28,7 +29,7 @@ final class KinTests: XCTestCase {
             }
         }
         for p in l.at.values { XCTAssertGreaterThanOrEqual(p.x, m.w / 2); XCTAssertLessThanOrEqual(p.x, l.size.width - m.w / 2) }
-        for u in g.unions { for k in u.kids { for p in u.parents { XCTAssertLessThan(l.at[p]!.y, l.at[k]!.y, "\(p) over \(k)", file: file, line: line) } } }
+        if sane { for u in g.unions { for k in u.kids { for p in u.parents { XCTAssertLessThan(l.at[p]!.y, l.at[k]!.y, "\(p) over \(k)", file: file, line: line) } } } }
     }
 
     func testThreeOfOneFamily() {
@@ -54,7 +55,7 @@ final class KinTests: XCTestCase {
         // he stands between his wives, and no lines cross
         let at = KinLayout(g).at
         XCTAssertEqual((at["w1"]!.x - at["p"]!.x) * (at["w2"]!.x - at["p"]!.x) < 0, true)
-        XCTAssertLessThan(KinLayout(g).size.width, 9 * 100, "nobody is left far out")
+        XCTAssertLessThan(KinLayout(g).size.width, 640, "nobody is left far out")
         XCTAssertEqual((at["k1"]!.x + at["k2"]!.x) / 2, (at["s1"]!.x + at["h"]!.x) / 2, accuracy: 1)
     }
 
@@ -122,7 +123,7 @@ final class KinTests: XCTestCase {
             l.append(c("n\(i)", r(2) == 0 ? "m" : "f", rel))
         }
         let t = Date()
-        for g in families(l) { check(g) }
+        for g in families(l) { check(g, sane: false) }
         XCTAssertLessThan(Date().timeIntervalSince(t), 4)
     }
 }
