@@ -8,7 +8,7 @@ while ! mkdir /tmp/live-lock 2>/dev/null; do sleep 2; done; trap "rmdir /tmp/liv
 now=$(find Wird Shared WirdWidget WirdShare WirdTests WirdUITests -name '*.swift' | sort | shasum; shasum project.yml)
 if [ "$now" != "$(cat /tmp/live-gen 2>/dev/null)" ]; then xcodegen generate > /dev/null && printf '%s' "$now" > /tmp/live-gen; fi
 pkill -f /tmp/live-finger.sh 2>/dev/null; pkill -f "only-testing:WirdUITests/LiveDriver" 2>/dev/null; sleep 1
-xcodebuild test -project Wird.xcodeproj -scheme Wird -configuration Debug -destination "id=$DEV" -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+xcodebuild test -project Wird.xcodeproj -scheme Wird -configuration Debug -destination "id=$DEV" -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES \
   CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO "${only[@]}" > /tmp/live-unit.log 2>&1
 code=$?
 grep -E "error:|Test Case .*failed|Executed" /tmp/live-unit.log | sed -E "s/.*WirdTests\///" | sort -u | head -60

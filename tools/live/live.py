@@ -1,6 +1,6 @@
 """The live session from this computer (see server.py). The key is made on the first `start` and stays in ~/.ssh.
 
-  python tools/live/live.py start            push the app to the build repo and open a Mac (about 10 min)
+  python tools/live/live.py start [macos-26-intel]   push the app to the build repo and open a Mac (about 10 min)
   python tools/live/live.py up               wait for it; prints when the app is built and the simulator is on
   python tools/live/live.py sync             send the files changed since the last sync
   python tools/live/live.py run '<bash>'     run something there and print its output (follows long ones)
@@ -144,7 +144,8 @@ def main():
         r = subprocess.run(['bash', 'tools/push_build.sh'], cwd=ROOT, env=env, capture_output=True, text=True)
         print(r.stdout.strip()[-200:])
         time.sleep(3)
-        print(sh('gh', 'workflow', 'run', 'live.yml', '-R', REPO, '--ref', 'main').stderr)
+        mac = a[1] if len(a) > 1 else 'macos-26'
+        print(sh('gh', 'workflow', 'run', 'live.yml', '-R', REPO, '--ref', 'main', '-f', 'mac=' + mac).stderr)
         time.sleep(8)
         i = json.loads(sh('gh', 'run', 'list', '-R', REPO, '--workflow', 'live.yml', '-L', '1', '--json', 'databaseId').stdout)[0]['databaseId']
         keep(run=i, url='', files=changed())

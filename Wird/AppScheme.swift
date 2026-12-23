@@ -12,8 +12,7 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
             task.didFailWithError(URLError(.badURL))
             return
         }
-        var path = url.path
-        if path.isEmpty || path == "/" { path = "/index.html" }
+        let path = url.path
         var data: Data?
         var mime = "application/octet-stream"
         if path.hasPrefix("/img/") {

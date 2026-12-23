@@ -5,7 +5,9 @@ cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1
 R=LOPTNZ/jalees-build
 for n in $(seq 1 "${1:-8}"); do
-  python tools/live/live.py start | tail -1
+  # an Apple one and an Intel one in turn
+  M=macos-26; [ $((n % 2)) = 1 ] && M=${FIRST:-macos-26}
+  python tools/live/live.py start $M | tail -1
   ID=$(python -c "import json;print(json.load(open('build/live.json'))['run'])")
   for i in $(seq 1 60); do
     S=$(gh run view -R $R "$ID" --json status --jq .status 2>/dev/null)

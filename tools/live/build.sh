@@ -7,7 +7,7 @@ while ! mkdir /tmp/live-lock 2>/dev/null; do sleep 2; done; trap "rmdir /tmp/liv
 # a file added or taken away changes the project; an edited one does not
 now=$(find Wird Shared WirdWidget WirdShare WirdTests WirdUITests -name '*.swift' | sort | shasum; shasum project.yml)
 if [ "$now" != "$(cat /tmp/live-gen 2>/dev/null)" ]; then xcodegen generate > /dev/null && printf '%s' "$now" > /tmp/live-gen; fi
-FLAGS=(-project Wird.xcodeproj -scheme Wird -configuration Debug -destination "id=$DEV" -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+FLAGS=(-project Wird.xcodeproj -scheme Wird -configuration Debug -destination "id=$DEV" -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES
   CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO)
 t0=$(date +%s)
 what=build; [ "${1:-}" = ui ] && what=build-for-testing

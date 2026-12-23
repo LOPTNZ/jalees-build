@@ -2,6 +2,10 @@ name: Live
 # A Mac kept open for a few hours so the app can be tried in the simulator by hand (tools/live), only when asked.
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: which Mac (an Intel one when no Apple one is free)
+        default: macos-26
 permissions:
   contents: read
 concurrency:
@@ -9,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   live:
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac || 'macos-26' }}
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
