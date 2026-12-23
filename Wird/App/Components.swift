@@ -435,6 +435,13 @@ struct ToastView: View {
     @Environment(\.look) private var L
     @State private var progress: CGFloat = 1
 
+    /// the accent as it is on the other look: the pill is the page's ink (dark on a light page, light on a dark one), and the
+    /// page's own accent could hardly be read on it
+    private var onPill: UIColor {
+        let a = Theme.accents[Library.shared.state.settings.accent] ?? Theme.accents["teal"]!
+        return UIColor(hex: (L.dark ? a.light : a.dark)[0])
+    }
+
     var body: some View {
         if let t = center.current {
             HStack(spacing: 12) {
@@ -442,7 +449,7 @@ struct ToastView: View {
                 Text(t.text).font(JFont.body(14.5, .medium)).foregroundStyle(t.achievement ? Color(hex: "#ffe6b0") : Color(L.bg)).lineLimit(2)
                 if t.undo {
                     Spacer(minLength: 0)
-                    Button("تراجع") { center.doUndo(t.id) }.font(JFont.body(14.5, .bold)).foregroundStyle(Color(L.primary.withAlphaComponent(1))).buttonStyle(.plain)
+                    Button("تراجع") { center.doUndo(t.id) }.font(JFont.body(14.5, .bold)).foregroundStyle(Color(onPill)).buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 18).frame(minHeight: 46)

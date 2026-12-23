@@ -186,7 +186,7 @@ struct NovelRemoveSheet: View {
             }
             .buttonStyle(JButtonStyle(look: L, danger: true))
             .accessibilityIdentifier("remove-confirm")
-            Text("تقدر تتراجع خلال ثواني من الرسالة اللي تطلع تحت.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
+            Text("تقدر تتراجع خلال ثواني من الرسالة اللي تطلع فوق.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
         }
         .onAppear {
             let id = novel.id
