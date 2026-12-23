@@ -1032,6 +1032,8 @@ final class Novels: ObservableObject {
         } catch {
             // a fresh copy was asked for and the site did not give it: the saved one stays as it is
             if refresh, stored(ch.id) != nil { throw error }
+            // a book's file moved or still in iCloud with no connection: the section as it was kept is read, without its newer look
+            if source == "epub", let t = stored(ch.id) { return t }
             // missing or broken on the main site: the same chapter from a backup source, when there is one (س63)
             if source != "epub", source != "archive", source != "sample", !mirrors(ch.novel).isEmpty,
                let t = try? await textFromMirror(ch, novel: ch.novel) { return t }
