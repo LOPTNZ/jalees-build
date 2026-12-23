@@ -1,5 +1,6 @@
 name: Simulator check
-# Builds the app for the iOS Simulator, opens the screens listed in tools/sim/routes.txt and keeps a picture of each.
+# Builds the app for the iOS Simulator once, then, each on a Mac of its own: a picture of every screen in
+# tools/sim/routes.txt, the unit tests, and walks through the app on the iPhone and the iPad (tools/sim/part.sh).
 on:
   push:
     branches: [main]
@@ -8,23 +9,20 @@ on:
       mac:
         description: which Mac (an Intel one when no Apple one is free)
         default: macos-26
+      parts:
+        description: which parts
+        default: '["pictures","unit","walk-1","walk-2","walk-3","ipad"]'
 permissions:
   contents: read
 concurrency:
-  group: sim-${{ github.ref }}-${{ inputs.mac || 'macos-26' }}
+  group: sim-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  sim:
+  build:
     runs-on: ${{ inputs.mac || 'macos-26' }}
-    timeout-minutes: 190
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Runner
-        run: |
-          sw_vers | tr '\n' ' '; echo
-          xcodebuild -version | tr '\n' ' '; echo
-          ls /Applications | grep -i xcode | tr '\n' ' '; echo
-          xcrun simctl list runtimes | grep -i ios || true
       - name: Tools
         run: |
           # (ready made: brew makes it from source on an Intel Mac)
@@ -32,76 +30,37 @@ jobs:
           mkdir -p /tmp/bin && cd /tmp/bin
           curl -fsSL --retry 3 -o x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q x.zip && echo /tmp/bin/xcodegen/bin >> "$GITHUB_PATH" || brew install xcodegen
       - name: Generate project
-        run: xcodegen generate
+        run: xcodegen generate && xcodebuild -version
       - name: Build for the simulator
         run: |
           set -o pipefail
-          xcodebuild -project Wird.xcodeproj -scheme Wird -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+          xcodebuild build-for-testing -project Wird.xcodeproj -scheme Wird -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" \
-            OTHER_SWIFT_FLAGS='$(inherited) -continue-building-after-errors' \
-            build 2>&1 | tee build.log | grep -E "error:|error |BUILD (SUCCEEDED|FAILED)" || true
-          test -f build/Build/Products/Debug-iphonesimulator/Wird.app/Wird
-      - name: Open the screens and take pictures
-        # a commit named "… padonly" (PADONLY=1 bash tools/push_build.sh) builds and walks only the iPad
-        if: ${{ !contains(github.event.head_commit.message, 'padonly') }}
-        run: bash tools/sim/shots.sh
-      - name: A test server on a Tailscale-style address
-        if: ${{ !cancelled() }}
-        run: |
-          # the owner's server is plain http on 100.x (Tailscale): WirdTests/NetworkTests reaches this one from inside the app
-          sudo ifconfig lo0 alias 100.64.0.1 up || true
-          mkdir -p "$RUNNER_TEMP/srv" && printf '{"ok":true,"novels":0,"checking":false}' > "$RUNNER_TEMP/srv/health"
-          ( cd "$RUNNER_TEMP/srv" && nohup python3 -m http.server 8790 --bind 100.64.0.1 > "$RUNNER_TEMP/srv.log" 2>&1 & )
-          sleep 1; curl -s -m 5 http://100.64.0.1:8790/health || echo "test server not reachable"
-      - name: Walk through the app (UI tests)
-        # a commit named "… quick" (QUICK=1 bash tools/push_build.sh) stops after the pictures
-        if: ${{ !cancelled() && !contains(github.event.head_commit.message, 'quick') && !contains(github.event.head_commit.message, 'padonly') }}
-        timeout-minutes: 95
-        run: |
-          mkdir -p out-sim/ui
-          # a fresh install: the demo library, not what the pictures above changed
-          xcrun simctl uninstall Jalees13 com.abdullah.wird.reader || true
-          # the screen is recorded, so the animations can be looked at frame by frame (tools/sim/frames.swift)
-          xcrun simctl io Jalees13 recordVideo --codec=h264 --force walk.mp4 2> rec.log &
-          REC=$!
-          for i in $(seq 1 60); do grep -q "Recording started" rec.log && break; sleep 0.1; done
-          python3 -c 'import time; print(time.time())' > out-sim/rec-start
-          mkdir -p out-sim/ui/samples
-          # the app sampled every 30 s: a long freeze shows what its threads were doing
-          ( while true; do sleep 30; for pid in $(pgrep -f "Wird.app/Wird"); do sample "$pid" 1 -file "out-sim/ui/samples/$(date +%H%M%S)-$pid.txt" > /dev/null 2>&1; done; done ) &
-          SAMPLER=$!
-          TEST_RUNNER_SHOTS="$PWD/out-sim/ui" xcodebuild test -project Wird.xcodeproj -scheme Wird             -destination 'platform=iOS Simulator,name=Jalees13' -derivedDataPath build             ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=""             2>&1 | tee test.log | grep -E "error:|Test Case .*(passed|failed)|: error|XCTAssert|not found|TEST (SUCCEEDED|FAILED)" || true
-          kill -INT $REC 2>/dev/null; wait $REC 2>/dev/null || true
-          kill $SAMPLER 2>/dev/null || true
-          swift tools/sim/frames.swift walk.mp4 out-sim/rec-start out-sim/ui/marks.txt out-sim/frames || true
-          # what the sites' lists asked for during the walk (a list must not keep loading by itself)
-          xcrun simctl spawn Jalees13 log show --last 60m --predicate 'process == "Wird"' --style compact 2>/dev/null | grep -i "jalees browse" | tail -300 > out-sim/ui/browse.log || true
-          # a failed walk fails the run (it used to end green whatever the tests said)
-          if grep -qE "Test Case .*failed|\*\* TEST FAILED \*\*" test.log; then grep -E "error: -\[" test.log | head -20; echo "::error::the iPhone walks failed"; exit 1; fi
-      - name: Walk through on an iPad
-        if: ${{ !cancelled() && !contains(github.event.head_commit.message, 'quick') }}
-        timeout-minutes: 45
-        run: |
-          mkdir -p out-sim/ipad
-          RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and x['platform']=='iOS'];r.sort(key=lambda x:[int(p) for p in x['version'].split('.')]);print(r[-1]['identifier'])")
-          TYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;t=[x for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith('iPad Pro 11') or x['name'].startswith('iPad Air 11')];print(t[-1]['identifier'])")
-          echo "ipad: $TYPE on $RT"
-          xcrun simctl create JaleesPad "$TYPE" "$RT" || true
-          mkdir -p out-sim/ipad/samples
-          ( while true; do sleep 30; for pid in $(pgrep -f "Wird.app/Wird"); do sample "$pid" 1 -file "out-sim/ipad/samples/$(date +%H%M%S)-$pid.txt" > /dev/null 2>&1; done; done ) &
-          SAMPLER=$!
-          TEST_RUNNER_SHOTS="$PWD/out-sim/ipad" xcodebuild test -project Wird.xcodeproj -scheme Wird             -destination 'platform=iOS Simulator,name=JaleesPad' -derivedDataPath build             -only-testing:WirdUITests/FlowTests/test01Tabs -only-testing:WirdUITests/FlowTests/test03BookPage             -only-testing:WirdUITests/FlowTests/test05NotebookQuote -only-testing:WirdUITests/FlowTests/test10ReaderChapters             -only-testing:WirdUITests/FlowTests/test14BrowseSites -only-testing:WirdUITests/FlowTests/test20EnglishDevice -only-testing:WirdUITests/FlowTests/test23RulesBack -only-testing:WirdUITests/FlowTests/test24PadShell -only-testing:WirdUITests/FlowTests/test19ReaderNotebook -only-testing:WirdUITests/FlowTests/test40JourneyBrowsingTheLibrary             ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=""             2>&1 | tee test-ipad.log | grep -E "error:|Test Case .*(passed|failed)|: error|XCTAssert|not found|TEST (SUCCEEDED|FAILED)" || true
-          kill $SAMPLER 2>/dev/null || true
-          if grep -qE "Test Case .*failed|\*\* TEST FAILED \*\*" test-ipad.log; then grep -E "error: -\[" test-ipad.log | head -20; echo "::error::the iPad walks failed"; exit 1; fi
+            COMPILER_INDEX_STORE_ENABLE=NO OTHER_SWIFT_FLAGS='$(inherited) -continue-building-after-errors' \
+            2>&1 | tee build.log | grep -E "error:|error |BUILD (SUCCEEDED|FAILED)" | sort -u || true
+          test -f build/Build/Products/Debug-iphonesimulator/Wird.app/Wird && ls build/Build/Products/*.xctestrun
+          tar czf products.tgz build/Build/Products
+      - uses: actions/upload-artifact@v4
+        with: { name: products, path: products.tgz, retention-days: 1, compression-level: 0 }
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: sim
-          retention-days: 5
-          path: |
-            out-sim/
-            build.log
-            test.log
-            test-ipad.log
-            release.log
+        with: { name: build-log, path: build.log, retention-days: 5 }
+  part:
+    needs: build
+    runs-on: ${{ inputs.mac || 'macos-26' }}
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        # (a commit named "… quick" takes only the pictures, "… padonly" walks only the iPad)
+        part: ${{ fromJSON(contains(github.event.head_commit.message, 'quick') && '["pictures"]' || contains(github.event.head_commit.message, 'padonly') && '["ipad"]' || inputs.parts || '["pictures","unit","walk-1","walk-2","walk-3","ipad"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: products }
+      - name: ${{ matrix.part }}
+        run: tar xzf products.tgz && rm products.tgz && bash tools/sim/part.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'sim-${{ matrix.part }}', path: out-sim/, retention-days: 5 }
