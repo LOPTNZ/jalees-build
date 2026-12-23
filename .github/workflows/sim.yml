@@ -26,7 +26,11 @@ jobs:
           ls /Applications | grep -i xcode | tr '\n' ' '; echo
           xcrun simctl list runtimes | grep -i ios || true
       - name: Tools
-        run: which xcodegen || brew install xcodegen
+        run: |
+          # (ready made: brew makes it from source on an Intel Mac)
+          which xcodegen && exit 0
+          mkdir -p /tmp/bin && cd /tmp/bin
+          curl -fsSL --retry 3 -o x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q x.zip && echo /tmp/bin/xcodegen/bin >> "$GITHUB_PATH" || brew install xcodegen
       - name: Generate project
         run: xcodegen generate
       - name: Build for the simulator

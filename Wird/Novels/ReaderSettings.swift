@@ -210,6 +210,9 @@ enum Replacer {
         NotificationCenter.default.post(name: .replaceRulesChanged, object: scope)
     }
 
+    /// The rules were replaced from outside (a backup restored).
+    static func forget() { lock.lock(); cache = [:]; lock.unlock() }
+
     // MARK: matching loosely
 
     private static let marks = "[\\u064B-\\u065F\\u0670\\u0640]*"
@@ -416,6 +419,15 @@ final class ReaderSettings: ObservableObject {
         if let a = Int(DB.shared.get("reader.ahead") ?? "") { p.ahead = a }
         prefs = p
         fonts = (DB.shared.get("reader.fonts")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([UserFont].self, from: $0) } ?? []
+    }
+
+    /// What is kept was replaced from outside (a backup restored): taken up at once.
+    func reload() {
+        let x = ReaderSettings()
+        themes = x.themes
+        currentID = x.currentID
+        prefs = x.prefs
+        fonts = x.fonts
     }
 
     private func save() {

@@ -311,6 +311,8 @@ enum NovelShelf {
                 db.run("DELETE FROM comments WHERE chapter IN (SELECT id FROM chapters WHERE novel=?)", [n.id])
                 db.run("DELETE FROM commenters WHERE novel=?", [n.id])
                 db.run("DELETE FROM mirrors WHERE novel=?", [n.id])
+                db.run("DELETE FROM terms WHERE novel=?", [n.id])
+                db.run("DELETE FROM says WHERE novel=?", [n.id])
                 // its chapters and their texts go with it (ON DELETE CASCADE)
                 db.run("DELETE FROM novels WHERE id=?", [n.id])
             case .forgetFile:

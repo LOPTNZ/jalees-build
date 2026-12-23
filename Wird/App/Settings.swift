@@ -238,9 +238,9 @@ enum Backup {
         var ids: [String] = []
         for b in st.books {
             for i in [b.cover, b.raw.optStr("spine")].compactMap({ $0 }) where !i.isEmpty { ids.append(i) }
-            for c in b.chars { if let p = c.raw.optStr("photo"), !p.isEmpty { ids.append(p) } }
-            for q in b.items(.quote) { if let p = q.raw.optStr("img"), !p.isEmpty { ids.append(p) } }
+            ids += pictures(b)
         }
+        let more = BackupMore.export()
         let stateObj = st.json
         let novels = Novels.shared.exportAll()
         return await Task.detached(priority: .userInitiated) { () -> (Data, String)? in
@@ -251,9 +251,15 @@ enum Backup {
             }
             var out: [String: Any] = ["app": "jalees", "v": 3, "exported": Millis.now, "state": JSONValue.object(stateObj).any, "images": images]
             if !novels.isEmpty { out["novels"] = novels }
+            out["more"] = more
             guard let data = try? JSONSerialization.data(withJSONObject: out) else { return nil }
             return (data, "jalees-backup-\(Words.dkey(Millis.now)).json")
         }.value
+    }
+
+    /// The pictures in a book's notes: its characters' faces, and whatever was put in any other note.
+    private static func pictures(_ b: Book) -> [String] {
+        NoteKind.allCases.flatMap { k in b.raw.objs(k.listKey).compactMap { $0.optStr(k == .char ? "photo" : "img") } }.filter { !$0.isEmpty }
     }
 
     /// A picked file: a Jalees (or Wird) backup goes to the confirmation; anything else is refused.
@@ -262,7 +268,7 @@ enum Backup {
         defer { if ok { url.stopAccessingSecurityScopedResource() } }
         guard let d = try? Data(contentsOf: url), let o = JSONValue.parse(d)?.object,
               ["wird", "jalees"].contains(o.str("app")), o.obj("state")["books"]?.array != nil else {
-            ToastCenter.shared.show("الملف ما هو نسخة احتياطية من وِرد")
+            ToastCenter.shared.show("الملف ما هو نسخة احتياطية من جليس")
             return
         }
         Present.shared.open(.restore(BackupFile(data: o)))
@@ -277,6 +283,7 @@ enum Backup {
         if let nv = data["novels"]?.array, !nv.isEmpty {
             Novels.shared.importAll(nv.compactMap { $0.any as? [String: Any] })
         }
+        if let m = data["more"]?.any as? [String: Any] { BackupMore.restore(m) }
         for (id, v) in data.obj("images") {
             if case .string(let s) = v, s.hasPrefix("data:") { Store.shared.putImage(id, dataURL: s) }
         }
@@ -302,8 +309,7 @@ enum Backup {
         for b in lib.state.books {
             pictures.append(b.cover)
             pictures.append(b.raw.optStr("spine"))
-            for c in b.chars { pictures.append(c.raw.optStr("photo")) }
-            for q in b.items(.quote) { pictures.append(q.raw.optStr("img")) }
+            pictures += Self.pictures(b)
         }
         let old = lib.state
         SessionModel.shared.clear()

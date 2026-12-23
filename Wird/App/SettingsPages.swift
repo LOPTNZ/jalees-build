@@ -604,7 +604,7 @@ struct SettingsDataPage: View {
                 }
             }
 
-            JFormSection(title: "النسخ الاحتياطي", note: "بياناتك محفوظة في جوالك داخل التطبيق. صدّر نسخة احتياطية لتطبيق «الملفات» أول بأول، عشان لو حذفت التطبيق ترجعها.") {
+            JFormSection(title: "النسخ الاحتياطي", note: "بياناتك محفوظة في جوالك داخل التطبيق. صدّر نسخة احتياطية لتطبيق «الملفات» أول بأول، عشان لو حذفت التطبيق ترجعها. فيها مكتبتك ودفترك وصوره، ومكانك في كل رواية وسجلك، وشكل قارئك وقواعده وترجماتك. ما فيها الفصول المحمّلة، ولا مفاتيحك.") {
                 JButtonRow(icon: "square.and.arrow.up", hue: .green, title: exporting ? "جاري التجهيز…" : "تصدير نسخة احتياطية", busy: exporting) { exportBackup() }
                     .disabled(exporting)
                     .settingsAnchor("backup")
