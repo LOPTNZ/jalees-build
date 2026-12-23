@@ -176,7 +176,17 @@ extension String {
 // over SwiftUI's own for both string variables and literals.)
 
 extension Text {
-    init(_ s: String) { self.init(verbatim: Lang.tr(s)) }
+    init(_ s: String) { self.init(verbatim: Lang.rightToLeft(Lang.tr(s))) }
+}
+
+extension Lang {
+    /// An Arabic line that begins with a Latin word («Gemini يقرأ الروايات…») is laid out from the right all the same: the
+    /// system goes by the first letter, and put its words and its full stop in the wrong places. Only Latin: as it is.
+    static func rightToLeft(_ s: String) -> String {
+        guard !english, let f = s.unicodeScalars.first(where: { $0.properties.isAlphabetic }), f.value < 0x250,
+              s.unicodeScalars.contains(where: { (0x0620...0x064A).contains($0.value) }) else { return s }
+        return "\u{200F}" + s
+    }
 }
 
 extension Button where Label == Text {

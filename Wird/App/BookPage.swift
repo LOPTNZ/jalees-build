@@ -129,8 +129,8 @@ struct BookPage: View {
             guard c, !full else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !full { full = true } }
         }
-        // (in the light look the clock is black: it keeps its light strip over the dark cover colour)
-        .statusBarBackdrop(Color(L.bg), on: scrolled || !L.dark)
+        // (over the cover's colour the clock is white in the light look too: ClockInk)
+        .statusBarBackdrop(Color(L.bg), on: scrolled)
         .background(Color(L.bg).ignoresSafeArea())
     }
 

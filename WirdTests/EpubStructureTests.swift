@@ -7,6 +7,14 @@ import XCTest
 final class EpubStructureTests: XCTestCase {
     private let big: (String) -> Int = { _ in 5_000 }
 
+    /// The hidden page that reads the books starts slowly on a build machine just made (a minute, once): it is waited for
+    /// here, so each test is about the book and not about that machine.
+    override func setUp() async throws {
+        for _ in 0..<12 {
+            if (try? await SourceEngine.shared.run("epub", "chapter", html: "<body><p>س</p></body>", url: "wirdapp://app/epub/none/a.xhtml")) != nil { return }
+        }
+    }
+
     func testChaptersSplitAcrossSeveralFilesBecomeOneChapter() {
         let spine = ["T/a1.xhtml", "T/a2.xhtml", "T/a3.xhtml", "T/b1.xhtml", "T/b2.xhtml"]
         let toc = [EpubTocEntry(path: "T/a1.xhtml", frag: nil, title: "الأول"), EpubTocEntry(path: "T/b1.xhtml", frag: nil, title: "الثاني")]

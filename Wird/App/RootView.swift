@@ -9,9 +9,11 @@ final class Appearance: ObservableObject {
     @Published private(set) var look = JLook()
     private var systemDark = true
 
-    func update(systemDark: Bool? = nil) {
+    /// `settings`: the new ones, when they are being told of (the library still holds the old ones at that moment, so a look
+    /// chosen came only with the change after it)
+    func update(systemDark: Bool? = nil, settings: Settings? = nil) {
         if let d = systemDark { self.systemDark = d }
-        let s = Library.shared.state.settings
+        let s = settings ?? Library.shared.state.settings
         // light or dark by choice: the whole window follows, so system parts (keyboard, menus, sheets) match
         let style: UIUserInterfaceStyle = s.theme == "dark" ? .dark : s.theme == "light" ? .light : .unspecified
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
@@ -80,7 +82,8 @@ struct RootView: View {
         // «تابع القراءة» (QA 2.5 #23)
         .overlay(alignment: .top) { ToastView().padding(.top, 6) }
         .overlay(alignment: .bottom) { if router.group == .novels { SessionChip().padding(.bottom, pad ? 24 : 92) } }
-        .overlay { if splash { SplashView { splash = false }.environment(\.look, L) } }
+        .onChange(of: router.tab) { _ in ClockInk.shared.tell() }
+        .overlay { if splash { SplashView { splash = false; ClockInk.shared.splash = false }.environment(\.look, L) } }
         .modifier(SessionCover(look: L))
         .sheet(item: $present.modal, onDismiss: { present.dismissed() }) { m in
             Group {
@@ -115,7 +118,7 @@ struct RootView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Achievements.check(); Reminder.sync() }
         }
         .onChange(of: scheme) { appearance.update(systemDark: $0 == .dark) }
-        .onReceive(library.$state) { _ in appearance.update() }
+        .onReceive(library.$state) { s in appearance.update(settings: s.settings) }
         .fileImporter(isPresented: $backup.picking, allowedContentTypes: [.json, .data, .item]) { r in
             if case .success(let url) = r { Backup.open(url) }
         }
@@ -331,6 +334,9 @@ final class RootController: UIHostingController<AnyView> {
         super.init(rootView: AnyView(RootView().toggleStyle(JSwitchStyle())))
         view.backgroundColor = .black
     }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { ClockInk.shared.style }
+    override var childForStatusBarStyle: UIViewController? { nil }
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("no storyboard") }
 }

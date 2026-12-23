@@ -111,7 +111,7 @@ struct BookNotebookBody: View {
                 }
             }
             .overlay(alignment: .bottom) { if let p = picked { selectBar(p) } }
-            .statusBarBackdrop(Color(L.bg), on: scrolled || !L.dark)
+            .statusBarBackdrop(Color(L.bg), on: scrolled)
             .background(Color(L.bg).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
     }

@@ -38,6 +38,8 @@ if [ -z "${SHOTS_DEVICE:-}" ]; then
 fi
 while read -r name wait args; do
   [ -z "${name:-}" ] && continue
+  # (an Intel Mac draws a cold launch at half the speed: pictures came of the splash, or of the page before)
+  case "$wait" in [0-9]*) [ "$(uname -m)" = x86_64 ] && wait=$((wait * 9 / 5));; esac
   case "$name" in \#*) continue;; esac
   if [ -n "${SHOTS_DEVICE:-}" ]; then case "$name" in pad-*) ;; *) continue;; esac; else case "$name" in pad-*) continue;; esac; fi
   xcrun simctl terminate "$DEV" "$BID" > /dev/null 2>&1 || true

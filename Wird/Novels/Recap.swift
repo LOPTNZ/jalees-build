@@ -144,6 +144,9 @@ struct RecapSheet: View {
     }
     private func words(_ t: String, _ size: CGFloat = 16.5) -> some View {
         Text(verbatim: t).font(JFont.body(size)).foregroundStyle(Color(L.ink)).lineSpacing(7).fixedSize(horizontal: false, vertical: true)
+            // (Arabic words from the right, in an English Jalees too)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, SearchWords.hasArabic(t) ? .rightToLeft : .leftToRight)
     }
 
     @ViewBuilder private func telling(_ r: Recap) -> some View {

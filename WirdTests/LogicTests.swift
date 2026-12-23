@@ -38,6 +38,15 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(NovelAddSheet.site(of: "kolnovel.com/series/a")?.id, "kolnovel")
     }
 
+    /// An Arabic line that begins with a Latin word is still an Arabic line.
+    func testLatinFirst() {
+        XCTAssertEqual(Lang.rightToLeft("Gemini يقرأ الروايات."), "\u{200F}Gemini يقرأ الروايات.")
+        XCTAssertEqual(Lang.rightToLeft("«Gemini» يقرأ"), "\u{200F}«Gemini» يقرأ")
+        XCTAssertEqual(Lang.rightToLeft("يقرأ Gemini"), "يقرأ Gemini")
+        XCTAssertEqual(Lang.rightToLeft("Shadow Slave"), "Shadow Slave")
+        XCTAssertEqual(Lang.rightToLeft("12 فصلًا"), "12 فصلًا")
+    }
+
     /// Counts as Arabic says them, the hundreds too («100 فصل», not «100 فصلًا»).
     func testCounts() {
         let f = ["فصل واحد", "فصلان", "فصول", "فصلًا"]

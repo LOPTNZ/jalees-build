@@ -174,8 +174,9 @@ final class FlowTests: XCTestCase {
         shot("ui16-book-page-lower")
         // back: the edge swipe
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)))
-        sleep(1)
+        sleep(2)
         shot("ui17-back-to-library")
+        XCTAssertTrue(button("طريقة العرض").exists && button("طريقة العرض").isHittable, "the swipe from the edge goes back to the library")
     }
 
     /// A reading session: start from the library, let it run, end it and save it.
@@ -433,7 +434,8 @@ final class FlowTests: XCTestCase {
         shot("ui27-achievements")
         tap(button("أنقص"), "daily goal −", timeout: 2)
         app.swipeDown(); app.swipeDown(); app.swipeDown()
-        tap(button("الإحصائيات"), "stats")
+        // (its name inside «المجتمع», 2.7)
+        tap(button("إحصائياتي"), "stats")
         sleep(1)
         shot("ui28-stats")
         tap(button("30 يومًا"), "30 days")

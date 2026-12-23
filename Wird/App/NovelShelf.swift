@@ -38,7 +38,17 @@ struct ChapterPlace: Equatable {
     static func of(_ chapters: [ChapterRow], at index: Int) -> ChapterPlace? {
         guard chapters.indices.contains(index) else { return nil }
         let tail = chapters.filter(\.numbered).suffix(4).map(\.num)
-        return make(cur: chapters[index], index: index, count: chapters.count, lastNumbered: lastNumber(Array(tail)))
+        let last = own(lastNumber(Array(tail)), count: chapters.count) { top in chapters.compactMap { Double($0.num) }.filter { $0 <= top }.max() }
+        return make(cur: chapters[index], index: index, count: chapters.count, lastNumbered: last)
+    }
+
+    /// A few extras numbered far past the novel's own run (a site had 1 to 1018, then 3149 to 3152: the library said
+    /// «300/3152» of a thousand chapters): the run's own last number. `best(top)`: the greatest number up to that one. Only
+    /// for a long list whose run is nearly all of it; the first chapters and the latest of a novel stay as they are.
+    static func own(_ last: String?, count: Int, _ best: (Double) -> Double?) -> String? {
+        guard count >= 100, let l = last.flatMap(Double.init), l > Double(count) * 1.5,
+              let b = best(Double(count) * 1.1), b >= Double(count) * 0.95 else { return last }
+        return b == b.rounded() ? String(Int(b)) : String(b)
     }
 
     /// The last chapter's number, from the last few numbered chapters in reading order. A placeholder far past the one
@@ -165,7 +175,10 @@ enum NovelShelf {
             // the same last number as the reader's (ChapterPlace.of): the last few numbered chapters, a placeholder left out
             let tail = db.query("SELECT num FROM chapters WHERE novel=? AND num IS NOT NULL AND num != '' AND num != '0' ORDER BY idx DESC LIMIT 4",
                                 [novel]).map { $0.str("num") }.reversed()
-            let p = ChapterPlace.make(cur: ch, index: row.int("before"), count: count, lastNumbered: ChapterPlace.lastNumber(Array(tail)))
+            let last = ChapterPlace.own(ChapterPlace.lastNumber(Array(tail)), count: count) { top in
+                db.query("SELECT MAX(CAST(num AS REAL)) AS n FROM chapters WHERE novel=? AND CAST(num AS REAL) <= ?", [novel, top]).first?.dbl("n")
+            }
+            let p = ChapterPlace.make(cur: ch, index: row.int("before"), count: count, lastNumbered: last)
             out["cur"] = ch.idx
             out["curLabel"] = p.label
             out["curNum"] = p.num

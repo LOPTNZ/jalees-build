@@ -374,12 +374,12 @@ struct KinLayout {
 
     /// where the children of a marriage hang from, and whose place that is: between the two when they stand side by side,
     /// else under the one further out
-    private static func anchor(_ u: KinGraph.Union, _ x: [String: CGFloat], _ g: KinGraph, _ m: Metrics) -> (x: CGFloat, by: [String])? {
+    private static func anchor(_ u: KinGraph.Union, _ x: [String: CGFloat], _ wives: [String: Int], _ m: Metrics) -> (x: CGFloat, by: [String])? {
         guard let p = u.parents.first, let a = x[p] else { return nil }
         guard u.parents.count > 1, let b = x[u.parents[1]] else { return (a, [p]) }
         if abs(a - b) < m.w + m.near + 1 { return ((a + b) / 2, u.parents) }
         // the one with a single marriage is the children's own mother (or father)
-        return g.spouses(of: p).count > g.spouses(of: u.parents[1]).count ? (b, [u.parents[1]]) : (a, [p])
+        return (wives[p] ?? 0) > (wives[u.parents[1]] ?? 0) ? (b, [u.parents[1]]) : (a, [p])
     }
 
     private static func place(_ rows: inout [[Cluster]], _ g: KinGraph, _ m: Metrics) {
@@ -396,34 +396,45 @@ struct KinLayout {
         // each of them is drawn a little towards that place too (0.12), so nobody pushed aside stays out there with his
         // whole branch. (Moving each row to where it wished instead never came to rest, and slid further out every time.)
         let whole: CGFloat = 1, each: CGFloat = 0.12
-        func settle(_ l: Int) {
-            let x = xs(rows, m)
-            var want: [(CGFloat, CGFloat)] = []
-            for c in rows[l] {
-                var pull: CGFloat = 0, weight: CGFloat = 0
-                for u in g.unions {
-                    guard let a = anchor(u, x, g, m) else { continue }
-                    let kids = u.kids.compactMap { x[$0] }
-                    guard !kids.isEmpty else { continue }
-                    let middle = kids.reduce(0, +) / CGFloat(kids.count), mine = u.kids.filter(c.ids.contains)
-                    if !mine.isEmpty {
-                        let part = CGFloat(mine.count) / CGFloat(kids.count)
-                        pull += whole * part * (a.x - middle); weight += whole * part * part
-                        for k in mine { pull += each * (a.x - (x[k] ?? a.x)); weight += each }
-                    }
-                    if a.by.contains(where: c.ids.contains) {
-                        pull += whole * (middle - a.x); weight += whole
-                        for v in kids { pull += each * (v - a.x); weight += each }
-                    }
+        let seats = rows.map { r in Dictionary(r.enumerated().flatMap { i, c in c.ids.map { ($0, i) } }, uniquingKeysWith: { a, _ in a }) }
+        let wives = Dictionary(g.people.map { ($0, g.spouses(of: $0).count) }, uniquingKeysWith: { a, _ in a })
+        /// one row into its place; how far the one who moved most went
+        func settle(_ l: Int) -> CGFloat {
+            let x = xs(rows, m), seat = seats[l]
+            var pull = [CGFloat](repeating: 0, count: rows[l].count), weight = pull
+            for u in g.unions {
+                let mine = u.kids.compactMap { k in seat[k].map { (k, $0) } }
+                guard !mine.isEmpty || u.parents.contains(where: { seat[$0] != nil }), let a = anchor(u, x, wives, m) else { continue }
+                let kids = u.kids.compactMap { x[$0] }
+                guard !kids.isEmpty else { continue }
+                let middle = kids.reduce(0, +) / CGFloat(kids.count)
+                var many: [Int: Int] = [:]
+                for (k, c) in mine {
+                    many[c, default: 0] += 1
+                    pull[c] += each * (a.x - (x[k] ?? a.x)); weight[c] += each
                 }
-                want.append(weight > 0 ? (c.x + pull / weight, weight) : (c.x, 0.02))
+                for (c, n) in many {
+                    let part = CGFloat(n) / CGFloat(kids.count)
+                    pull[c] += whole * part * (a.x - middle); weight[c] += whole * part * part
+                }
+                for c in Set(a.by.compactMap { seat[$0] }) {
+                    pull[c] += whole * (middle - a.x); weight[c] += whole
+                    for v in kids { pull[c] += each * (v - a.x); weight[c] += each }
+                }
             }
+            let want: [(CGFloat, CGFloat)] = rows[l].indices.map { i in weight[i] > 0 ? (rows[l][i].x + pull[i] / weight[i], weight[i]) : (rows[l][i].x, 0.02) }
             let half = rows[l].map { (CGFloat($0.ids.count) * (m.w + m.near) - m.near) / 2 }
             let to = spread(want, rows[l].indices.map { $0 == 0 ? 0 : half[$0 - 1] + half[$0] + m.far })
-            for i in rows[l].indices { rows[l][i].x = to[i] }
+            var most: CGFloat = 0
+            for i in rows[l].indices { most = max(most, abs(rows[l][i].x - to[i])); rows[l][i].x = to[i] }
+            return most
         }
         guard rows.count > 1 else { return }
-        for _ in 0..<40 { for l in Array(rows.indices) + rows.indices.reversed() { settle(l) } }
+        for _ in 0..<40 {
+            var most: CGFloat = 0
+            for l in Array(rows.indices) + rows.indices.reversed() { most = max(most, settle(l)) }
+            if most < 0.05 { break }   // at rest
+        }
     }
 
     /// The nearest places to the wanted ones that keep the order and the distances (least squares: pool the ones in each other's way).
@@ -452,8 +463,9 @@ struct KinLayout {
         // each marriage's bar in its row's gap, on a track of its own when two would run over each other
         struct Bar { var u: Int; var row: Int; var from: CGFloat?; var lo: CGFloat; var hi: CGFloat; var track = 0 }
         var bars: [Bar] = []
+        let wives = Dictionary(g.people.map { ($0, g.spouses(of: $0).count) }, uniquingKeysWith: { a, _ in a })
         for (i, u) in g.unions.enumerated() {
-            let kids = u.kids.compactMap { x[$0] }, a = Self.anchor(u, x, g, m)?.x
+            let kids = u.kids.compactMap { x[$0] }, a = Self.anchor(u, x, wives, m)?.x
             guard let row = u.kids.compactMap({ g.gen[$0] }).min(), !kids.isEmpty else { continue }
             let all = kids + (a.map { [$0] } ?? [])
             bars.append(Bar(u: i, row: row, from: a, lo: all.min()!, hi: all.max()!))

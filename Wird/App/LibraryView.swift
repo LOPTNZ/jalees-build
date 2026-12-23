@@ -50,6 +50,9 @@ struct LibraryView: View {
         .background {
             if carousel { CarouselBand(books: books).ignoresSafeArea() } else { Color(L.bg).ignoresSafeArea() }
         }
+        .onAppear { ClockInk.shared.library = carousel }
+        .onChange(of: carousel) { c in ClockInk.shared.library = c }
+        .onDisappear { ClockInk.shared.library = false }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $sheet) { s in
             Group {

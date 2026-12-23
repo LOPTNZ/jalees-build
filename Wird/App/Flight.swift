@@ -640,11 +640,18 @@ private struct EdgeBack: UIViewRepresentable {
     func updateUIView(_ v: Hook, context: Context) {}
 
     final class Hook: UIView, UIGestureRecognizerDelegate {
-        private lazy var edge: UIScreenEdgePanGestureRecognizer = {
-            let g = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pan(_:)))
+        /// The system's edge swipe knows the screen's edges, not a window's: on the iPad, whose apps are windows, it never
+        /// began (the walks' pictures of 2026-12-23). There a plain pan is told from the rest by where it starts.
+        private let windowed = UIDevice.current.userInterfaceIdiom == .pad
+        private lazy var edge: UIPanGestureRecognizer = {
+            let g: UIPanGestureRecognizer = windowed ? UIPanGestureRecognizer(target: self, action: #selector(pan(_:))) : UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pan(_:)))
+            g.maximumNumberOfTouches = 1
             g.delegate = self
             return g
         }()
+        private static let margin: CGFloat = 26
+        /// how far from the edge a page goes back from this touch is
+        private func inset(_ x: CGFloat, _ w: UIView) -> CGFloat { Lang.english ? x : w.bounds.width - x }
 
         init() {
             super.init(frame: .zero)
@@ -656,20 +663,31 @@ private struct EdgeBack: UIViewRepresentable {
         override func willMove(toWindow w: UIWindow?) {
             super.willMove(toWindow: w)
             edge.view?.removeGestureRecognizer(edge)
-            edge.edges = Lang.english ? .left : .right
+            (edge as? UIScreenEdgePanGestureRecognizer)?.edges = Lang.english ? .left : .right
             w?.addGestureRecognizer(edge)
         }
 
         override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard g === edge else { return true }
+            if windowed {
+                guard let w = window else { return false }
+                let t = edge.translation(in: w), v = edge.velocity(in: w)
+                guard inset(edge.location(in: w).x - t.x, w) < Self.margin, abs(v.x) > abs(v.y), v.x * (Lang.english ? 1 : -1) > 0 else { return false }
+            }
             let l = BookLayer.shared
             return l.covering && !l.docked && l.tab == Router.shared.tab && window?.rootViewController?.presentedViewController == nil
+        }
+
+        /// (away from the edge the plain pan never sees the touch, so no list waits for it)
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool {
+            guard g === edge, windowed, let w = window else { return true }
+            return inset(t.location(in: w).x, w) < Self.margin && BookLayer.shared.covering
         }
 
         /// a list that scrolls sideways at the edge waits for it (away from the edge it fails at once)
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { g === edge && other is UIPanGestureRecognizer }
 
-        @MainActor @objc private func pan(_ g: UIScreenEdgePanGestureRecognizer) {
+        @MainActor @objc private func pan(_ g: UIPanGestureRecognizer) {
             guard let w = window else { return }
             let side: CGFloat = Lang.english ? 1 : -1
             let x = max(0, g.translation(in: w).x * side), p = 1 - x / (w.bounds.width * 0.9)

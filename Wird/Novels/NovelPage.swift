@@ -306,7 +306,7 @@ struct NovelPageView: View {
             if BookPage.twoParts(g.size.width) && inLibrary { twoColumns(g.size.width) } else { oneColumn }
         }
         .background(Color(L.bg).ignoresSafeArea())
-        .statusBarBackdrop(Color(L.bg), on: scrolled || !L.dark || !inLibrary)
+        .statusBarBackdrop(Color(L.bg), on: scrolled || !inLibrary)
         .overlay(alignment: .bottom) { if model.selecting { selectionBar } }
         .environment(\.layoutDirection, Lang.direction)
         .environment(\.locale, Lang.locale)
@@ -384,7 +384,7 @@ struct NovelPageView: View {
                 .background(PullToClose(bookID: model.bookID))
             }
             .scrollIndicators(.hidden)
-            .modifier(HeroAtTop(scrolled: $scrolled))
+            .modifier(HeroAtTop(scrolled: $scrolled, hero: inLibrary))
         }
     }
 

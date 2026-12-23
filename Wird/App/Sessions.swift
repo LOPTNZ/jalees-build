@@ -455,7 +455,7 @@ struct EndSessionSheet: View {
                 // (a tap under «حفظ» threw an evening away: asked first once there is something to lose)
                 Button { if s.elapsed > 180_000 { askDrop = true } else { s.discard() } } label: { Text("لا تحفظ الجلسة").frame(maxWidth: .infinity) }.buttonStyle(.plain).foregroundStyle(Color(L.ink2))
             }
-            .presentationDetents([.medium, .large])
+            // (as tall as what it holds: half of it stood empty under its buttons)
             .confirmationDialog("تترك جلسة {} بدون حفظ؟".with(Words.fmtMin(s.elapsed / 60_000)), isPresented: $askDrop, titleVisibility: .visible) {
                 Button("لا تحفظها", role: .destructive) { s.discard() }
                 Button("إلغاء", role: .cancel) {}

@@ -28,6 +28,12 @@ final class NovelShelfTests: XCTestCase {
         XCTAssertEqual(ChapterPlace.lastNumber(["1", "2", "3", "690"]), "690")
         XCTAssertEqual(ChapterPlace.lastNumber(["12", "13", "9999"]), "13")
         XCTAssertNil(ChapterPlace.lastNumber([]))
+        // a thousand chapters, then extras numbered past three thousand (نادي الروايات, 2026-12-23)
+        let run = { (top: Double) -> Double? in (Array(0...1018).map(Double.init) + [3149, 3150, 3151, 3152]).filter { $0 <= top }.max() }
+        XCTAssertEqual(ChapterPlace.own("3152", count: 1024, run), "1018")
+        XCTAssertEqual(ChapterPlace.own("1018", count: 1019, run), "1018")
+        XCTAssertEqual(ChapterPlace.own("690", count: 4, { _ in 3 }), "690")
+        XCTAssertEqual(ChapterPlace.own("2334", count: 300, { _ in 150 }), "2334", "the first ones and the latest: the latest is the novel's")
     }
 
     func testPillIsTheSitesNumber() {

@@ -496,7 +496,7 @@ struct SplashView: View {
                 Text("جَليس").font(JFont.display(58, .bold)).foregroundStyle(Color(L.primary))
                     .scaleEffect(shown || reduce ? 1 : 0.9).opacity(shown || reduce ? 1 : 0)
                     .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.25, 1.1, duration: 0.7), value: shown)
-                Text("وخيرُ جليسٍ في الزمانِ كتابُ").font(JFont.quote(21)).foregroundStyle(Color(L.ink).opacity(0.85))
+                Text("وخيرُ جليسٍ في الزمانِ كتابُ").font(JFont.quote(21)).multilineTextAlignment(.center).foregroundStyle(Color(L.ink).opacity(0.85))
                     .offset(y: shown || reduce ? 0 : 10).opacity(shown || reduce ? 1 : 0)
                     .animation(reduce ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.6).delay(0.35), value: shown)
                 Text("المتنبي").font(JFont.body(12)).foregroundStyle(Color(L.ink2))
@@ -605,14 +605,61 @@ struct JDayRow: View {
 /// clock). Told by the scroll view itself (iOS 18); before that the strip stays.
 struct HeroAtTop: ViewModifier {
     @Binding var scrolled: Bool
+    /// a cover's colour is really up there (a novel only looked at has none)
+    var hero = true
+    /// where the page was left: it comes back there from a page over it
+    @State private var down = false
+    @State private var id = UUID()
+    @Environment(\.flightTab) private var tab
+    @Environment(\.inBookLayer) private var layered
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content
-                .onAppear { scrolled = false }
-                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 6 } action: { _, s in scrolled = s }
+                .onAppear { scrolled = down; tell(down, hero) }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 6 } action: { _, s in down = s; scrolled = s; tell(s, hero) }
+                .onChange(of: hero) { h in tell(down, h) }
+                .onDisappear { ClockInk.shared.drop(id) }
         } else {
             content
         }
+    }
+
+    private func tell(_ s: Bool, _ h: Bool) {
+        guard let t = layered ? BookLayer.shared.tab : tab else { return }
+        ClockInk.shared.put(id, t, light: h && !s)
+    }
+}
+
+/// The clock's colour (2.7): white over a cover's colour, in the light look too, where it stayed black on the library's dark
+/// top until the system noticed; as the system has it everywhere else.
+@MainActor
+final class ClockInk {
+    static let shared = ClockInk()
+    private var pages: [(id: UUID, tab: Router.Tab, light: Bool)] = []
+    /// the library's covers are up, with their colour behind the clock
+    var library = false { didSet { tell() } }
+    /// the launch's own page is over everything
+    var splash = true { didSet { tell() } }
+    private var said = UIStatusBarStyle.default
+
+    var style: UIStatusBarStyle {
+        guard !splash else { return .default }
+        let t = Router.shared.tab
+        if let p = pages.last(where: { $0.tab == t }) { return p.light ? .lightContent : .default }
+        return t == .library && library ? .lightContent : .default
+    }
+
+    func put(_ id: UUID, _ tab: Router.Tab, light: Bool) {
+        if let i = pages.firstIndex(where: { $0.id == id }) { pages[i].light = light } else { pages.append((id, tab, light)) }
+        tell()
+    }
+    func drop(_ id: UUID) { pages.removeAll { $0.id == id }; tell() }
+
+    func tell() {
+        let s = style
+        guard s != said else { return }
+        said = s
+        NovelBridge.host?.setNeedsStatusBarAppearanceUpdate()
     }
 }
