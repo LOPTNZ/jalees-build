@@ -11,11 +11,11 @@ on:
         default: macos-26
       parts:
         description: which parts
-        default: '["pictures","unit","walk-1","walk-2","walk-3","ipad"]'
+        default: '["unit","pictures","walk-1","walk-2","walk-3","ipad"]'
 permissions:
   contents: read
 concurrency:
-  group: sim-${{ github.ref }}
+  group: sim-${{ github.ref }}-${{ inputs.mac || 'macos-26' }}-${{ inputs.parts || 'all' }}
   cancel-in-progress: true
 jobs:
   build:
@@ -56,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         # (a commit named "… quick" takes only the pictures, "… padonly" walks only the iPad)
-        part: ${{ fromJSON(contains(github.event.head_commit.message, 'quick') && '["pictures"]' || contains(github.event.head_commit.message, 'padonly') && '["ipad"]' || inputs.parts || '["pictures","unit","walk-1","walk-2","walk-3","ipad"]') }}
+        part: ${{ fromJSON(contains(github.event.head_commit.message, 'quick') && '["pictures"]' || contains(github.event.head_commit.message, 'padonly') && '["ipad"]' || inputs.parts || '["unit","pictures","walk-1","walk-2","walk-3","ipad"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

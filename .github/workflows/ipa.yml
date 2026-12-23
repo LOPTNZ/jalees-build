@@ -2,16 +2,24 @@ name: IPA
 # Builds the phone app (unsigned, two IPAs: clean and demo), only when asked.
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: which Mac (an Intel one when no Apple one is free)
+        default: macos-26
 permissions:
   contents: read
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        run: brew install xcodegen ldid
+        run: |
+          mkdir -p /tmp/bin && cd /tmp/bin
+          curl -fsSL --retry 3 -o x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q x.zip && echo /tmp/bin/xcodegen/bin >> "$GITHUB_PATH" || brew install xcodegen
+          brew install ldid
+          which ldid
       - name: Generate project
         run: xcodegen generate
       - name: Build (unsigned)
