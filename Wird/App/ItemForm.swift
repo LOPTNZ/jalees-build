@@ -224,7 +224,7 @@ struct ItemForm: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ScrollViewReader { proxy in ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     bookRow
                     switch m.kind {
@@ -241,7 +241,7 @@ struct ItemForm: View {
                     }
                     MoreFields(kind: m.kind, filled: filled)
                     if !m.err.isEmpty { Text(m.err).font(JFont.body(14)).foregroundStyle(Color(L.danger)) }
-                    Button { afterEditing { if m.save() { dismiss() } } } label: { Text("حفظ").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, primary: true))
+                    Button { afterEditing { if m.save() { dismiss() } else { refused += 1; Haptics.play("warn") } } } label: { Text("حفظ").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, primary: true))
                     if m.editing {
                         if !ref.inReader, let nv = m.x["nv"]?.object, let b = m.book, let n = b.novel {
                             Button { dismiss(); NovelBridge.openReader(novel: n.novelID, book: b.id, index: nil, chapter: nv.int("ch"), paragraph: nv.int("p")) } label: {
@@ -257,7 +257,13 @@ struct ItemForm: View {
                     }
                 }
                 .padding(18)
+                .id("top")
             }
+            // (every kind's own words are its first field)
+            .onChange(of: refused) { _ in
+                ToastCenter.shared.show(m.err)
+                withAnimation { proxy.scrollTo("top", anchor: .top) }
+            } }
             .scrollDismissesKeyboard(.interactively)
             .background(Color(L.surface).ignoresSafeArea())
             .navigationTitle((m.editing ? "تعديل " : "إضافة ") + m.kind.name)
@@ -267,7 +273,7 @@ struct ItemForm: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button { close() } label: { Image(systemName: "xmark") }.accessibilityLabel("إغلاق") }
-                ToolbarItem(placement: .confirmationAction) { Button { afterEditing { if m.save() { dismiss() } } } label: { Image(systemName: "checkmark") }.accessibilityLabel("حفظ") }
+                ToolbarItem(placement: .confirmationAction) { Button { afterEditing { if m.save() { dismiss() } else { refused += 1; Haptics.play("warn") } } } label: { Image(systemName: "checkmark") }.accessibilityLabel("حفظ") }
             }
         }
         .tint(Color(L.primary))
@@ -313,6 +319,8 @@ struct ItemForm: View {
     }
 
     @State private var pendingOCR: UIImage?
+    /// a save that was refused: how many times
+    @State private var refused = 0
 
     private func close() { if m.dirty { askLeave = true; Haptics.play("warn") } else { m.discard(); dismiss() } }
 

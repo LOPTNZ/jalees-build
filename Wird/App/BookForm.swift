@@ -32,6 +32,8 @@ final class BookFormModel: ObservableObject {
     @Published var busy = false
     @Published var errs: [String] = []
     @Published var err = ""
+    /// the part of the form the refusal is about
+    var errAt = "details"
     @Published var newGenre = ""
     @Published var newCol = ""
     /// pictures made while the form is open (deleted if it closes without saving)
@@ -181,6 +183,7 @@ final class BookFormModel: ObservableObject {
     // MARK: saving (saveBookDraft)
 
     func save() -> Bool {
+        errAt = "details"
         var x = b
         x.title = x.title.trimmingCharacters(in: .whitespacesAndNewlines)
         x.author = x.author.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -194,6 +197,7 @@ final class BookFormModel: ObservableObject {
         x.vi = min(max(0, x.vi), max(0, x.volumes.count - 1))
         x.pos = max(0, x.pos.rounded())
         if x.status != .done && x.status != .want, let t = x.volumes[x.vi].total, x.pos > t {
+            errAt = "status"
             err = x.unit.time ? "الوقت اللي وصلت له أكبر من مدة الكتاب (\(Words.hm(t)))." : "رقم \(x.unit.name) أكبر من العدد الكلي (\(Int(t)))."
             return false
         }
@@ -202,7 +206,7 @@ final class BookFormModel: ObservableObject {
         x.start = start.map(Millis.ms)
         x.finish = finish.map(Millis.ms) ?? (x.status == .done ? Millis.now : nil)
         if x.status != .done { x.finish = nil }
-        if x.status == .done, let s = x.start, let f = x.finish, f < s { err = "تاريخ الانتهاء قبل تاريخ البدء."; return false }
+        if x.status == .done, let s = x.start, let f = x.finish, f < s { errAt = "status"; err = "تاريخ الانتهاء قبل تاريخ البدء."; return false }
         if x.status == .done { x.vi = max(0, x.volumes.count - 1); x.pos = x.volumes.last?.total ?? x.pos }
         if x.status == .want { x.pos = 0; x.vi = 0 }
         if x.status != .done && x.status != .dnf { x.rating = 0 }
@@ -267,12 +271,16 @@ struct BookFormView: View {
     @State private var crop: CropRequest?
     @State private var dims = false
     @State private var browse: BrowseRequest?
+    /// a save that was refused: how many times
+    @State private var refused = 0
+    /// the crop to open once the picture's sheet has closed
+    @State private var nextCrop: CropRequest?
 
     init(bookID: String?) { _m = StateObject(wrappedValue: BookFormModel(bookID: bookID)) }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ScrollViewReader { proxy in ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if !m.editing { searchSection }
                     imagesSection
@@ -281,10 +289,10 @@ struct BookFormView: View {
                         JSeg(options: [(BookFormat.physical, "ملموس"), (.ebook, "إلكتروني"), (.audio, "صوتي")],
                              value: Binding(get: { m.b.format }, set: { m.b.format = $0; m.formatSet = true; if $0 == .audio && m.b.audioBy.isEmpty { m.b.audioBy = "time" } }))
                     }
-                    group("التفاصيل") { details }
+                    group("التفاصيل") { details }.id("details")
                     group("التصنيفات") { genres }
                     group("المجموعات") { collections }
-                    group("الحالة") { status }
+                    group("الحالة") { status }.id("status")
                     if m.b.format == .physical { group("الشراء") { purchase } }
                     if m.b.format == .ebook || m.b.format == .audio {
                         group("المنصة") { field("المنصة (اختياري)", $m.b.platform, suggestions: Vocab.platforms) }
@@ -305,11 +313,16 @@ struct BookFormView: View {
                         .buttonStyle(.plain)
                     }
                     if !m.err.isEmpty { Text(m.err).font(JFont.body(14.5)).foregroundStyle(Color(L.danger)).id("err") }
-                    Button { afterEditing { if m.save() { dismiss() } } } label: { Text(m.editing ? "حفظ التعديلات" : "إضافة الكتاب").frame(maxWidth: .infinity) }
+                    Button { afterEditing { if m.save() { dismiss() } else { refused += 1; Haptics.play("warn") } } } label: { Text(m.editing ? "حفظ التعديلات" : "إضافة الكتاب").frame(maxWidth: .infinity) }
                         .buttonStyle(JButtonStyle(look: L, primary: true))
                 }
                 .padding(.horizontal, 18).padding(.vertical, 16)
             }
+            // what is missing is said where he is, and its place is brought to him (the ✓ is far from the words under the button)
+            .onChange(of: refused) { _ in
+                ToastCenter.shared.show(m.err)
+                withAnimation { proxy.scrollTo(m.errAt, anchor: .top) }
+            } }
             .scrollDismissesKeyboard(.interactively)
             .background(Color(L.surface).ignoresSafeArea())
             .navigationTitle(m.editing ? "تعديل الكتاب" : "إضافة كتاب")
@@ -322,7 +335,7 @@ struct BookFormView: View {
                     Button { close() } label: { Image(systemName: "xmark") }.accessibilityLabel("إغلاق")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { afterEditing { if m.save() { dismiss() } } } label: { Image(systemName: "checkmark") }.accessibilityLabel("حفظ").accessibilityIdentifier("form.save")
+                    Button { afterEditing { if m.save() { dismiss() } else { refused += 1; Haptics.play("warn") } } } label: { Image(systemName: "checkmark") }.accessibilityLabel("حفظ").accessibilityIdentifier("form.save")
                 }
             }
         }
@@ -349,10 +362,11 @@ struct BookFormView: View {
             m.askCoverPhoto = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { photo = PhotoTarget(kind: "cover") }
         }
-        .sheet(item: $photo) { t in
+        // (the crop opens once the sheet has gone: asked for by a timer while two sheets were closing, it was lost)
+        .sheet(item: $photo, onDismiss: { if let c = nextCrop { nextCrop = nil; crop = c } }) { t in
             ImageSource(target: t) { img in
+                if let i = img { nextCrop = CropRequest(image: i, kind: t.kind) }
                 photo = nil
-                if let i = img { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { crop = CropRequest(image: i, kind: t.kind) } }
             }
         }
         .fullScreenCover(item: $crop) { r in

@@ -28,10 +28,7 @@ jobs:
           export PATH="/tmp/bin:/tmp/bin/xcodegen/bin:$PATH"
           echo /tmp/bin >> "$GITHUB_PATH"; echo /tmp/bin/xcodegen/bin >> "$GITHUB_PATH"
           command -v cloudflared xcodegen || brew install cloudflared xcodegen > /tmp/brew.log 2>&1 || tail -5 /tmp/brew.log
-          nohup python3 tools/live/server.py 7777 > /tmp/server.log 2>&1 &
-          nohup cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:7777 > /tmp/tunnel.log 2>&1 &
-          for i in $(seq 1 60); do U=$(grep -oE "https://[a-z0-9-]+\.trycloudflare\.com" /tmp/tunnel.log | head -1); [ -n "$U" ] && break; sleep 1; done
-          test -n "$U" && mkdir -p out && echo "$U" > out/address.txt
+          bash tools/live/door.sh
       - uses: actions/upload-artifact@v4
         with: { name: address, path: out/address.txt, retention-days: 1 }
       - name: The simulator and the first build
