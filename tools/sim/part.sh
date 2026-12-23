@@ -38,8 +38,7 @@ mkdir -p "$OUT/samples"
 if [ "$PART" = unit ]; then
   # the owner's server is plain http on 100.x (Tailscale): WirdTests/NetworkTests reaches this one from inside the app
   sudo ifconfig lo0 alias 100.64.0.1 up || true
-  mkdir -p /tmp/srv && printf '{"ok":true,"novels":0,"checking":false}' > /tmp/srv/health
-  ( cd /tmp/srv && nohup python3 -m http.server 8790 --bind 100.64.0.1 > /tmp/srv.log 2>&1 & )
+  nohup python3 tools/sim/testserver.py 100.64.0.1 8790 > /tmp/srv.log 2>&1 &
   sleep 1; curl -s -m 5 http://100.64.0.1:8790/health || echo "test server not reachable"
 fi
 REC=
