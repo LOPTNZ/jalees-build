@@ -208,19 +208,6 @@ enum ServerFirst {
         }
     }
 
-    /// The server's card for a novel (counts, whether its EPUB is complete), or nil when it does not have it.
-    static func novelCard(_ url: String) async -> [String: Any]? {
-        guard usable, archived(url) else { return nil }
-        let q = url.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        do {
-            let d = try await ServerLink.request("/novel?url=" + q, timeout: 30)
-            return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
-        } catch {
-            failed(error, novel: url)
-            return nil
-        }
-    }
-
     // MARK: the archive as a catalogue
 
     struct Card: Identifiable, Equatable {

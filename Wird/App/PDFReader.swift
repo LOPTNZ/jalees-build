@@ -55,7 +55,7 @@ enum PDFBooks {
             NovelLibrary.setCover(b.id, img)
         }
         CarouselState.shared.focus(b.id)
-        Toaster.show("انضاف «\(title)»: \(doc.pageCount) صفحة")
+        Toaster.show("انضاف «\(title)»: " + Words.cnt(doc.pageCount, Unit.page.forms))
         open(b.id)
     }
 
@@ -84,11 +84,8 @@ final class PDFReaderViewController: UIViewController, UIGestureRecognizerDelega
     private let pageLabel = UILabel()
     private var scoped = false
     private var chrome = true
-    private var startPage = 0
-    private var sessionStart = Date()
-    private var active: Double = 0
-    private var lastTick = Date()
-    private var lastActivity = Date()
+    /// (pages are counted from the one it opened on, 1 for the first)
+    private lazy var reading = ReadingClock(book: bookID, novel: 0) { [bookID] in max(1, Int(Library.shared.state.book(bookID)?.pos ?? 1)) }
     private var clock: Timer?
     private var findAt: PDFSelection?
 
@@ -162,26 +159,34 @@ final class PDFReaderViewController: UIViewController, UIGestureRecognizerDelega
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         tap.delegate = self
         pdf.addGestureRecognizer(tap)
+        // moving over a page is reading it, not only turning to the next
+        let move = UIPanGestureRecognizer(target: self, action: #selector(moved))
+        move.delegate = self
+        move.cancelsTouchesInView = false
+        pdf.addGestureRecognizer(move)
         NotificationCenter.default.addObserver(self, selector: #selector(pageChanged), name: .PDFViewPageChanged, object: pdf)
+        NotificationCenter.default.addObserver(self, selector: #selector(wentAway), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.didBecomeActiveNotification, object: nil)
 
         // back to your page
         let b = Library.shared.state.book(bookID)
         let page = max(0, Int(b?.pos ?? 0) - 1)
-        startPage = page
+        _ = reading   // counted from here
         if let p = pdf.document?.page(at: page) { pdf.go(to: p) }
         Library.shared.changeBook(bookID) { x in
             x.opened = Millis.now
             if x.status == .want { x.status = .reading }
             if x.start == nil { x.start = Millis.now }
         }
-        clock = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+        clock = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.reading.tick(); self?.reading.keepScreenOn() }
+        reading.keepScreenOn()
         pageChanged()
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
     @objc private func tapped() {
-        lastActivity = Date()
+        reading.touch()
         chrome.toggle()
         UIView.animate(withDuration: 0.2) {
             self.top.alpha = self.chrome ? 1 : 0
@@ -190,36 +195,24 @@ final class PDFReaderViewController: UIViewController, UIGestureRecognizerDelega
         }
     }
 
+    @objc private func moved() { reading.touch() }
+
     @objc private func pageChanged() {
-        lastActivity = Date()
+        reading.touch()
         guard let d = pdf.document, let p = pdf.currentPage else { return }
         let i = d.index(for: p)
         pageLabel.text = "ص \(i + 1) / \(d.pageCount)".tr
         Library.shared.changeBook(bookID) { $0.pos = Double(i + 1) }
     }
 
-    /// Active reading time only: three minutes without a page or a touch stop the clock.
-    private func tick() {
-        let now = Date()
-        if now.timeIntervalSince(lastActivity) < 180 { active += now.timeIntervalSince(lastTick) }
-        lastTick = now
-    }
+    @objc private func wentAway() { reading.away() }
+    @objc private func cameBack() { reading.touch() }
 
     private func close() {
-        tick()
         clock?.invalidate()
-        let b = Library.shared.state.book(bookID)
-        let end = Int(b?.pos ?? 0)
-        let minutes = active / 60
-        if minutes >= 0.5, let b = b {
-            let s = Session(["id": .string(uid()), "bookId": .string(bookID), "start": .number(Millis.ms(sessionStart)),
-                             "minutes": .number((minutes * 10).rounded() / 10), "units": .number(Double(max(0, end - startPage - 1))),
-                             "unit": .string("page"), "vi": .number(0), "from": .number(Double(startPage + 1)), "to": .number(Double(end)),
-                             "read": .number(Double(b.readNo))])
-            Library.shared.change { $0.sessions.append(s) }
-            Toaster.show("جلسة قراءة: \(Int(minutes.rounded())) دقيقة · \(max(0, end - startPage - 1)) صفحة")
-        }
-        if let b = b { ProgressRules.after(bookID, prevVi: b.vi, prevStatus: b.status) }
+        UIApplication.shared.isIdleTimerDisabled = false
+        if let r = reading.finish() { Toaster.show(ReadingClock.line(r, pages: true)) }
+        if let b = Library.shared.state.book(bookID) { ProgressRules.after(bookID, prevVi: b.vi, prevStatus: b.status) }
         if scoped { url.stopAccessingSecurityScopedResource() }
         dismiss(animated: true)
     }
@@ -249,7 +242,7 @@ final class PDFReaderViewController: UIViewController, UIGestureRecognizerDelega
         a.addTextField { $0.keyboardType = .asciiCapableNumberPad }
         a.addAction(UIAlertAction(title: "إلغاء".tr, style: .cancel))
         a.addAction(UIAlertAction(title: "روح".tr, style: .default) { [weak self] _ in
-            guard let self = self, let t = a.textFields?.first?.text, let n = Int(t.filter(\.isNumber)), n >= 1, let p = d.page(at: min(n, d.pageCount) - 1) else { return }
+            guard let self = self, let t = a.textFields?.first?.text, let n = Int(Words.norm(t).filter(\.isNumber)), n >= 1, let p = d.page(at: min(n, d.pageCount) - 1) else { return }
             self.pdf.go(to: p)
         })
         present(a, animated: true)

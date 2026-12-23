@@ -29,9 +29,6 @@ struct ProgressTab: View {
                 .padding(.horizontal, 16).padding(.bottom, 110)
                 .readableColumn(820)
             }
-            .onReceive(NotificationCenter.default.publisher(for: .tabRetap)) { n in
-                if (n.object as? String) == "progress" { withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("top", anchor: .top) } }
-            }
             .onReceive(NotificationCenter.default.publisher(for: .progressShow)) { n in
                 // debug routes: "goals", "stats", or either with a section to scroll to ("goals:ach")
                 let parts = ((n.object as? String) ?? "goals").split(separator: ":").map(String.init)
@@ -89,7 +86,7 @@ private struct GoalsPage: View {
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
                     Small(text: "قراءة اليوم")
-                    H2(text: today >= Double(g.daily) ? "حققت هدف اليوم" : "باقي \(max(0, Int((Double(g.daily) - today).rounded(.up)))) دقيقة")
+                    H2(text: today >= Double(g.daily) ? "حققت هدف اليوم" : "باقي {}".with(Words.cnt(max(1, g.daily - Int(today)), Words.minutes)))
                     if st.cur > 0 {
                         HStack(spacing: 6) {
                             Image(systemName: "flame.fill")
@@ -145,14 +142,15 @@ private struct GoalRing: View {
                 Circle().trim(from: 0, to: p).stroke(Color(L.primary), style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
             }
             VStack(spacing: 0) {
-                Text("\(Int(today.rounded()))").font(JFont.display(15 * 1.9)).foregroundStyle(Color(L.ink))
+                // (whole minutes read: 23 and «8 left» of 30 did not add up)
+                Text("\(Int(today))").font(JFont.display(15 * 1.9)).foregroundStyle(Color(L.ink))
                 Text("من \(goal) د").font(JFont.body(15 * 0.8)).foregroundStyle(Color(L.ink2))
             }
         }
         .padding(5)
         .frame(width: 128, height: 128)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Int(today.rounded())) من \(goal) دقيقة")
+        .accessibilityLabel("\(Int(today)) من " + Words.cnt(goal, Words.minutes))
     }
 }
 
@@ -341,18 +339,19 @@ private struct StatsPage: View {
         let spP = s.speed(s.sessions, .page), spC = s.speed(s.sessions, .chapter)
         return [
             (tm > 0 ? Words.fmtMin(tm) : "0 د", "وقت القراءة"),
-            (Words.n0(s.unitsRead("page")), "صفحة"),
-            (Words.n0(s.unitsRead("chapter")), "فصل"),
-            ("\(s.finishedReads.count)", "قراءة مكتملة"),
-            (spP.map { Words.n0($0) } ?? "—", "صفحة في الساعة"),
-            (spC.map { Words.n0($0) } ?? "—", "فصل في الساعة"),
+            (Words.n0(s.unitsRead("page")), "صفحات"),
+            (Words.n0(s.unitsRead("chapter")), "فصول"),
+            ("\(s.finishedReads.count)", "قراءات مكتملة"),
+            (spP.map { Words.n0($0) } ?? "—", "صفحات في الساعة"),
+            (spC.map { Words.n0($0) } ?? "—", "فصول في الساعة"),
             (ns > 0 ? Words.fmtMin(tm / Double(ns)) : "—", "متوسط الجلسة"),
             (listen > 0 ? Words.fmtMin(listen) : "0 د", "استماع لكتب صوتية"),
             ("\(s.streak.best)", "أطول سلسلة أيام"),
-            ("\(s.countAll(.quote))", "اقتباس"),
-            ("\(s.countAll(.thought))", "فكرة"),
-            ("\(s.countAll(.word))", "كلمة"),
-            ("\(s.countAll(.char))", "شخصية"),
+            ("\(s.countAll(.quote))", "اقتباسات"),
+            ("\(s.countAll(.thought))", "أفكار"),
+            ("\(s.countAll(.info))", "معلومات"),
+            ("\(s.countAll(.word))", "كلمات"),
+            ("\(s.countAll(.char))", "شخصيات"),
         ]
     }
 
@@ -470,7 +469,7 @@ private struct YearWrap: View {
                 Spacer()
                 Text("حتى اليوم").font(JFont.body(15 * 0.87)).foregroundStyle(ink.opacity(0.75))
             }
-            Facts(items: [("\(reads.count)", "كتاب أنهيته"), (mins > 0 ? Words.fmtMin(mins) : "0 د", "قراءة واستماع"),
+            Facts(items: [("\(reads.count)", "كتب أنهيتها"), (mins > 0 ? Words.fmtMin(mins) : "0 د", "قراءة واستماع"),
                           (Words.n0(pages), "الصفحات"), (Words.n0(chs), "الفصول")], light: true)   // tiles: the kinds («464 page»: QA #49)
             let kv = rows(reads, ss)
             if !kv.isEmpty {
@@ -504,8 +503,7 @@ private struct YearWrap: View {
         var best: FinishedRead?
         for r in reads where r.rating > 0 { if best == nil || r.rating > best!.rating { best = r } }
         if let b = best {
-            let n = Int(b.rating.rounded())
-            out.append(("الأعلى تقييمًا", b.book.title + " " + String(repeating: "★", count: max(0, min(5, n))) + String(repeating: "☆", count: max(0, 5 - n))))
+            out.append(("الأعلى تقييمًا", b.book.title + " " + Words.starsOf5(b.rating)))
         }
         var mm = [Double](repeating: 0, count: 12)
         var any = false
@@ -547,7 +545,7 @@ private struct DailyChart: View {
             .frame(height: 200)
             .environment(\.layoutDirection, .leftToRight)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("وقت القراءة اليومي بالدقائق لآخر \(days) يومًا")
+            .accessibilityLabel("وقت القراءة اليومي بالدقائق لآخر {}".with(Words.cnt(days, Words.days)))
 
             HStack(spacing: 14) {
                 legend(Color(L.primary), "حققت الهدف")

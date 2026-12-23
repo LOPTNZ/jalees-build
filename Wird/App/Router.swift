@@ -44,13 +44,33 @@ final class Router: ObservableObject {
             // the library's book layer closes first
             if BookLayer.shared.isOpen && BookLayer.shared.tab == t { BookLayer.shared.close(); return }
             // a second tap on the open tab goes back to its first page, as on iPhone, or else to the top of it
-            if !(paths[t] ?? []).isEmpty { paths[t] = [] } else { NotificationCenter.default.post(name: .tabRetap, object: t.rawValue) }
+            if !(paths[t] ?? []).isEmpty { paths[t] = [] } else {
+                // a page of its own may go back a step first (it says so); else the list goes to its top
+                Self.retapTaken = false
+                NotificationCenter.default.post(name: .tabRetap, object: t.rawValue)
+                if !Self.retapTaken { Self.toTop() }
+            }
             return
         }
         // switching tabs leaves the shelf editor without saving, as the web app did
         if ShelfEditor.shared.editing { ShelfEditor.shared.cancel() }
         group = t.group
         if t.group == .main { mainTab = t } else { novelsTab = t }
+        Haptics.play("sel")
+    }
+
+    static var retapTaken = false
+
+    /// The open tab's list goes to its top, whichever tab it is (only two of the eight did).
+    private static func toTop() {
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        var v = w.hitTest(CGPoint(x: w.bounds.midX, y: w.bounds.height * 0.45), with: nil), list: UIScrollView?
+        while let x = v {
+            if let s = x as? UIScrollView, !s.isPagingEnabled, s.contentSize.height > s.bounds.height + 1 { list = s }
+            v = x.superview
+        }
+        guard let s = list, s.contentOffset.y > -s.adjustedContentInset.top + 1 else { return }
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: -s.adjustedContentInset.top), animated: true)
         Haptics.play("sel")
     }
 
@@ -103,6 +123,6 @@ enum Toaster {
 }
 
 extension Notification.Name {
-    /// the open tab was tapped again on its first page: its list goes back to the top
+    /// the open tab was tapped again on its first page (Router.retapTaken: this tab went back a step of its own)
     static let tabRetap = Notification.Name("jalees.tabRetap")
 }

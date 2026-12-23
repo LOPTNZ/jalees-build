@@ -129,10 +129,8 @@ struct SettingsView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onReceive(NotificationCenter.default.publisher(for: .tabRetap)) { n in
-                guard (n.object as? String) == "settings" else { return }
-                // a second tap on the tab: back to the list, or to its top
-                if pushed != nil { pushed = nil; pushedFocus = nil; return }
-                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("top", anchor: .top) }
+                // a second tap on the tab closes the open topic (at the list, it goes to its top: Router)
+                if (n.object as? String) == "settings", pushed != nil { Router.retapTaken = true; pushed = nil; pushedFocus = nil }
             }
         }
     }
@@ -356,7 +354,7 @@ enum Reminder {
         let r = st.settings.raw.obj("remind")
         // the notification shows on the lock screen, so with the app lock on it names no book
         let b = AppLock.shared.enabled ? nil : st.lastBookId().flatMap { st.book($0) }
-        let body = (b.map { $0.status == .reading ? "«\($0.title)» بانتظارك · " : "" } ?? "") + "هدفك \(st.goals.daily) دقيقة"
+        let body = (b.map { $0.status == .reading ? "«\($0.title)» بانتظارك · " : "" } ?? "") + "هدفك {}".with(Words.cnt(st.goals.daily, Words.minutes))
         Notify.remind(["on": r.bool("on"), "time": r.str("time", "21:00"), "skipToday": st.todayMin >= Double(st.goals.daily),
                        "title": "حان وقت القراءة", "body": body]) { granted in
             guard ask, !granted else { return }

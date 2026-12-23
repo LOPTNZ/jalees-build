@@ -109,7 +109,11 @@ struct BrowseTab: View {
             SiteOrderSheet(look: look, sources: sources, name: shortName)
         }
         .sheet(isPresented: $repo, onDismiss: { Task { try? await Task.sleep(nanoseconds: 800_000_000); await loadSources() } }) { SiteRepoSheet(look: look) }
-        .modifier(EnglishQuery(request: $toEnglish) { en in run(asked, english: en) })
+        .modifier(EnglishQuery(request: $toEnglish) { en in
+            // the words were changed or cleared while they were being translated: nothing to look for any more
+            guard asked == query.trimmingCharacters(in: .whitespaces) else { return }
+            run(asked, english: en)
+        })
         .onReceive(NotificationCenter.default.publisher(for: .browseSite)) { n in debugSite = n.object as? String }
         .navigationDestination(isPresented: Binding(get: { debugSite != nil && debugSource != nil }, set: { if !$0 { debugSite = nil } })) {
             if let s = debugSource {
@@ -251,10 +255,10 @@ struct BrowseTab: View {
 
     private func run(_ q: String, english en: String?) {
         let sites = SiteOrder.visible(sources).compactMap { $0["id"] as? String }.filter { !$0.isEmpty }
-        let langs = Dictionary(uniqueKeysWithValues: sources.compactMap { s -> (String, String)? in
+        let langs = Dictionary(sources.compactMap { s -> (String, String)? in
             guard let id = s["id"] as? String else { return nil }
             return (id, s["lang"] as? String ?? "ar")
-        })
+        }, uniquingKeysWith: { a, _ in a })
         if let e = en, !e.isEmpty { english = e }
         searchToken += 1
         let mine = searchToken
@@ -862,7 +866,7 @@ struct DownloadsTab: View {
         .onAppear(perform: load)
         .onChange(of: visit) { _ in load() }
         // the sizes scan every saved text: refresh every ten chapters and at the end, not after each one
-        .onReceive(downloads.$waiting) { w in if w.isEmpty || w.count % 10 == 0 { load() } }
+        .onReceive(downloads.$waiting) { w in if w.isEmpty || w.count % 10 == 0 { DispatchQueue.main.async { load() } } }
     }
 
     // MARK: the top card
@@ -879,26 +883,7 @@ struct DownloadsTab: View {
                 divider
                 stat("\(savedAll)", Words.few(savedAll) ? "فصول محفوظة" : "فصل محفوظ")
             }
-            if !downloads.waiting.isEmpty {
-                let total = downloads.done + downloads.waiting.count
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 14) {
-                        Text(downloads.paused ? "التحميل موقّف · باقي \(downloads.waiting.count)" : "يحمّل الحين · باقي \(downloads.waiting.count)")
-                            .font(JFont.body(14, .medium)).foregroundStyle(Color(look.ink)).monospacedDigit()
-                        Spacer(minLength: 0)
-                        // (2.6.2, his note) stop for now and go on later; or drop the queue
-                        Button(downloads.paused ? "كمّل" : "إيقاف مؤقت") { downloads.paused ? downloads.resume() : downloads.pause() }
-                            .font(JFont.body(14, .semibold)).foregroundStyle(Color(look.primary)).buttonStyle(.borderless)
-                        Button("ألغِ") { downloads.cancel() }.font(JFont.body(14)).foregroundStyle(Color(look.ink2)).buttonStyle(.borderless)
-                    }
-                    ProgressView(value: Double(downloads.done), total: Double(max(1, total))).tint(Color(look.primary))
-                    // ServerFirst: how many came from your server instead of the site
-                    if downloads.fromServer > 0 {
-                        Text("من سيرفرك: {}".tr.replacingOccurrences(of: "{}", with: "\(downloads.fromServer)")).font(JFont.body(12.5)).foregroundStyle(Color(look.ink2))
-                    }
-                }
-                .padding(.top, 2)
-            }
+            if DownloadLine.has() { DownloadLine(look: look, bar: true).padding(.top, 2) }
         }
         .padding(.vertical, 8)
         .listRowBackground(Color(look.surface))
@@ -1036,101 +1021,6 @@ struct DownloadsTab: View {
     }
 }
 
-// MARK: - السجل
-
-struct HistoryTab: View {
-    let look: JLook
-    var visit = 0
-    @State private var rows: [[String: Any]] = []
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // the title above the list, where every other tab has it (inside the list it sat 60 points lower: QA #9)
-            NovelTabHeader(title: "السجل", look: look, action: rows.isEmpty ? nil : ("مسح", { DB.shared.run("DELETE FROM history"); load() }))
-                .padding(.horizontal, 20).padding(.top, 8)
-        List {
-            if rows.isEmpty {
-                // its own card (it was glued to the title: QA #12)
-                Section {
-                    Text("كل فصل تفتحه ينحفظ هنا، عشان ترجع له بضغطة.").font(JFont.body(14)).foregroundStyle(Color(look.ink2)).listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
-                }
-            }
-            let gs = groups
-            ForEach(gs.indices, id: \.self) { g in
-                Section(gs[g].0) {
-                    ForEach(gs[g].1.indices, id: \.self) { i in
-                        let r = gs[g].1[i]
-                        Button { NovelBridge.openReader(novel: r.int("novel"), book: r.str("book"), index: nil, chapter: r.int("chapter"), paragraph: nil) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(r.str("title")).font(JFont.body(15, .semibold)).foregroundStyle(Color(look.ink))
-                                    Text(label(r)).font(JFont.body(13)).foregroundStyle(Color(look.ink2))
-                                }
-                                Spacer()
-                                Text(time(r.dbl("at"))).font(JFont.body(12)).foregroundStyle(Color(look.ink2)).monospacedDigit()
-                            }
-                        }
-                        .listRowBackground(Color(look.surface)).listRowSeparatorTint(Color(look.line))
-                    }
-                }
-            }
-        }
-        }
-        .scrollContentBackground(.hidden)
-        // room for the floating tab bar under the last row
-        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 96) }
-        .environment(\.defaultMinListRowHeight, 52)
-        .background(Color(look.bg).ignoresSafeArea())
-        // the tab's own title, its «مسح» beside it (it was the system's large title and bar)
-        .toolbar(.hidden, for: .navigationBar)
-        .statusBarBackdrop(Color(look.bg))
-        .tint(Color(look.primary))
-        .preferredColorScheme(look.dark ? .dark : .light)
-        .onAppear(perform: load)
-        .onChange(of: visit) { _ in load() }
-    }
-
-    private var groups: [(String, [[String: Any]])] {
-        var out: [(String, [[String: Any]])] = []
-        for r in rows {
-            let d = day(r.dbl("at"))
-            if let i = out.firstIndex(where: { $0.0 == d }) { out[i].1.append(r) } else { out.append((d, [r])) }
-        }
-        return out
-    }
-
-    private func label(_ r: [String: Any]) -> String {
-        let num = r.str("num"), title = r.str("ctitle")
-        if !num.isEmpty, num != "0" { return title.isEmpty ? "الفصل \(num)" : "الفصل \(num): \(title)" }
-        return title
-    }
-
-    private func load() {
-        rows = DB.shared.query("""
-        SELECT h.novel, h.chapter, h.at, n.title, n.book, c.num, c.title AS ctitle
-        FROM history h JOIN novels n ON n.id = h.novel JOIN chapters c ON c.id = h.chapter
-        ORDER BY h.at DESC LIMIT 300
-        """)
-    }
-
-    private func day(_ t: Double) -> String {
-        let d = Date(timeIntervalSince1970: t)
-        if Calendar.current.isDateInToday(d) { return "اليوم" }
-        if Calendar.current.isDateInYesterday(d) { return "أمس" }
-        let f = DateFormatter()
-        f.locale = Lang.locale
-        f.dateFormat = "d MMMM"
-        return f.string(from: d)
-    }
-
-    private func time(_ t: Double) -> String {
-        let f = DateFormatter()
-        f.locale = Lang.locale
-        f.dateFormat = "h:mm a"
-        return f.string(from: Date(timeIntervalSince1970: t))
-    }
-}
-
 // MARK: - التحديثات
 
 /// New chapters from every novel, newest first, by day. Checked when the tab opens (at most once an hour) or on a pull.
@@ -1223,7 +1113,7 @@ struct UpdatesTab: View {
         }
         .swipeActions(edge: .trailing) {
             if r.int("saved") == 0 {
-                Button("حمّل") { Downloads.shared.add([r.int("id")], source: r.str("source")) }.tint(Color(look.surface2))
+                Button("حمّل") { Downloads.shared.add([r.int("id")]) }.tint(Color(look.surface2))
             }
         }
     }

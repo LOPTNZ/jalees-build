@@ -302,7 +302,7 @@ struct PositionField: View {
     }
 }
 
-/// «أضف إلى «…»»: a quote, a thought, a character, a word, or the progress.
+/// «أضف إلى «…»»: a quote, a thought, a piece of information, a character, a word, or the progress.
 struct AddNoteMenu: View {
     let bookID: String
     @ObservedObject private var lib = Library.shared
@@ -315,6 +315,7 @@ struct AddNoteMenu: View {
             VStack(spacing: 0) {
                 JMenuRow(icon: "quote.opening", title: "اقتباس", sub: "جملة أعجبتك") { dismiss(); Flows.note(bookID, kind: "quote") }
                 JMenuRow(icon: "lightbulb", title: "فكرة", sub: "شي خطر في بالك وأنت تقرأ") { dismiss(); Flows.note(bookID, kind: "thought") }
+                JMenuRow(icon: "info.circle", title: "معلومة", sub: "عن عالمه أو نظامه أو تاريخه") { dismiss(); Flows.note(bookID, kind: "info") }
                 JMenuRow(icon: "person", title: "شخصية", sub: "اسمها ووصفها وعلاقاتها") { dismiss(); Flows.note(bookID, kind: "char") }
                 JMenuRow(icon: "character.book.closed", title: "كلمة", sub: "كلمة جديدة ومعناها") { dismiss(); Flows.note(bookID, kind: "word") }
                 if let b = b, !b.isNovel {

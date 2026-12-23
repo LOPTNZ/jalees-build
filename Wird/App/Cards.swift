@@ -145,7 +145,6 @@ private struct BookCardArt: View {
                 Text(book.author).ui(Cards.plex(32)).foregroundColor(.white.opacity(0.75)).padding(.top, 16)
             }
             if book.rating > 0 {
-                let n = Int(book.rating.rounded())
                 Text(Words.starsOf5(book.rating))
                     .font(.system(size: 44)).foregroundColor(Color(hex: "#ffd36b")).padding(.top, 12)
                     .environment(\.layoutDirection, .leftToRight)

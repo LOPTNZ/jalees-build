@@ -103,7 +103,7 @@ enum ServerLink {
         guard !token.isEmpty else { return "وصلت للسيرفر. باقي تحط الرمز." }
         do {
             let n = try await test()
-            return "السيرفر شغّال ويتابع \(n) رواية" + plainWarning(host)
+            return "السيرفر شغّال ويتابع {}".with(Words.cnt(n, Words.novels)) + plainWarning(host)
         } catch Failure.token {
             return "وصلت للسيرفر، بس الرمز ما طابق (اللي حطيته \(token.count) حرف). انسخ JALEES_TOKEN كامل والصقه بزر «الصق»."
         } catch {
@@ -233,7 +233,7 @@ struct ServerSettings: View {
             }
             HStack(spacing: 8) {
                 Button("جرّب الاتصال") { busy = true; note = nil; Task { @MainActor in note = await ServerLink.diagnose(); busy = false } }
-                Button("أرسل رواياتي") { act { "السيرفر صار يتابع \(try await ServerLink.followAll()) رواية" } }
+                Button("أرسل رواياتي") { act { "السيرفر صار يتابع {}".with(Words.cnt(try await ServerLink.followAll(), Words.novels)) } }
                 Button("نسخة الحين") { act { try await ServerLink.backupNow(); return "انحفظت نسخة احتياطية في السيرفر" } }
             }
             .buttonStyle(JButtonStyle(look: L, small: true))

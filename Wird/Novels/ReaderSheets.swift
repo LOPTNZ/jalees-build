@@ -12,7 +12,7 @@ struct ThemesSheet: View {
     @ObservedObject var settings: ReaderSettings
     var novelID: Int = 0
     var close: () -> Void
-    /// the sheet grows to full height when a page is pushed over the panel
+    /// the sheet grows to full height for the reading settings
     var expand: () -> Void = {}
     @State private var brightness = Double(UIScreen.main.brightness)
     @State private var path: [String] = []
@@ -108,7 +108,8 @@ struct ThemesSheet: View {
             }
 
             HStack(spacing: 10) {
-                Button { path.append("customize"); expand() } label: {
+                // stays at half height: the page behind changes as the sliders move (full height hid it)
+                Button { path.append("customize") } label: {
                     Label("تخصيص السمة", systemImage: "paintbrush").font(.system(size: 15, weight: .semibold))
                         .frame(maxWidth: .infinity, minHeight: 46).background(Color.white.opacity(0.12), in: Capsule())
                 }
@@ -171,13 +172,6 @@ struct CustomizeSheet: View {
     private func text(_ get: @escaping (ReaderTheme) -> String, _ set: @escaping (inout ReaderTheme, String) -> Void) -> Binding<String> {
         Binding(get: { get(settings.current) }, set: { v in settings.edit { set(&$0, v) } })
     }
-    private var modeBinding: Binding<String> {
-        Binding(get: { settings.prefs.mode == "paged" ? "paged-" + settings.prefs.anim : settings.prefs.mode },
-                set: { v in
-                    if v.hasPrefix("paged-") { settings.prefs.mode = "paged"; settings.prefs.anim = String(v.dropFirst(6)) } else { settings.prefs.mode = v }
-                })
-    }
-
     var body: some View {
         MaybeStack(on: !embedded) {
             Form {
@@ -335,6 +329,7 @@ struct ReadingSheet: View {
                 Section("الصفحة") {
                     Toggle("التعليقات آخر الفصل", isOn: $settings.prefs.comments)
                     Toggle("أخفِ عنوان الفصل", isOn: $settings.prefs.hideHeading)
+                    Toggle("صندوق لرسائل النظام [ ]", isOn: $settings.prefs.sysBox)
                     Picker("أسماء الشخصيات", selection: $settings.prefs.nameStyle) {
                         Text("لون خفيف").tag("tint"); Text("خط تحتها").tag("underline"); Text("غامقة").tag("bold"); Text("متوهّجة").tag("glow"); Text("بدون").tag("off")
                     }
@@ -695,9 +690,8 @@ struct ContentsSheet: View {
     @State private var newestFirst = false
 
     private var shown: [ChapterRow] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        var list = chapters
-        if !q.isEmpty { list = list.filter { $0.num == q || $0.num.hasPrefix(q) || $0.title.localizedCaseInsensitiveContains(q) } }
+        let q = Words.norm(query)
+        let list = q.isEmpty ? chapters : chapters.filter { $0.matches(q) }
         return newestFirst ? list.reversed() : list
     }
 
@@ -807,38 +801,73 @@ struct ReaderNotebookSheet: View {
 
 // MARK: - بحث في الرواية
 
+/// The system's search field, open for typing as the sheet comes (from iOS 17; before it, a tap opens it).
+private struct SearchField: ViewModifier {
+    @Binding var text: String
+    let prompt: String
+    @State private var typing = true
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.searchable(text: $text, isPresented: $typing, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt.tr))
+        } else {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt.tr))
+        }
+    }
+}
+
+/// The words anywhere in the novel's saved chapters: found as they are read (TextSearch), grouped by chapter, shown as
+/// they are found.
 struct SearchSheet: View {
     let novel: Novel
     let chapters: [ChapterRow]
     /// «بحث في الرواية» or, in an EPUB, «بحث في الكتاب»
     var title = "بحث في الرواية"
-    var open: (Int, String, Int) -> Void
+    var open: (SearchHit, String) -> Void
     @State private var query = ""
-    @State private var results: [SearchHit] = []
+    @State private var found: [Group] = []
+    @State private var count = 0
+    /// the words the results are for; typing others drops a search still going
+    @State private var asked = ""
     @State private var searching = false
-    @State private var done = false
     @State private var recent: [String] = (DB.shared.get("reader.recentSearch") ?? "").split(separator: "\n").map(String.init)
     @Environment(\.dismiss) private var dismiss
 
+    private struct Group: Identifiable {
+        let id: Int
+        var hits: [SearchHit]
+    }
+    private static let most = 500
+
     var body: some View {
+        let lines = Dictionary(chapters.map { ($0.id, $0.line) }, uniquingKeysWith: { a, _ in a })
         NavigationStack {
             List {
-                if searching {
-                    HStack(spacing: 10) { ProgressView(); Text("يجري البحث…").foregroundStyle(.secondary) }
-                } else if done {
-                    Section {
-                        ForEach(results) { h in
-                            Button { open(h.chapter, query, h.nth) } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(h.label).font(.system(size: 14, weight: .semibold))
-                                    (Text(h.before) + Text(h.match).bold().foregroundColor(.primary) + Text(h.after))
-                                        .font(.system(size: 14)).foregroundStyle(.secondary).lineLimit(3)
+                if !asked.isEmpty {
+                    ForEach(found) { g in
+                        Section {
+                            ForEach(g.hits) { h in
+                                Button { open(h, asked) } label: {
+                                    (Text(verbatim: h.before) + Text(verbatim: h.match).bold().foregroundColor(.primary) + Text(verbatim: h.after))
+                                        .font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(3)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
                             }
+                        } header: {
+                            HStack {
+                                Text(verbatim: (lines[g.id] ?? "").tr).lineLimit(1)
+                                Spacer(minLength: 8)
+                                if g.hits.count > 1 { Text(verbatim: "\(g.hits.count)").monospacedDigit() }
+                            }
+                            .font(.system(size: 13, weight: .semibold))
                         }
+                    }
+                    Section {
+                        if searching { HStack(spacing: 10) { ProgressView(); Text("يجري البحث…").foregroundStyle(.secondary) } }
                     } footer: {
-                        Text((results.isEmpty ? "ما لقيت «\(query)»." : "لقيت \(results.count)\(results.count >= 300 ? "+" : "") نتيجة.") +
-                             " البحث يشمل الفصول المحفوظة على جوالك (\(chapters.filter(\.saved).count) من \(chapters.count)).")
+                        if !searching { Text(verbatim: summary) }
                     }
                 } else if !recent.isEmpty {
                     Section {
@@ -849,9 +878,9 @@ struct SearchSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "في هذه الرواية")
+            .modifier(SearchField(text: $query, prompt: "في هذه الرواية"))
             .onSubmit(of: .search) { run() }
-            .onChange(of: query) { _ in done = false }
+            .onChange(of: query) { q in if q.trimmingCharacters(in: .whitespaces) != asked { asked = ""; searching = false } }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إغلاق") { dismiss() } } }
@@ -861,6 +890,12 @@ struct SearchSheet: View {
         .preferredColorScheme(.dark)
     }
 
+    private var summary: String {
+        let n = count >= Self.most ? "أكثر من \(Self.most) نتيجة".tr : Words.cnt(count, ["نتيجة واحدة", "نتيجتان", "نتائج", "نتيجة"])
+        let what = count == 0 ? "ما لقيت «\(asked)».".tr : n + "."
+        return what + " " + "البحث يشمل الفصول المحفوظة على جوالك (\(chapters.filter(\.saved).count) من \(chapters.count)).".tr
+    }
+
     private func run() {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard q.count >= 2 else { return }
@@ -868,18 +903,25 @@ struct SearchSheet: View {
         recent.insert(q, at: 0)
         recent = Array(recent.prefix(10))
         DB.shared.set("reader.recentSearch", recent.joined(separator: "\n"))
+        asked = q
+        found = []
+        count = 0
         searching = true
-        let labels = Dictionary(uniqueKeysWithValues: chapters.map { ($0.id, $0.line) })
-        let order = Dictionary(uniqueKeysWithValues: chapters.map { ($0.id, $0.idx) })
         let id = novel.id
-        Task.detached {
-            let hits = TextSearch.run(novel: id, query: q, labels: labels, order: order)
-            await MainActor.run {
-                results = hits
-                searching = false
-                done = true
-            }
+        Task.detached(priority: .userInitiated) {
+            await TextSearch.run(novel: id, query: q) { hits in await add(hits, for: q) }
+            await MainActor.run { if asked == q { searching = false } }
         }
+    }
+
+    /// what one stretch of chapters gave; false once the words changed, the sheet closed or there is more than enough
+    @MainActor private func add(_ hits: [SearchHit], for q: String) -> Bool {
+        guard asked == q else { return false }
+        for h in hits.prefix(Self.most - count) {
+            if found.last?.id == h.chapter { found[found.count - 1].hits.append(h) } else { found.append(Group(id: h.chapter, hits: [h])) }
+            count += 1
+        }
+        return count < Self.most
     }
 }
 
@@ -894,8 +936,11 @@ struct NoteSheet: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
 
+    private let before: String
+
     init(text: String, note: String, dark: Bool = true, save: @escaping (String) -> Void) {
         self.text = text
+        before = note
         self.dark = dark
         self.save = save
         _note = State(initialValue: note)
@@ -923,5 +968,7 @@ struct NoteSheet: View {
         }
         .environment(\.layoutDirection, Lang.direction)
         .preferredColorScheme(dark ? .dark : .light)
+        // a note half written is not lost to a swipe down
+        .interactiveDismissDisabled(note != before)
     }
 }

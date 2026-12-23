@@ -573,3 +573,28 @@ enum Screen {
             .flatMap(\.windows).first { $0.isKeyWindow }?.safeAreaInsets.top ?? 47
     }
 }
+
+/// A day that may not be known: none until it is picked (today to begin with), and a way back to none. Kept as the
+/// library keeps days, yyyy-mm-dd (three forms asked for it typed that way, letter by letter).
+struct JDayRow: View {
+    let title: String
+    @Binding var day: String
+    @Environment(\.look) private var L
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let ms = Words.fromIso(day) {
+                DatePicker(title, selection: Binding(get: { Millis.date(ms) }, set: { day = Words.dkey(Millis.ms($0)) }), displayedComponents: .date)
+                    .environment(\.locale, Lang.locale).environment(\.calendar, Calendar.greg)
+                Button { day = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(L.ink2)).frame(width: 32, height: 44) }
+                    .buttonStyle(.plain).accessibilityLabel("بدون تاريخ")
+            } else {
+                Text(title)
+                Spacer(minLength: 0)
+                Button("اختر اليوم") { day = Words.dkey(Millis.now) }.font(JFont.body(15, .medium)).foregroundStyle(Color(L.primary)).buttonStyle(.plain)
+                    .frame(minHeight: 44)
+            }
+        }
+        .font(JFont.body(15)).foregroundStyle(Color(L.ink))
+    }
+}

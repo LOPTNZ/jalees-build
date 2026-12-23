@@ -139,17 +139,6 @@ final class Library: ObservableObject {
         return i
     }
 
-    /// The same picture, tiny: the blurred colour behind the carousel, a book's page and a session. Blurring a
-    /// 60-pixel picture looks the same as blurring the whole one and costs nothing.
-    func backdrop(_ id: String?) -> UIImage? {
-        guard let id = id, !id.isEmpty else { return nil }
-        let key = ("bd:" + id) as NSString
-        if let i = images.object(forKey: key) { return i }
-        guard let d = Store.shared.imageData(id), let i = Self.prepared(d, max: 60) else { return nil }
-        images.setObject(i, forKey: key, cost: Library.cost(i))
-        return i
-    }
-
     /// The backdrop already blurred, once: a live `.blur` on it was drawn again on every frame of every animation over
     /// it (the library's band under the book layer, a book page's hero, the session screen).
     func softBackdrop(_ id: String?) -> UIImage? {
@@ -239,7 +228,7 @@ final class Library: ObservableObject {
             "link": .string(""), "isbn": .string(""),
             "purchase": .object(["where": .string(""), "price": .string(""), "date": .string(""), "gift": .bool(false), "giftFrom": .string("")]),
             "loan": .object(["lent": .bool(false), "lentTo": .string(""), "lentDate": .string(""), "borrowed": .bool(false), "borrowedFrom": .string(""), "borrowedDate": .string("")]),
-            "quotes": .array([]), "thoughts": .array([]), "words": .array([]), "chars": .array([]),
+            "quotes": .array([]), "thoughts": .array([]), "infos": .array([]), "words": .array([]), "chars": .array([]),
             "added": .number(Millis.now), "opened": .number(0)
         ]
     }
@@ -254,7 +243,7 @@ final class Library: ObservableObject {
             for (kk, vv) in b.obj(k) { d[kk] = vv }
             b[k] = .object(d)
         }
-        for k in ["quotes", "thoughts", "words", "chars", "genres", "cols", "history", "moods"] where b[k]?.array == nil { b[k] = .array([]) }
+        for k in ["quotes", "thoughts", "infos", "words", "chars", "genres", "cols", "history", "moods"] where b[k]?.array == nil { b[k] = .array([]) }
         b.set("chars", objects: b.objs("chars").map { c in
             var c = c
             if c.str("gender") == "o" { c.set("gender", "") }

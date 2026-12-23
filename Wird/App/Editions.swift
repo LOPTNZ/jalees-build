@@ -60,7 +60,7 @@ struct EditionsSheet: View {
             if list.indices.contains(sel) {
                 let e = list[sel], pages = NovelBridge.num(e["pages"])
                 EdBar(title: (e["title"] as? String) ?? "",
-                      sub: [pages > 0 ? ((e["approx"] as? Bool) == true ? "≈ " : "") + "\(pages) صفحة" : "", Words.lang((e["lang"] as? String) ?? ""), (e["isbn"] as? String) ?? ""]
+                      sub: [pages > 0 ? ((e["approx"] as? Bool) == true ? "≈ " : "") + Words.cnt(pages, Unit.page.forms) : "", Words.lang((e["lang"] as? String) ?? ""), (e["isbn"] as? String) ?? ""]
                         .filter { !$0.isEmpty }.joined(separator: " · "),
                       button: "استخدمها") { pick() }
             }
@@ -94,7 +94,7 @@ struct EditionsSheet: View {
 
     private func card(_ e: BookLookup.Item, on: Bool, tap: @escaping () -> Void) -> some View {
         let pages = NovelBridge.num(e["pages"]), minutes = NovelBridge.num(e["minutes"])
-        let bits = [pages > 0 ? ((e["approx"] as? Bool) == true ? "≈ " : "") + "\(pages) صفحة" : "", minutes > 0 ? Words.fmtMin(Double(minutes)) : "",
+        let bits = [pages > 0 ? ((e["approx"] as? Bool) == true ? "≈ " : "") + Words.cnt(pages, Unit.page.forms) : "", minutes > 0 ? Words.fmtMin(Double(minutes)) : "",
                     (e["year"] as? String) ?? "", (e["publisher"] as? String) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         let th = ((e["thumb"] as? String).flatMap { $0.isEmpty ? nil : $0 }) ?? ((e["cover"] as? String) ?? "")
         return Button(action: tap) {

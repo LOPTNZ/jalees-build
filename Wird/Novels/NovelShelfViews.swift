@@ -37,20 +37,9 @@ struct NovelStorageCard: View {
                 .font(JFont.body(13)).foregroundStyle(Color(L.ink2))
             // this novel's chapters in the queue: how many are left, and stopping or going on (2.6.2, his note)
             let ids = Set(chs.map(\.id))
-            let left = downloads.waiting.filter { ids.contains($0) }.count
-            if left > 0 {
-                HStack(spacing: 10) {
-                    Image(systemName: downloads.paused ? "pause.circle.fill" : "arrow.down.circle.fill").foregroundStyle(Color(L.primary))
-                    Text(downloads.paused ? "التحميل موقّف · باقي \(left)" : "يحمّل · باقي \(left)")
-                        .font(JFont.body(14, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
-                    Spacer(minLength: 4)
-                    Button(downloads.paused ? "كمّل" : "إيقاف مؤقت") { downloads.paused ? downloads.resume() : downloads.pause() }
-                        .font(JFont.body(14, .semibold)).foregroundStyle(Color(L.primary)).buttonStyle(.plain)
-                        .accessibilityIdentifier("dl-pause")
-                    Button("ألغِ") { downloads.cancel() }.font(JFont.body(14)).foregroundStyle(Color(L.ink2)).buttonStyle(.plain)
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.surface2)))
+            if DownloadLine.has(ids) {
+                DownloadLine(look: L, only: ids).padding(10)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.surface2)))
             }
             Flow(spacing: 8) {
                 if !missing.isEmpty {
@@ -75,7 +64,7 @@ struct NovelStorageCard: View {
             Button("كل المحمّل (\(saved))") { model.act("redownload", chs.filter(\.saved).map(\.id)) }
             Button("فصول أختارها من القائمة") { model.selecting = true; model.selA = nil; model.selB = nil }
             Button("إلغاء", role: .cancel) {}
-        } message: { Text("نصها المحفوظ يتبدّل بنصها الحين في الموقع (لو صُحّحت). تقدر تحدد من فصل إلى فصل من قائمة الفصول.") }
+        } message: { Text("كل فصل يتبدّل بنصه الحين في الموقع (لو صُحّح) أول ما يوصل، ونسختك المحفوظة تبقى لين يوصل. تقدر تحدد من فصل إلى فصل من قائمة الفصول.") }
         .confirmationDialog("احذف التحميل؟", isPresented: $askDrop, titleVisibility: .visible) {
             if !readSaved.isEmpty && readSaved.count < saved {
                 Button("المقروء فقط (\(readSaved.count))", role: .destructive) { model.act("undownload", readSaved) }
@@ -215,6 +204,7 @@ struct NovelRemoveSheet: View {
         guard let b = b else { return 0 }
         var n: Int = b.quotes.count
         n += b.thoughts.count
+        n += b.infos.count
         n += b.words.count
         n += b.chars.count
         n += b.marks.count

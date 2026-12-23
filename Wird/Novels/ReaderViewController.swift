@@ -62,23 +62,17 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     private(set) var bookmarks: [[String: Any]] = []
     private var lastColor = DB.shared.get("reader.lastColor") ?? "yellow"
     private var loadedInPage: Set<Int> = []
-    private var commentPages: [Int: Int] = [:]
     /// The owner's names for the highlight colours, and the book's characters (for a quote's speaker), from the library.
     private(set) var labelNames: [String: String] = [:]
     private(set) var characters: [[String: Any]] = []
 
     // the reading session: active time only (a locked phone or 3 idle minutes stop the clock)
-    private let sessionStart = Date()
-    private var activeSeconds: Double = 0
-    private var lastTick = Date()
-    private var lastActivity = Date()
-    private var running = true
-    private var readAtStart = 0
+    private lazy var reading = ReadingClock(book: bookID, novel: novel.id) { [weak self] in self?.chapters.filter(\.read).count ?? 0 }
     private var clock: Timer?
 
     var onClose: (() -> Void)?
     /// the library book this novel is (its highlights, notebook entries and sessions go there)
-    var bookID: String?
+    var bookID: String? { didSet { if let b = bookID, isViewLoaded { reading.belongs(to: b) } } }
 
     init(novel: Novel, chapters: [ChapterRow], index: Int, place: (p: Int, o: Double)?) {
         self.novel = novel
@@ -88,7 +82,6 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
         modalTransitionStyle = .crossDissolve
-        readAtStart = chapters.filter(\.read).count
     }
 
     required init?(coder: NSCoder) { fatalError("no storyboard") }
@@ -189,7 +182,11 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.libraryChanged() }
             .store(in: &bag)
-        clock = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+        clock = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.reading.tick()
+            self.reading.keepScreenOn(moving: self.autoScrolling)
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -280,7 +277,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         var p = t.css
         settings.prefs.css.forEach { p[$0] = $1 }
         p["mode"] = mode
-        if novel.source != "kolnovel" { p["comments"] = false }
+        if !Comments.supported(novel.source) { p["comments"] = false }
         call("JR.setPrefs(p)", ["p": p])
         call("(function(c){var s=document.getElementById('uf');if(!s){s=document.createElement('style');s.id='uf';document.head.appendChild(s)}s.textContent=c})(c)", ["c": settings.fontCSS])
         let names = "\(settings.prefs.nameStyle)|\(settings.prefs.showNames)"
@@ -312,7 +309,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                                 "words": words, "minutes": max(1, Int((Double(words) / 220).rounded()))]
         if i + 1 < chapters.count { o["next"] = chapters[i + 1].line }
         if i > 0 { o["prev"] = "السابق · " + chapters[i - 1].line }
-        if t.removed > 0 { o["removed"] = t.removed == 1 ? "سطر واحد" : (t.removed == 2 ? "سطرين" : "\(t.removed) أسطر") }
+        if ch.read { o["took"] = Self.tookWords(ch.id) }
+        if t.removed > 0 { o["removed"] = Words.cnt(t.removed, ["سطر واحد", "سطرين", "أسطر", "سطرًا"]) }
         // the page shows the comments button when comments are on, so turning them on works without reopening
         if Comments.supported(novel.source) { o["comments"] = 0 }
         if let b = t.breaks { o["breaks"] = b }
@@ -325,10 +323,12 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         return NovelLibrary.marks(b, chapter: chapter)
     }
 
-    func show(_ i: Int, place given: [String: Any]?, refresh: Bool = false) {
+    /// `come`: the reader came to this chapter (the next one, one from the contents), so one read to its end opens at its
+    /// start; otherwise (the same chapter again) it opens where it was.
+    func show(_ i: Int, place given: [String: Any]?, refresh: Bool = false, come: Bool = false) {
         guard chapters.indices.contains(i) else { return }
         var place = given
-        if place == nil, let saved = Novels.shared.place(in: chapters[i].id) { place = ["p": saved.p, "o": saved.o] }
+        if place == nil, let saved = come ? Novels.shared.opening(chapters[i]) : Novels.shared.place(in: chapters[i].id) { place = ["p": saved.p, "o": saved.o] }
         index = i
         lastPos = [:]
         token += 1
@@ -342,7 +342,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             UIView.animate(withDuration: 0.12) { self.web.alpha = 1 }
         }
         Novels.shared.savePlace(novel: novel.id, chapter: ch.id, p: (place?["p"] as? Int) ?? 0, o: (place?["o"] as? Double) ?? 0)
-        Novels.shared.logHistory(novel: novel.id, chapter: ch.id)
+        opened(ch.id)
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             do {
@@ -408,7 +408,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 call("JR.lang(d)", ["d": d])
             }
             applyTheme()
-            show(index, place: startPlace)
+            show(index, place: startPlace, come: startPlace == nil)
             startPlace = nil
         case "loaded":
             UIView.animate(withDuration: 0.22) { self.web.alpha = 1 }
@@ -423,13 +423,13 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 if i > index, Date().timeIntervalSince(jumping ?? .distantPast) > 1.5 { markRead(index) }
                 index = i
                 refreshBookmarks()
-                Novels.shared.logHistory(novel: novel.id, chapter: id)
+                opened(id)
             }
             guard chapters.indices.contains(index), id == chapters[index].id else { return }
             pagesLeft = NovelBridge.num(o["left"])
             updatePills(known: true)
             Novels.shared.savePlace(novel: novel.id, chapter: chapters[index].id, p: NovelBridge.num(o["p"]), o: (o["o"] as? Double) ?? 0)
-            if (o["end"] as? Bool) == true { markRead(index) }
+            if (o["end"] as? Bool) == true { markRead(index); sayTook(id) }
             updateRibbon()
         case "tap":
             activity()
@@ -503,7 +503,9 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         Novels.shared.markRead(chapters[i].id)
     }
 
-    func turn(_ step: Int) {
+    /// The chapter before or after. `atEnd`: a page turned back past a chapter's first page is the last page of the one
+    /// before it, as in a book (it was that chapter's start, or wherever it was left).
+    func turn(_ step: Int, atEnd: Bool = false) {
         guard !turning else { return }
         turning = true
         ask("JR.here()") { [weak self] v in
@@ -519,8 +521,9 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             // moving on is not finishing: a chapter is read when its end is reached, not when it is swiped past
             Haptics.play("sel")
             let id = self.chapters[i].id
-            // where you stopped in that chapter (its start when you never read in it)
-            let saved = Novels.shared.place(in: id)
+            if atEnd { self.turning = false; self.jumping = Date(); self.show(i, place: ["end": true]); return }
+            // where you stopped in that chapter (its start when you never read in it, or going on into one already read)
+            let saved = step > 0 ? Novels.shared.opening(self.chapters[i]) : Novels.shared.place(in: id)
             let pos: Any = saved.map { ["p": $0.p, "o": $0.o] as [String: Any] } ?? NSNull()
             self.jumping = Date()
             UIView.animate(withDuration: 0.1, animations: { self.web.alpha = 0 }, completion: { _ in
@@ -528,15 +531,15 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                     if NovelBridge.num(done) == 1 {
                         self.index = i
                         self.lastPos = [:]
-                        Novels.shared.logHistory(novel: self.novel.id, chapter: id)
+                        self.opened(id)
                         // kept now, not only when the page reports a place: closing at once still leaves the library
                         // (and the next opening) in this chapter
                         Novels.shared.savePlace(novel: self.novel.id, chapter: id, p: saved?.p ?? 0, o: saved?.o ?? 0)
                         self.refreshBookmarks()
                         UIView.animate(withDuration: 0.16) { self.web.alpha = 1 }
                     } else {
-                        // not on the page: opened at its saved place (show() reads it), else its start
-                        self.show(i, place: nil)
+                        // not on the page: opened at the same place (show() reads it), else its start
+                        self.show(i, place: nil, come: step > 0)
                     }
                     self.turning = false
                 }
@@ -554,7 +557,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     private func turnPage(_ dir: Int) {
         if settings.prefs.anim == "curl" { curl(dir); return }
         ask("JR.turn(d)", ["d": dir]) { [weak self] v in
-            if NovelBridge.num(v) == 0 { self?.turn(dir) }
+            if NovelBridge.num(v) == 0 { self?.turn(dir, atEnd: dir < 0) }
         }
     }
 
@@ -574,7 +577,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 guard NovelBridge.num(moved) == 1 else {
                     cover.removeFromSuperview()
                     self.curling = false
-                    self.turn(dir)
+                    self.turn(dir, atEnd: dir < 0)
                     return
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) {
@@ -642,7 +645,9 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         guard paged, settings.prefs.anim == "slide" else { return }
         let x = scrollView.contentOffset.x, maxX = max(0, scrollView.contentSize.width - scrollView.bounds.width)
         // pulled past the left edge: after the last page of an Arabic book, before the first of an English one
-        if x < -60 { turn(bookRTL ? 1 : -1) } else if x > maxX + 60 { turn(bookRTL ? -1 : 1) }
+        guard x < -60 || x > maxX + 60 else { return }
+        let dir = (x < -60) == bookRTL ? 1 : -1
+        turn(dir, atEnd: dir < 0)
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -1368,14 +1373,13 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         let sheet = ContentsSheet(novel: novel, chapters: chapters, current: index, pick: { [weak self] i in
             self?.dismiss(animated: true)
             self?.leaveMark()
-            self?.show(i, place: nil)
+            self?.show(i, place: nil, come: true)
         }, close: { [weak self] in self?.dismiss(animated: true) })
         present(sheetHost(sheet, large: true), animated: true)
     }
 
     // MARK: the book's notebook in the reader («دفتر الرواية», reader 2.3)
 
-    var notebookTitle: String { novel.source == "epub" ? "دفتر الكتاب" : "دفتر الرواية" }
     var searchTitle: String { novel.source == "epub" ? "بحث في الكتاب" : "بحث في الرواية" }
 
     /// Everything kept from this book: highlights (a quote's highlight counts as the quote), quotes, thoughts, words,
@@ -1712,16 +1716,16 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     func openSearch() {
         closeOverlays()
         setChrome(false)
-        let sheet = SearchSheet(novel: novel, chapters: chapters, title: searchTitle) { [weak self] chapterID, term, nth in
+        let sheet = SearchSheet(novel: novel, chapters: chapters, title: searchTitle) { [weak self] hit, term in
             guard let self = self else { return }
             self.dismiss(animated: true)
-            guard let i = self.chapters.firstIndex(where: { $0.id == chapterID }) else { return }
+            guard let i = self.chapters.firstIndex(where: { $0.id == hit.chapter }) else { return }
             self.leaveMark()
-            if i == self.index && !self.continuous {
-                self.call("JR.find(q, n)", ["q": term, "n": nth])
+            if self.loadedInPage.contains(hit.chapter) {
+                self.call("JR.find(q, id, p, k)", ["q": term, "id": hit.chapter, "p": hit.para, "k": hit.nth])
             } else {
-                self.show(i, place: nil)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self.call("JR.find(q, n)", ["q": term, "n": nth]) }
+                // the page opens at the words, marked (it does so once the chapter is laid out)
+                self.show(i, place: ["p": hit.para, "o": 0.0, "q": term, "k": hit.nth])
             }
         }
         present(sheetHost(sheet, large: true), animated: true)
@@ -1854,10 +1858,10 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         let p = settings.prefs
         let dims: [(String, Double)] = [("مرتفع", 0.82), ("متوسط", 0.62), ("منخفض", 0.4), ("لا شيء", 0)]
         let dim = UIMenu(title: "تعتيم الخلفية".tr, options: .displayInline, children: dims.map { item in
-            UIAction(title: item.0, state: abs(p.guideDim - item.1) < 0.05 ? .on : .off) { [weak self] _ in self?.settings.prefs.guideDim = item.1; self?.regGuide() }
+            UIAction(title: item.0.tr, state: abs(p.guideDim - item.1) < 0.05 ? .on : .off) { [weak self] _ in self?.settings.prefs.guideDim = item.1; self?.regGuide() }
         })
         let lines = UIMenu(title: "ارتفاع الشريط".tr, options: .displayInline, children: [1, 2, 3].map { n in
-            UIAction(title: n == 1 ? "سطر واحد" : (n == 2 ? "سطرين" : "3 أسطر"), state: p.guideLines == n ? .on : .off) { [weak self] _ in self?.settings.prefs.guideLines = n; self?.regGuide() }
+            UIAction(title: (n == 1 ? "سطر واحد" : (n == 2 ? "سطرين" : "3 أسطر")).tr, state: p.guideLines == n ? .on : .off) { [weak self] _ in self?.settings.prefs.guideLines = n; self?.regGuide() }
         })
         let off = UIAction(title: "إيقاف دليل السطر".tr, image: UIImage(systemName: "xmark")) { [weak self] _ in self?.toggleGuide() }
         return UIMenu(children: [dim, lines, off])
@@ -1903,7 +1907,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         show(index, place: nil, refresh: true)
     }
 
-    func goTo(chapterIndex i: Int) { leaveMark(); show(i, place: nil) }
+    func goTo(chapterIndex i: Int) { leaveMark(); show(i, place: nil, come: true) }
 
     /// Where you were before jumps, like a browser: back to each place in turn, and forward again after going back.
     /// Two small pills at the bottom corner, each with the chapter's number.
@@ -1996,29 +2000,31 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     }
 
     var progressText: String {
-        chapters.count > 1 ? Words.pct(Double(index) / Double(chapters.count - 1)) : Words.pctOf(0)
+        // as the novel's page and the library count it: this chapter is in it (the menu said 5% where they said 8%)
+        chapters.isEmpty ? Words.pctOf(0) : Words.pct(Double(index + 1) / Double(chapters.count))
     }
-
-    var markCount: Int { marksHere.count + bookmarks.count }
 
     // MARK: the session
 
-    private func activity() {
-        lastActivity = Date()
-        if !running { running = true; lastTick = Date() }
+    private func activity() { reading.touch() }
+
+    /// A chapter is on the screen: its line in the history, and the time read from now on is its own.
+    private func opened(_ chapter: Int) {
+        Novels.shared.logHistory(novel: novel.id, chapter: chapter)
+        reading.reading(chapter)
     }
 
-    private func tick() {
-        let now = Date()
-        if running {
-            activeSeconds += now.timeIntervalSince(lastTick)
-            if now.timeIntervalSince(lastActivity) > 180 {
-                // three still minutes: stop, and keep only the first of them
-                running = false
-                activeSeconds = max(0, activeSeconds - 120)
-            }
-        }
-        lastTick = now
+    /// «قريته في 12 دقيقة» under the chapter's end (his answer, round 2, س34.1), from the history's own time.
+    private static func tookWords(_ chapter: Int) -> String {
+        let s = DB.shared.query("SELECT SUM(secs) AS s FROM history WHERE chapter=?", [chapter]).first?.dbl("s") ?? 0
+        return s < 45 ? "" : "قريته في {}".with(Words.cnt(Int((s / 60).rounded()), Words.minutes))
+    }
+
+    private func sayTook(_ chapter: Int) {
+        reading.away()          // what was read so far is written down
+        reading.touch()
+        let w = Self.tookWords(chapter)
+        if !w.isEmpty { call("JR.took(id, w)", ["id": chapter, "w": w]) }
     }
 
     /// Asks the page where it is and keeps that (the page reports a place only when it stops, so the last one can be a moment old).
@@ -2034,28 +2040,14 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
 
     @objc private func wentAway() {
         if pageReady { savePlaceNow() }
-        tick()
-        running = false
+        reading.away()
     }
 
-    @objc private func cameBack() {
-        lastTick = Date()
-        activity()
-    }
+    @objc private func cameBack() { reading.touch() }
 
     private func endSession() {
-        tick()
         clock?.invalidate()
-        let minutes = activeSeconds / 60
-        let readNow = chapters.filter(\.read).count
-        guard let b = bookID, minutes >= 0.5 else { return }
-        let o: [String: Any] = ["book": b, "start": sessionStart.timeIntervalSince1970 * 1000, "minutes": minutes,
-                                "units": max(0, readNow - readAtStart), "from": readAtStart, "to": readNow]
-        library("wirdNovelSession(o)", ["o": o])
-        let m = Int(minutes.rounded())
-        let ch = max(0, readNow - readAtStart)
-        let text = (m < 1 ? "أقل من دقيقة" : (m == 1 ? "دقيقة" : "\(m) دقيقة")) + (ch > 0 ? " · " + (ch == 1 ? "فصل" : "\(ch) فصول") : "")
-        Toaster.show("جلسة قراءة: " + text)
+        if let r = reading.finish() { Toaster.show(ReadingClock.line(r)) }
     }
 
     func toast(_ s: String) { Toast.show(s, in: view, top: 64) }
@@ -2352,7 +2344,7 @@ extension ReaderViewController {
         let contents = ContentsSheet(novel: novel, chapters: chapters, current: index, pick: { [weak self] i in
             guard let self = self else { return }
             self.leaveMark()
-            self.show(i, place: nil)
+            self.show(i, place: nil, come: true)
             self.padRefreshSoon()
         }, close: { [weak self] in self?.closePadPanel() })
         var notes = AnyView(EmptyView())

@@ -17,6 +17,8 @@ struct NotebookView: View {
     /// "" all, "__note" the ones with your words, else a colour (its name is the owner's category)
     @State private var markColor = ""
     @State private var tagFilter = ""
+    /// the kind of information shown («نظام القوة»…), "" for all
+    @State private var infoType = ""
     /// "new", "old", "book"
     @State private var sort = "new"
     @State private var sheet: NBSheet?
@@ -40,7 +42,7 @@ struct NotebookView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    header.id("nbTop")
+                    header
                     // a kind's list: its chips to move between kinds, and its search; the home opens search on demand
                     if tab != "home" { chips }
                     if tab != "home" || searching || !query.isEmpty { searchField }
@@ -56,9 +58,6 @@ struct NotebookView: View {
             }
             .coordinateSpace(name: "nb")
             .scrollDismissesKeyboard(.interactively)
-            .onReceive(NotificationCenter.default.publisher(for: .tabRetap)) { n in
-                if (n.object as? String) == "notebook" { withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("nbTop", anchor: .top) } }
-            }
         }
         .onPreferenceChange(ScrollY.self) { y in
             // the + fades while scrolling down the list and comes back when scrolling up or near the top
@@ -94,7 +93,7 @@ struct NotebookView: View {
             Text("تنحذف \(pickedEntries.count) من دفترك، وتقدر تتراجع خلال ثواني.")
         }
         // another filter, book, order or search: what was picked and is no longer shown is let go
-        .onChange(of: "\(bookFilter)|\(query)|\(favOnly)|\(markColor)|\(tagFilter)|\(sort)") { _ in if picked != nil { picked = [] } }
+        .onChange(of: "\(bookFilter)|\(query)|\(favOnly)|\(markColor)|\(tagFilter)|\(infoType)|\(sort)") { _ in if picked != nil { picked = [] } }
     }
 
     private var act: NBDo {
@@ -185,6 +184,7 @@ struct NotebookView: View {
             query = ""
             markColor = ""
             tagFilter = ""
+            infoType = ""
             favOnly = false
             picked = nil
             if t == "word" || t == "char", sort == "book" { sort = "new" }
@@ -362,20 +362,8 @@ struct NotebookView: View {
                         anki: { NotebookExport.anki(bookFilter.isEmpty ? nil : bookFilter) },
                         add: { fabPick("word") }, books: bookMap, showBook: bookFilter.isEmpty, picked: picked)
             case .info:
-                // each kind of information as a chip (his types, 2.6.2)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        NBChip(text: "الكل", count: shown.count, on: tagFilter.isEmpty || InfoType(rawValue: tagFilter) == nil) { tagFilter = "" }
-                        ForEach(InfoType.allCases) { t in
-                            let n = shown.filter { $0.alt == t.name }.count
-                            if n > 0 { NBChip(text: t.name, count: n, on: tagFilter == t.rawValue) { tagFilter = t.rawValue } }
-                        }
-                    }
-                }
                 LazyVStack(spacing: 10) {
-                    ForEach(shown.filter { e in InfoType(rawValue: tagFilter).map { e.alt == $0.name } ?? true }) { e in
-                        NBRow(e: e, act: act, book: lib(e.book), showBook: bookFilter.isEmpty, boxed: true)
-                    }
+                    ForEach(shown) { e in NBRow(e: e, act: act, book: lib(e.book), showBook: bookFilter.isEmpty, boxed: true, picked: pickState(e)) }
                 }
             case .char:
                 NBList {
@@ -405,6 +393,7 @@ struct NotebookView: View {
             if !bookFilter.isEmpty && e.book != bookFilter { return false }
             if favOnly && !e.fav { return false }
             if !tagFilter.isEmpty && !e.tags.contains(tagFilter) { return false }
+            if kind == .info, let t = InfoType(rawValue: infoType), e.alt != t.name { return false }
             if kind == .mark && !markColor.isEmpty {
                 if markColor == "__note" {
                     if e.note.isEmpty { return false }
@@ -441,6 +430,7 @@ struct NotebookView: View {
             }
             // the colours row only with highlights to sort (a lone «الكل» stood over an empty list: QA #29)
             if kind == .mark && !base.isEmpty { markChips(base) }
+            if kind == .info && !base.isEmpty { infoChips(base) }
             if !tags.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -504,6 +494,22 @@ struct NotebookView: View {
                     NBChip(text: NotebookExport.colorName(c.rawValue), count: counts[c.rawValue], dot: UIColor(hex: c.hex), on: markColor == c.rawValue) {
                         markColor = c.rawValue
                     }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.horizontal, -16)
+    }
+
+    /// Each kind of information as a chip (his types, 2.6.2). Choosing one emptied the list: it was looked for among the tags.
+    private func infoChips(_ base: [NBEntry]) -> some View {
+        let inBook = base.filter { bookFilter.isEmpty || $0.book == bookFilter }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                NBChip(text: "الكل", count: inBook.count, on: infoType.isEmpty) { infoType = "" }
+                ForEach(InfoType.allCases) { t in
+                    let n = inBook.filter { $0.alt == t.name }.count
+                    if n > 0 || infoType == t.rawValue { NBChip(text: t.name, count: n, on: infoType == t.rawValue) { infoType = t.rawValue } }
                 }
             }
             .padding(.horizontal, 16)
@@ -619,7 +625,7 @@ struct NotebookView: View {
     /// Opened from somewhere else: a list («quotes», «marks»…), a book's notebook, a character's card.
     private func follow() {
         if let k = nav.kind {
-            let map = ["quotes": "quote", "thoughts": "thought", "words": "word", "chars": "char", "marks": "mark"]
+            let map = ["quotes": "quote", "thoughts": "thought", "infos": "info", "words": "word", "chars": "char", "marks": "mark"]
             let t = map[k] ?? k
             if Self.tabs.contains(where: { $0.0 == t }) { pickTab(t) }
         }
@@ -778,9 +784,8 @@ enum NoteItems {
         var r = Removal(book: bookID)
         Library.shared.changeBook(bookID) { bb in take(kind, id, from: &bb, into: &r) }
         Haptics.play("warn")
-        let this = ["quote": "هذا الاقتباس", "thought": "هذه الفكرة", "word": "هذه الكلمة", "char": "هذه الشخصية"][k.rawValue] ?? ""
         let undo = r
-        ToastCenter.shared.show("تم حذف " + this) { NoteItems.restore([undo]) }
+        ToastCenter.shared.show("تم حذف " + k.this) { NoteItems.restore([undo]) }
     }
 
     /// A highlight deleted from the notebook (the open reader follows); the toast puts back that highlight (and its

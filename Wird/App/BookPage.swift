@@ -159,6 +159,7 @@ struct BookPage: View {
                 notebookLink(b)
                 notes(b, .quote, "الاقتباسات", 2, "ما فيه اقتباسات بعد.")
                 notes(b, .thought, "الأفكار", 2, "سجّل الأفكار اللي يلهمك فيها النص.")
+                notes(b, .info, "المعلومات", 2, "معلومة تبي ترجع لها: عن عالمه، نظامه، تاريخه.")
                 notes(b, .char, "الشخصيات", 4, "أضف الشخصيات عشان تتذكر الكتاب أكثر.")
                 notes(b, .word, "الكلمات", 2, "أضف الكلمات الجديدة اللي تمر عليك.")
             }
@@ -517,12 +518,12 @@ struct BookPage: View {
             JSwitchRow(title: "أعرته لأحد", on: loanBind(b, "lent"))
             if b.loan.bool("lent") {
                 loanField(b, "lentTo", "لمن")
-                loanField(b, "lentDate", "متى (yyyy-mm-dd)")
+                JDayRow(title: "متى أعرته", day: loanText(b, "lentDate"))
             }
             JSwitchRow(title: "استعرته من أحد", on: loanBind(b, "borrowed"))
             if b.loan.bool("borrowed") {
                 loanField(b, "borrowedFrom", "من")
-                loanField(b, "borrowedDate", "متى (yyyy-mm-dd)")
+                JDayRow(title: "متى استعرته", day: loanText(b, "borrowedDate"))
             }
         }
     }
@@ -531,8 +532,12 @@ struct BookPage: View {
         Binding(get: { b.loan.bool(k) }, set: { v in lib.changeBook(b.id) { x in var l = x.loan; l.set(k, v); x.loan = l } })
     }
 
+    private func loanText(_ b: Book, _ k: String) -> Binding<String> {
+        Binding(get: { b.loan.str(k) }, set: { v in lib.changeBook(b.id) { x in var l = x.loan; l.set(k, v); x.loan = l } })
+    }
+
     private func loanField(_ b: Book, _ k: String, _ label: String) -> some View {
-        TextField(label, text: Binding(get: { b.loan.str(k) }, set: { v in lib.changeBook(b.id) { x in var l = x.loan; l.set(k, v); x.loan = l } }))
+        TextField(label, text: loanText(b, k))
             .font(JFont.body(15)).padding(.horizontal, 12).frame(height: 44)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.bg)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))

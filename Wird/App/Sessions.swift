@@ -129,7 +129,7 @@ final class SessionModel: ObservableObject {
         Notify.cancel("cd")
         guard running, let left = countdownLeft, left > 1000, timer?["cd"]?.object?.bool("fired") != true else { return }
         let m = Int(timer?["cd"]?.object?.num("min") ?? 0)
-        Notify.schedule(["id": "cd", "in": left / 1000, "title": "انتهى العد التنازلي", "body": "\(m) دقيقة من القراءة"])
+        Notify.schedule(["id": "cd", "in": left / 1000, "title": "انتهى العد التنازلي", "body": "{} من القراءة".with(Words.cnt(m, Words.minutes))])
     }
 
     // MARK: the clock
@@ -151,7 +151,7 @@ final class SessionModel: ObservableObject {
             setTimer { t in var cd = t.obj("cd"); cd.set("fired", true); t["cd"] = .object(cd) }
             Haptics.play("success")
             AudioServicesChime.play()
-            ToastCenter.shared.show("انتهى العد التنازلي (\(m) دقيقة)")
+            ToastCenter.shared.show("انتهى العد التنازلي ({})".with(Words.cnt(m, Words.minutes)))
         }
     }
 

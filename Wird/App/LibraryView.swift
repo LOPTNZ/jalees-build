@@ -342,6 +342,7 @@ struct WelcomeView: View {
                 Text("أضف الكتب اللي تقرأها الحين، وكل جلسة ومقطع يعجبك يصير له مكان هنا.").font(JFont.body(15)).foregroundStyle(Color(L.ink2))
                     .multilineTextAlignment(.center).padding(.horizontal, 24)
                 VStack(spacing: 10) {
+                    item("globe", "رواية من موقع", "تصفّح المواقع واختر روايتك") { Router.shared.select(.browse) }
                     item("barcode.viewfinder", "امسح الباركود", "من ظهر الكتاب") { Flows.scanAdd() }
                     item("square.stack.3d.down.right", "مسح متتابع", "كتاب ورا كتاب، مناسب لمكتبتك الورقية") { Flows.scanBatch() }
                     item("magnifyingglass", "ابحث أو أضفه يدويًا", "بالعنوان أو المؤلف") { Flows.addBook() }
@@ -362,7 +363,7 @@ struct WelcomeView: View {
                     Text(sub).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
                 }
                 Spacer()
-                Image(systemName: "chevron.backward").foregroundStyle(Color(L.ink2))
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
             }
             .padding(16)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)))

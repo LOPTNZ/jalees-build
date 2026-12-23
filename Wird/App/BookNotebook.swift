@@ -204,7 +204,7 @@ struct BookNotebookBody: View {
         case "word", "words": section = .words
         case "time": section = .time
         case "bmark", "bmarks": section = .bmarks
-        case "quote", "mark", "note", "thought":
+        case "quote", "mark", "note", "thought", "info":
             section = .passages
             filter = s
         default: break
@@ -334,7 +334,7 @@ struct BookNotebookBody: View {
 
     private func matches(_ e: NBEntry) -> Bool {
         switch filter {
-        case "quote", "mark", "thought": if e.kind.rawValue != filter { return false }
+        case "quote", "mark", "thought", "info": if e.kind.rawValue != filter { return false }
         case "note": if e.note.isEmpty || e.kind == .thought { return false }
         case "fav": if !e.fav { return false }
         default: break
@@ -348,6 +348,7 @@ struct BookNotebookBody: View {
         let q = list.filter { $0.kind == .quote }.count
         let m = list.filter { $0.kind == .mark }.count
         let t = list.filter { $0.kind == .thought }.count
+        let i = list.filter { $0.kind == .info }.count
         let notes = list.filter { !$0.note.isEmpty && $0.kind != .thought }.count
         let favs = list.filter(\.fav).count
         let colors = MarkColor.allCases.filter { c in list.contains { $0.color == c.rawValue } }
@@ -361,6 +362,7 @@ struct BookNotebookBody: View {
                         if m > 0 || filter == "mark" { NBChip(text: "تظليلات", count: m, on: filter == "mark") { setFilter("mark") } }
                         if notes > 0 || filter == "note" { NBChip(text: "ملاحظات", count: notes, on: filter == "note") { setFilter("note") } }
                         if t > 0 || filter == "thought" { NBChip(text: "أفكار", count: t, on: filter == "thought") { setFilter("thought") } }
+                        if i > 0 || filter == "info" { NBChip(text: "معلومات", count: i, on: filter == "info") { setFilter("info") } }
                         if favs > 0 || filter == "fav" { NBChip(text: "المفضّلة", count: favs, symbol: "star.fill", on: filter == "fav") { setFilter("fav") } }
                     }
                 }
@@ -492,7 +494,7 @@ struct BookNotebookBody: View {
         switch section {
         case .chars: return "char"
         case .words: return "word"
-        default: return filter == "thought" ? "thought" : "quote"
+        default: return ["thought", "info"].contains(filter) ? filter : "quote"
         }
     }
 
@@ -623,6 +625,7 @@ struct NBHero: View {
                     Button { add("quote") } label: { Label("اقتباس", systemImage: NoteKind.quote.symbol) }
                     Button { add("photo") } label: { Label("صوّر اقتباس", systemImage: "camera") }
                     Button { add("thought") } label: { Label("فكرة", systemImage: NoteKind.thought.symbol) }
+                    Button { add("info") } label: { Label("معلومة", systemImage: NoteKind.info.symbol) }
                     Button { add("word") } label: { Label("كلمة", systemImage: NoteKind.word.symbol) }
                     Button { add("char") } label: { Label("شخصية", systemImage: NoteKind.char.symbol) }
                 } label: {
@@ -646,7 +649,7 @@ struct NBHero: View {
     private var stats: [String] {
         var n: [NBEntry.Kind: Int] = [:]
         for e in entries { n[e.kind, default: 0] += 1 }
-        return [NBEntry.Kind.quote, .mark, .thought, .word, .char].compactMap { k in (n[k] ?? 0) > 0 ? k.count(n[k] ?? 0) : nil }
+        return [NBEntry.Kind.quote, .mark, .thought, .info, .word, .char].compactMap { k in (n[k] ?? 0) > 0 ? k.count(n[k] ?? 0) : nil }
     }
 
     private func pill(_ symbol: String, _ title: String, primary: Bool) -> some View {

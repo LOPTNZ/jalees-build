@@ -26,7 +26,6 @@ enum NovelLibrary {
         case "wirdNovelItem": return item(b, (a["k"] as? String) ?? "", (a["o"] as? [String: Any]) ?? [:])
         case "wirdNovelCharFirst":
             return charFirst(b, (a["c"] as? String) ?? "", NovelBridge.num(a["n"]), was: a["w"].map { NovelBridge.num($0) }) ? 1 : 0
-        case "wirdNovelSession": return session((a["o"] as? [String: Any]) ?? [:]) ? 1 : 0
         case "wirdNovelLabelsSet": labelsSet(((a["o"] as? [String: Any]) ?? [:]).compactMapValues { $0 as? String }); return 1
         case "wirdNovelStatus": status(b, (a["st"] as? String) ?? ""); return 1
         default: return nil
@@ -196,7 +195,7 @@ enum NovelLibrary {
             "cover": b.cover ?? "", "hue": b.hslString, "rating": b.rating, "genres": b.genres, "link": b.link,
             "labels": MarkColor.allCases.map { ["c": $0.rawValue, "hex": $0.hex, "name": labels[$0.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? $0.plain, "plain": $0.plain] },
             "chars": b.chars.map { ["id": $0.id, "name": $0.name, "alias": $0.alias, "role": $0.role, "desc": $0.desc, "photo": $0.photo ?? ""] },
-            "counts": ["quote": b.quotes.count, "thought": b.thoughts.count, "info": b.items(.info).count, "word": b.words.count, "char": b.chars.count],
+            "counts": ["quote": b.quotes.count, "thought": b.thoughts.count, "info": b.infos.count, "word": b.words.count, "char": b.chars.count],
             "quotes": items(.quote, 3), "thoughts": items(.thought, 3), "infos": items(.info, 3), "words": items(.word, 4), "charsTop": items(.char, 6),
             "marks": sortedByAt(b.marks).map { JSONValue.object($0).any }, "bmarks": sortedByAt(b.bmarks).map { JSONValue.object($0).any },
             // highlights that are a quote's, thought's or word's place: listed as that entry, not as highlights
@@ -351,26 +350,6 @@ enum NovelLibrary {
         }
         return true
     }
-
-    // MARK: reading sessions from the reader (idle time already taken out)
-
-    @discardableResult
-    static func session(_ o: [String: Any]) -> Bool {
-        guard let bid = o["book"] as? String, let b = lib.state.book(bid) else { return false }
-        let minutes = (o["minutes"] as? Double) ?? Double(NovelBridge.num(o["minutes"]))
-        guard minutes >= 0.5 else { return false }
-        let start = (o["start"] as? Double) ?? Millis.now
-        let s = Session([
-            "id": .string(uid()), "bookId": .string(b.id), "start": .number(start), "minutes": .number((minutes * 10).rounded() / 10),
-            "units": .number(Double(max(0, NovelBridge.num(o["units"])))), "unit": .string("chapter"), "vi": .number(0),
-            "from": .number(Double(NovelBridge.num(o["from"]))), "to": .number(Double(NovelBridge.num(o["to"]))),
-            "read": .number(Double(b.readNo)), "novel": .number(1)
-        ])
-        lib.change { $0.sessions.append(s) }
-        Achievements.check()
-        WidgetFeed.update()
-        return true
-    }
 }
 
 extension Book {
@@ -383,9 +362,9 @@ extension Book {
         return (kind: k, item: NoteItem(x))
     }
 
-    /// the ids of the quotes, thoughts and words (a highlight can belong to one of them)
+    /// the ids of the quotes, thoughts, pieces of information and words (a highlight can belong to one of them)
     private var entryIDs: Set<String> {
-        Set([NoteKind.quote, .thought, .word].flatMap { k in raw.objs(k.listKey).map { $0.str("id") } })
+        Set([NoteKind.quote, .thought, .info, .word].flatMap { k in raw.objs(k.listKey).map { $0.str("id") } })
     }
 
     /// The highlights that are only highlights. The others are listed as their quote, thought or word.

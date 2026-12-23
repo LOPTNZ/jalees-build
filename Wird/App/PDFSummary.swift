@@ -10,7 +10,7 @@ import PDFKit
 enum PDFSummary {
     /// PDF_SECS
     static let sections: [(String, String)] = [
-        ("review", "المراجعة والتقييم"), ("quotes", "الاقتباسات"), ("thoughts", "الأفكار"),
+        ("review", "المراجعة والتقييم"), ("quotes", "الاقتباسات"), ("thoughts", "الأفكار"), ("infos", "المعلومات"),
         ("chars", "الشخصيات"), ("words", "الكلمات"), ("sess", "الجلسات")
     ]
 
@@ -29,6 +29,7 @@ enum PDFSummary {
         case "sess": return Library.shared.state.sessions(of: b.id).count
         case "quotes": return b.quotes.count
         case "thoughts": return b.thoughts.count
+        case "infos": return b.infos.count
         case "chars": return b.chars.count
         case "words": return b.words.count
         default: return 0
@@ -274,6 +275,16 @@ enum PDFSummary {
             for x in byLoc(b.thoughts) {
                 out += "<div class=\"th\"><p>" + esc(x.text) + "</p>" + (x.passage.isEmpty ? "" : "<p class=\"ps\">" + esc(x.passage) + "</p>")
                     + meta([esc(locLabel(b, x)), Words.date(x.at, year: true)]) + "</div>"
+            }
+        }
+
+        // pieces of information, each with its kind («نظام القوة»، «منظمة وطائفة»…)
+        if sec.contains("infos") && !b.infos.isEmpty {
+            out += head2("المعلومات", b.infos.count)
+            for x in byLoc(b.infos) {
+                let type = (InfoType(rawValue: x.raw.str("type")) ?? .general).name
+                out += "<div class=\"th\">" + (x.text.isEmpty ? "" : "<p>" + esc(x.text) + "</p>") + (x.passage.isEmpty ? "" : "<p class=\"ps\">" + esc(x.passage) + "</p>")
+                    + meta([esc(type), esc(locLabel(b, x))]) + "</div>"
             }
         }
 

@@ -8,7 +8,7 @@ import UIKit
 // MARK: - what is found
 
 struct GlobalHit: Identifiable {
-    enum Kind { case book, quote, thought, word, char, mark, novel }
+    enum Kind { case book, quote, thought, info, word, char, mark, novel }
     let kind: Kind
     let bookID: String
     /// the note's or character's id, a novel's number
@@ -28,11 +28,12 @@ struct SearchResults {
     var books: [GlobalHit] = []
     var quotes: [GlobalHit] = []
     var thoughts: [GlobalHit] = []
+    var infos: [GlobalHit] = []
     var words: [GlobalHit] = []
     var chars: [GlobalHit] = []
     var marks: [GlobalHit] = []
     var novels: [GlobalHit] = []
-    var isEmpty: Bool { books.isEmpty && quotes.isEmpty && thoughts.isEmpty && words.isEmpty && chars.isEmpty && marks.isEmpty && novels.isEmpty }
+    var isEmpty: Bool { books.isEmpty && quotes.isEmpty && thoughts.isEmpty && infos.isEmpty && words.isEmpty && chars.isEmpty && marks.isEmpty && novels.isEmpty }
 }
 
 /// a novel that is not a library book, copied out so the search can run off the main thread
@@ -77,6 +78,12 @@ enum SearchEngine {
             for t in b.thoughts where r.thoughts.count < cap {
                 if match([t.text, t.passage, t.raw.strs("tags").joined(separator: " ")], toks) {
                     r.thoughts.append(GlobalHit(kind: .thought, bookID: b.id, itemID: t.id, title: t.text, meta: b.title))
+                }
+            }
+            // (2.6.2 brought «معلومة»; the search did not know it)
+            for i in b.infos where r.infos.count < cap {
+                if match([i.text, i.passage, i.raw.strs("tags").joined(separator: " ")], toks) {
+                    r.infos.append(GlobalHit(kind: .info, bookID: b.id, itemID: i.id, title: i.text.isEmpty ? i.passage : i.text, meta: b.title))
                 }
             }
             for w in b.words where r.words.count < cap {
@@ -200,6 +207,7 @@ struct GlobalSearchSheet: View {
                         group("الكتب", results.books)
                         group("الاقتباسات", results.quotes)
                         group("الأفكار", results.thoughts)
+                        group("المعلومات", results.infos)
                         group("الكلمات", results.words)
                         group("الشخصيات", results.chars)
                         group("التظليلات", results.marks)
@@ -245,7 +253,7 @@ struct GlobalSearchSheet: View {
     // MARK: before anything is typed
 
     @ViewBuilder private var idle: some View {
-        Text("ابحث بكلمة من العنوان أو المؤلف، أو من اقتباس أو فكرة أو كلمة أو شخصية أو تظليل. الهمزات والتشكيل ما تفرق.")
+        Text("ابحث بكلمة من العنوان أو المؤلف، أو من اقتباس أو فكرة أو معلومة أو كلمة أو شخصية أو تظليل. الهمزات والتشكيل ما تفرق.")
             .font(JFont.body(14)).foregroundStyle(Color(L.ink2)).padding(.top, 8)
         if !recents.isEmpty {
             HStack {
@@ -308,7 +316,7 @@ struct GlobalSearchSheet: View {
         if h.kind == .book, let b = Library.shared.state.book(h.bookID) {
             BookCover(book: b, radius: 5, marks: false).frame(width: 38)
         } else {
-            let icon = ["quote": "quote.opening", "thought": "lightbulb", "word": "character.book.closed", "char": "person", "mark": "highlighter", "novel": "globe", "book": "book"]
+            let icon = ["quote": "quote.opening", "thought": "lightbulb", "info": "info.circle", "word": "character.book.closed", "char": "person", "mark": "highlighter", "novel": "globe", "book": "book"]
             Image(systemName: icon[String(describing: h.kind)] ?? "book").font(.system(size: 16)).foregroundStyle(Color(L.primary))
                 .frame(width: 38, height: 38)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(L.surface2)))
@@ -347,6 +355,8 @@ struct GlobalSearchSheet: View {
             Flows.note(book, kind: "edit:quote:" + h.itemID)
         case .thought:
             Flows.note(book, kind: "edit:thought:" + h.itemID)
+        case .info:
+            Flows.note(book, kind: "edit:info:" + h.itemID)
         case .word:
             Flows.note(book, kind: "edit:word:" + h.itemID)
         case .char:

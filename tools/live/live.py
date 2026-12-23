@@ -8,7 +8,7 @@
   python tools/live/live.py ui '<json>' ...  touch the app like a finger (WirdUITests/LiveDriver.swift): several in order
   python tools/live/live.py get <path> <to>  bring a file here
   python tools/live/live.py stop"""
-import hashlib, io, json, os, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request
+import hashlib, io, json, os, socket, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 KEY = os.path.expanduser('~/.ssh/jalees_live')
@@ -36,6 +36,22 @@ def keep(**k):
     json.dump(s, open(STATE, 'w'))
 
 
+_named = socket.getaddrinfo
+
+
+def _resolve(host, *a, **k):
+    """The home network's name server (AdGuard) does not answer for a tunnel's new name: Google's is asked for it."""
+    if host and str(host).endswith('.trycloudflare.com'):
+        ip = state().get('ip')
+        if not ip or state().get('ip_for') != host:
+            q = urllib.request.Request(f'https://dns.google/resolve?name={host}&type=A', headers={'accept': 'application/dns-json'})
+            ip = [x['data'] for x in json.load(urllib.request.urlopen(q, timeout=15)).get('Answer', []) if x['type'] == 1][0]
+            keep(ip=ip, ip_for=host)
+        host = ip
+    return _named(host, *a, **k)
+
+
+socket.getaddrinfo = _resolve
 last_at = 0
 
 
@@ -60,10 +76,10 @@ def call(method, path, body=b'', timeout=100):
             return urllib.request.urlopen(q, timeout=timeout).read()
         except urllib.error.HTTPError as e:
             t = e.read().decode(errors='replace')
-            if e.code in (502, 530) and i < 2:
-                time.sleep(3)
+            if e.code in (502, 503, 524, 530) and i < 2:
+                time.sleep(6)
                 continue
-            sys.exit(f'{e.code} {t}')
+            sys.exit(f'{e.code} ' + (t if len(t) < 500 else 'the tunnel does not answer now'))
         except (urllib.error.URLError, TimeoutError) as e:
             if i == 2:
                 sys.exit(f'no answer: {e}')

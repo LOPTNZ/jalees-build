@@ -203,7 +203,7 @@ enum Reads {
             var x = st.books[i]
             for k in ["status", "start", "finish", "rating", "review", "moods", "pace", "volReviews", "pos", "vi", "history", "readNo"] { x.raw[k] = s.book.raw[k] }
             // the removal renumbered which read each quote, thought and word belongs to; only that number goes back
-            for k in ["quotes", "thoughts", "words"] {
+            for k in ["quotes", "thoughts", "infos", "words"] {
                 var was: [String: Int] = [:]
                 for o in s.book.raw.objs(k) where !o.str("id").isEmpty { was[o.str("id")] = o.int("read", 1) }
                 x.raw.set(k, objects: x.raw.objs(k).map { o in var o = o; if let r = was[o.str("id")] { o.set("read", r) }; return o })
@@ -223,7 +223,7 @@ enum Reads {
             var x = st.books[i]
             func move(_ map: [Int: Int]) {
                 for j in st.sessions.indices where st.sessions[j].bookId == id { if let to = map[st.sessions[j].read] { st.sessions[j].read = to } }
-                for k in ["quotes", "thoughts", "words"] {
+                for k in ["quotes", "thoughts", "infos", "words"] {
                     x.raw.set(k, objects: x.raw.objs(k).map { o in var o = o; if let to = map[o.int("read", 1)] { o.set("read", to) }; return o })
                 }
             }

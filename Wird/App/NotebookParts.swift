@@ -163,7 +163,7 @@ struct NBDo {
     /// A highlight made a quote or a thought: its form, filled from it; once saved, the highlight is its place and
     /// its note moves into it (as «للدفتر» on a highlight in the reader).
     func promote(_ e: NBEntry, _ k: NoteKind) {
-        guard e.kind == .mark, k == .quote || k == .thought else { return }
+        guard e.kind == .mark, k == .quote || k == .thought || k == .info else { return }
         let itemID = uid()
         var pre: [String: Any] = ["id": itemID, "mark": e.rawID]
         if e.ch != 0 { pre["nv"] = ["ch": e.ch, "p": e.p, "s": e.s, "label": e.place] as [String: Any] }
@@ -216,6 +216,7 @@ struct NBMenu: View {
             Menu {
                 Button { act.promote(e, .quote) } label: { Label("اقتباس", systemImage: NoteKind.quote.symbol) }
                 Button { act.promote(e, .thought) } label: { Label("فكرة", systemImage: NoteKind.thought.symbol) }
+                Button { act.promote(e, .info) } label: { Label("معلومة", systemImage: NoteKind.info.symbol) }
             } label: {
                 Label("للدفتر", systemImage: "book.closed")
             }
@@ -690,10 +691,12 @@ struct NBRow: View {
     var showBook = false
     /// as a card of its own (among passage cards), not a line of a list
     var boxed = false
+    /// nil: not picking; else whether this one is picked
+    var picked: Bool? = nil
     @Environment(\.look) private var L
 
     var body: some View {
-        Button { act.open(e) } label: {
+        Button { if picked != nil, let p = act.pick { p(e) } else { act.open(e) } } label: {
             HStack(alignment: .top, spacing: 12) {
                 icon
                 VStack(alignment: .leading, spacing: 3) {
@@ -708,8 +711,9 @@ struct NBRow: View {
             .contentShape(Rectangle())
             .background { if boxed { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(L.surface)) } }
             .overlay {
-                if boxed { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1) }
+                if boxed { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(picked == true ? L.primary : L.line), lineWidth: picked == true ? 2 : 1) }
             }
+            .overlay(alignment: .topTrailing) { if let p = picked { NBCheck(on: p).padding(10) } }
             .overlay(alignment: .bottom) { if !boxed { Rectangle().fill(Color(L.line)).frame(height: 1) } }
         }
         .buttonStyle(NBPress())
@@ -787,7 +791,7 @@ struct BookNotebookCard: View {
             Text(verbatim: book.title).font(JFont.body(13.5, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(2)
                 .frame(width: 100, alignment: .leading)
             HStack(spacing: 9) {
-                stat("quote.opening", info.n(.quote) + info.n(.mark) + info.n(.thought))
+                stat("quote.opening", info.n(.quote) + info.n(.mark) + info.n(.thought) + info.n(.info))
                 stat("person", info.n(.char))
                 stat("character.book.closed", info.n(.word))
             }
@@ -917,6 +921,7 @@ struct NBFabGate<Content: View>: View {
 struct TagSheet: View {
     let entry: NBEntry
     @State private var tags: [String]
+    @State private var typed = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.look) private var L
 
@@ -926,10 +931,10 @@ struct TagSheet: View {
     }
 
     var body: some View {
-        JSheet(title: "الوسوم", subtitle: String(entry.text.prefix(60)), action: ("حفظ", { NoteItems.setTags(entry, tags); dismiss() })) {
+        JSheet(title: "الوسوم", subtitle: String(entry.text.prefix(60)), action: ("حفظ", { NoteItems.setTags(entry, TagField.with(typed, tags)); dismiss() })) {
             Text("الوسوم تجمع ما تحفظه على طريقتك: «حبكة»، «فلسفة»، «للمراجعة»… وتصفّي بها في دفتري.")
                 .font(JFont.body(13.5)).foregroundStyle(Color(L.ink2))
-            TagField(tags: $tags, suggestions: NotebookStore.shared.ix.tags)
+            TagField(tags: $tags, typed: $typed, suggestions: NotebookStore.shared.ix.tags)
         }
         .presentationDetents([.medium, .large])
     }
@@ -938,8 +943,9 @@ struct TagSheet: View {
 /// Tags typed in (Return adds one), with the ones already used offered under the field.
 struct TagField: View {
     @Binding var tags: [String]
+    /// what is being typed: saving takes it too (a tag typed, then «حفظ» without Return, was lost)
+    @Binding var typed: String
     var suggestions: [String] = []
-    @State private var typed = ""
     @Environment(\.look) private var L
 
     var body: some View {
@@ -991,11 +997,14 @@ struct TagField: View {
     }
 
     private func add() {
-        let t = typed.replacingOccurrences(of: "#", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        let x = String(t.prefix(30))
-        if !tags.contains(x) { tags.append(x) }
+        tags = Self.with(typed, tags)
         typed = ""
+    }
+
+    /// the tags with the one still in the field
+    static func with(_ typed: String, _ tags: [String]) -> [String] {
+        let t = String(typed.replacingOccurrences(of: "#", with: "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(30))
+        return t.isEmpty || tags.contains(t) ? tags : tags + [t]
     }
 }
 
@@ -1143,41 +1152,6 @@ struct NotebookFab: View {
     private func toggle(_ on: Bool) {
         if on { Haptics.play("soft") }
         withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { open = on }
-    }
-}
-
-// MARK: - paging rows (iOS 17: a card at a time)
-
-struct NBPagingRow: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.scrollTargetBehavior(.viewAligned).safeAreaPadding(.horizontal, 16)
-        } else {
-            content
-        }
-    }
-}
-
-/// A card of a paging row as wide as the row allows (its row, not the screen: on the iPad the notebook's column narrows
-/// when a book opens beside it, and a card wider than its snapping row made SwiftUI align it again and again, for ever)
-struct NBCardWidth: ViewModifier {
-    let max: CGFloat
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.containerRelativeFrame(.horizontal) { len, _ in Swift.max(120, Swift.min(len - 24, max)) }
-        } else {
-            content.frame(width: max)
-        }
-    }
-}
-
-struct NBPagingTargets: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.scrollTargetLayout()
-        } else {
-            content.padding(.horizontal, 16)
-        }
     }
 }
 

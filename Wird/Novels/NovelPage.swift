@@ -149,10 +149,8 @@ final class NovelPageModel: ObservableObject {
         case "marked": list = list.filter { mk.contains($0.id) }
         default: break
         }
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        if !q.isEmpty {
-            list = list.filter { $0.num == q || $0.num.hasPrefix(q) || String($0.idx + 1) == q || $0.title.lowercased().contains(q) }
-        }
+        let q = Words.norm(query)
+        if !q.isEmpty { list = list.filter { String($0.idx + 1) == q || $0.matches(q) } }
         let out = newestFirst ? Array(list.reversed()) : list
         shownCache = (key, out)
         return out
@@ -230,7 +228,7 @@ final class NovelPageModel: ObservableObject {
         Task {
             do {
                 let f = try await Novels.shared.refresh(novel)
-                note = f == 0 ? "ما فيه فصول جديدة" : (f == 1 ? "وصل فصل جديد" : "وصلت \(f) فصول جديدة")
+                note = f == 0 ? "ما فيه فصول جديدة" : (f == 1 ? "وصل فصل جديد" : "وصل الجديد: {}".with(Words.cnt(f, Unit.chapter.forms)))
                 NovelBridge.sync(novel.id)
                 NewChapters.afterCheck()
             } catch {
@@ -245,13 +243,13 @@ final class NovelPageModel: ObservableObject {
         guard !ids.isEmpty else { return }
         switch what {
         case "download":
-            Downloads.shared.add(ids, source: novel.source)
-            note = ids.count == 1 ? "الفصل في قائمة التحميل" : "\(ids.count) فصول في قائمة التحميل"
+            Downloads.shared.add(ids)
+            note = ids.count == 1 ? "الفصل في قائمة التحميل" : "{} في قائمة التحميل".with(Words.cnt(ids.count, Unit.chapter.forms))
         case "undownload": Novels.shared.undownload(ids)
         case "redownload":
-            // (2.6.2, his note) the saved text goes and the chapters come again from the site
-            Downloads.shared.again(ids, source: novel.source)
-            note = ids.count == 1 ? "الفصل ينحمّل من جديد" : "\(ids.count) فصول تنحمّل من جديد"
+            // (2.6.2, his note) the chapters come again from the site, each in place of its saved copy
+            Downloads.shared.again(ids)
+            note = ids.count == 1 ? "الفصل ينحمّل من جديد" : "تنحمّل من جديد: {}".with(Words.cnt(ids.count, Unit.chapter.forms))
         case "read": Novels.shared.setRead(ids, true)
         case "unread": Novels.shared.setRead(ids, false)
         default: break
@@ -528,7 +526,9 @@ struct NovelPageView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     let word = model.unit == .section ? "القسم " : "الفصل "
-                    Text(here.map { word + $0.pill } ?? word + "\(at) من \(total)").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
+                    // finished: the last of them (it said «الفصل 3 من 40» beside 100%); not begun: how many there are
+                    let done = model.status == "done"
+                    Text(at == 0 ? Words.cnt(total, model.unit.forms) : (done ? nil : here).map { word + $0.pill } ?? word + "\(at) من \(total)").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink)).monospacedDigit()
                         .accessibilityIdentifier("novel-place")
                     Spacer()
                     if total > 0 { Text(verbatim: Words.pct(Double(at) / Double(total))).font(JFont.body(13)).foregroundStyle(Color(L.ink2)).monospacedDigit() }
@@ -538,7 +538,8 @@ struct NovelPageView: View {
             }
 
             // the chapters being downloaded (they were a card of their own in the middle of the page)
-            if downloads.active { downloadsLine }
+            let mine = Set(model.chapters.map(\.id))
+            if DownloadLine.has(mine) { DownloadLine(look: L, only: mine) }
 
             Button { model.read(nil) } label: {
                 Text(model.currentIndex.map { "تابع القراءة · \(model.chapters[$0].label)" } ?? "ابدأ القراءة").frame(maxWidth: .infinity)
@@ -547,21 +548,6 @@ struct NovelPageView: View {
             .disabled(model.chapters.isEmpty)
         }
         .jCard()
-    }
-
-    private var downloadsLine: some View {
-        HStack(spacing: 10) {
-            ProgressView().controlSize(.small)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("يحمّل الفصول · باقي \(downloads.waiting.count)").font(JFont.body(14)).foregroundStyle(Color(L.ink))
-                // ServerFirst: how many came from your server instead of the site
-                if downloads.fromServer > 0 {
-                    Text("من سيرفرك: {}".tr.replacingOccurrences(of: "{}", with: "\(downloads.fromServer)")).font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
-                }
-            }
-            Spacer()
-            Button("إيقاف") { downloads.cancel() }.font(JFont.body(14, .medium)).foregroundStyle(Color(L.primary))
-        }
     }
 
     // MARK: everything it can do, in one place
@@ -614,7 +600,7 @@ struct NovelPageView: View {
             Picker("نبهني بالفصول الجديدة", selection: Binding(get: { n }, set: { v in NewChapters.setThreshold(id, v); alertN = v; Haptics.play("sel") })) {
                 Text("بدون تنبيه").tag(0)
                 ForEach(NewChapters.thresholds, id: \.self) { k in
-                    Text(k == 1 ? "مع كل فصل جديد" : "لما يتجمع \(k) فصول").tag(k)
+                    Text(k == 1 ? "مع كل فصل جديد" : "لما يتجمع {}".with(Words.cnt(k, Unit.chapter.forms))).tag(k)
                 }
             }
         } label: {
@@ -745,9 +731,10 @@ struct NovelPageView: View {
                        }))
         }
         .confirmationDialog("الفصول المحفوظة بالترجمة الثانية", isPresented: $askRefetch, titleVisibility: .visible) {
-            Button("نزّلها من جديد بالترجمة الجديدة") { Novels.shared.undownloadAll(id) }
+            // each comes in place of its saved copy (they were all deleted at once, and came back only as each was opened)
+            Button("نزّلها من جديد بالترجمة الجديدة") { Downloads.shared.again(model.chapters.filter(\.saved).map(\.id)) }
             Button("خلّها مثل ما هي", role: .cancel) {}
-        } message: { Text("المحفوظ يبقى مثل ما هو، أو تحذفه ويجي من الموقع بالترجمة الجديدة لما تفتح الفصل.") }
+        } message: { Text("المحفوظ يبقى مثل ما هو، أو ينزل من الموقع من جديد، كل فصل مكان نسخته القديمة.") }
     }
 
     // MARK: highlights
@@ -858,7 +845,7 @@ struct NovelPageView: View {
             if count == 0 {
                 Text("الجلسة تبدأ لحالها لما تفتح فصل، وتنحسب هنا وفي أهدافك.").font(JFont.body(14)).foregroundStyle(Color(L.ink2))
             } else {
-                Text("\(minutesText(mins)) في \(count) جلسة").font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink))
+                Text("{} في ".with(minutesText(mins)) + Words.cnt(count, Words.sessions)).font(JFont.body(15, .medium)).foregroundStyle(Color(L.ink))
                 JGroup {
                     ForEach(Array(last.prefix(3).enumerated()), id: \.offset) { _, x in
                         // 2.5: a tap edits its length or deletes it, as on a book's page (SessionEditSheet)
@@ -869,7 +856,7 @@ struct NovelPageView: View {
                                     Spacer()
                                     Text(minutesText(Int((x["minutes"] as? Double) ?? Double(NovelBridge.num(x["minutes"]))))).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
                                     let u = NovelBridge.num(x["units"])
-                                    if u > 0 { Text("· \(u) فصل").font(JFont.body(14)).foregroundStyle(Color(L.ink2)) }
+                                    if u > 0 { Text("· " + Words.cnt(u, Unit.chapter.forms)).font(JFont.body(14)).foregroundStyle(Color(L.ink2)) }
                                 }
                                 .monospacedDigit()
                             }
@@ -949,7 +936,7 @@ struct NovelPageView: View {
                 Text("ما لقيت شي بهذا").font(JFont.body(14)).foregroundStyle(Color(L.ink2))
             }
             if model.selecting {
-                Text(model.selA == nil ? "اضغط أول فصل في المجموعة." : (model.selB == nil ? "اضغط آخر فصل." : "\(model.picked?.count ?? 0) فصول محددة."))
+                Text(model.selA == nil ? "اضغط أول فصل في المجموعة." : (model.selB == nil ? "اضغط آخر فصل." : "محدد: {}".with(Words.cnt(model.picked?.count ?? 0, Unit.chapter.forms))))
                     .font(JFont.body(14)).foregroundStyle(Color(L.primary))
             }
         }
@@ -993,7 +980,7 @@ struct NovelPageView: View {
 
     /// Return in the search field: a chapter's number goes to it (the filter cleared so it shows in its place).
     private func go(_ proxy: ScrollViewProxy) {
-        let q = model.query.trimmingCharacters(in: .whitespaces)
+        let q = Words.norm(model.query)
         guard !q.isEmpty else { return }
         guard let c = model.chapters.first(where: { $0.num == q }) ?? model.chapters.first(where: { String($0.idx + 1) == q }) else { return }
         model.query = ""
@@ -1092,9 +1079,7 @@ struct NovelPageView: View {
     }
 
     private func minutesText(_ m: Int) -> String {
-        if m < 60 { return m == 1 ? "دقيقة" : "\(m) دقيقة" }
-        let h = m / 60, r = m % 60
-        return r == 0 ? "\(h) ساعة" : "\(h) ساعة و\(r) دقيقة"
+        Words.long(m)
     }
 
     private func dateText(_ ms: Int) -> String {

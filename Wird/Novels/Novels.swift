@@ -61,6 +61,9 @@ struct ChapterRow: Identifiable, Equatable {
     var numbered: Bool { !num.isEmpty && num != "0" }
     var label: String { numbered ? "الفصل \(num)" : (title.isEmpty ? "فصل إضافي" : title) }
     var line: String { numbered && !title.isEmpty ? "\(label): \(title)" : label }
+
+    /// Found by its number («٧٤٧» as «747») or a word of its title, whatever its hamzas and marks. `q` is Words.norm of what was typed.
+    func matches(_ q: String) -> Bool { q.isEmpty || num.hasPrefix(q) || Words.norm(title).contains(q) }
 }
 
 struct ChapterText {
@@ -748,11 +751,6 @@ final class Novels: ObservableObject {
         db.transaction { for i in ids { db.run("UPDATE chapters SET read=? WHERE id=?", [read, i]) } }
     }
 
-    /// Removes the saved text of every chapter of a novel (they come back from the site when opened).
-    func undownloadAll(_ novel: Int) {
-        db.run("DELETE FROM texts WHERE chapter IN (SELECT id FROM chapters WHERE novel=?)", [novel])
-    }
-
     /// Removes the saved text (the chapter stays in the list and comes back from the site when opened).
     func undownload(_ ids: [Int]) {
         guard !ids.isEmpty else { return }
@@ -1031,6 +1029,8 @@ final class Novels: ObservableObject {
         do {
             return try await task.value
         } catch {
+            // a fresh copy was asked for and the site did not give it: the saved one stays as it is
+            if refresh, stored(ch.id) != nil { throw error }
             // missing or broken on the main site: the same chapter from a backup source, when there is one (س63)
             if source != "epub", source != "archive", source != "sample", !mirrors(ch.novel).isEmpty,
                let t = try? await textFromMirror(ch, novel: ch.novel) { return t }
@@ -1098,14 +1098,19 @@ final class Novels: ObservableObject {
         return p > 0 || o > 0.02 ? (p, o) : nil
     }
 
+    /// Where a chapter opens when it is come to (the next one, or one picked from the contents): where you stopped in it,
+    /// but the start of one read to its end. Reading a novel again, every next chapter opened on its last lines.
+    func opening(_ ch: ChapterRow) -> (p: Int, o: Double)? {
+        guard let at = place(in: ch.id) else { return nil }
+        guard ch.read, let raw = db.query("SELECT paras FROM texts WHERE chapter=?", [ch.id]).first?.str("paras").data(using: .utf8),
+              let n = (try? JSONSerialization.jsonObject(with: raw) as? [String])?.count, n > 0 else { return at }
+        return Double(at.p + 1) / Double(n) > 0.75 ? nil : at
+    }
+
     func markRead(_ chapter: Int, _ read: Bool = true) {
         db.run("UPDATE chapters SET read=? WHERE id=?", [read, chapter])
     }
 
-    /// Marks everything before `idx` as read (used by «ابدأ من هنا»).
-    func markReadBefore(novel: Int, idx: Int) {
-        db.run("UPDATE chapters SET read = CASE WHEN idx < ? THEN 1 ELSE 0 END WHERE novel=?", [idx, novel])
-    }
 }
 
 // MARK: - a built-in novel for screenshots and tests (never created on a normal launch)

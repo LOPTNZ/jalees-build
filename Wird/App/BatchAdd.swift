@@ -199,7 +199,7 @@ struct BatchAddSheet: View {
         if x.dup { return x.code + " · موجود في مكتبتك" }
         guard x.state == "found", let r = x.r else { return x.code }
         let p = NovelBridge.num(r["pages"])
-        return [(r["author"] as? String) ?? "", p > 0 ? "\(p) صفحة" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [(r["author"] as? String) ?? "", p > 0 ? Words.cnt(p, Unit.page.forms) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func start() async {

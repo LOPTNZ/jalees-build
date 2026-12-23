@@ -37,9 +37,14 @@ html.paged header.ch.bk{margin-top:calc(var(--top) * .4)}
 /* a separator written in characters (***, ♦ ♦ ♦): in the middle */
 #page .body p.sep{text-align:center;text-align-last:center;text-indent:0;color:var(--soft);letter-spacing:.12em;margin:1.4em 0;break-inside:avoid}
 #page .body p.void{display:none}
+/* a system message of a game novel, [between brackets]: its own box (his choice, round 2, س57) */
+html:not(.nosys) #page .body p.sys{text-indent:0;text-align:start;margin:0;padding:.12em .9em;border:solid var(--line);border-width:0 1px;background:var(--tint)}
+html:not(.nosys) #page .body p.sys.s1{margin-top:1.1em;padding-top:.6em;border-top-width:1px;border-start-start-radius:14px;border-start-end-radius:14px}
+html:not(.nosys) #page .body p.sys.s9{margin-bottom:1.1em;padding-bottom:.6em;border-bottom-width:1px;border-end-start-radius:14px;border-end-end-radius:14px}
 footer.end{margin:2.6em 0 1.2em;text-align:center;letter-spacing:0;word-spacing:0;font-family:"Thmanyah Sans",-apple-system,sans-serif;line-height:1.5}
 footer.end .rule{height:1px;background:var(--line);margin:0 12% 1.5em}
 footer.end .meta{color:var(--soft);font-size:15px}
+footer.end .took{margin-top:.35em}footer.end .took:empty{display:none}
 footer.end .clean{color:var(--soft);font-size:12.5px;margin-top:1.2em;opacity:.8}
 button.go{appearance:none;-webkit-appearance:none;display:block;width:100%;box-sizing:border-box;margin:1.3em 0 0;padding:15px 18px;border-radius:18px;border:1px solid var(--line);
   background:var(--tint);color:var(--fg);font:inherit;text-align:center;cursor:pointer}

@@ -22,8 +22,6 @@ final class ServerArchiveTests: XCTestCase {
         XCTAssertEqual(ArchiveFormat.fraction(5, 10), 0.5)
         XCTAssertEqual(ArchiveFormat.fraction(5, 0), 0)
         XCTAssertEqual(ArchiveFormat.fraction(15, 10), 1)
-        XCTAssertEqual(ArchiveFormat.perMinute(paceMs: 2500), 24)
-        XCTAssertEqual(ArchiveFormat.perMinute(paceMs: 0), 0)
     }
 
     func testMissingAddressesAndToggle() {

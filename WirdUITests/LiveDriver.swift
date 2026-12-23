@@ -93,7 +93,10 @@ final class LiveDriver: XCTestCase {
             at(s["from"]).press(forDuration: (s["hold"] as? Double) ?? 0.02, thenDragTo: at(s["to"]),
                                 withVelocity: XCUIGestureVelocity(CGFloat((s["speed"] as? Double) ?? 900)), thenHoldForDuration: (s["rest"] as? Double) ?? 0)
         case "pinch": app.pinch(withScale: CGFloat((s["scale"] as? Double) ?? 0.5), velocity: CGFloat((s["speed"] as? Double) ?? -1))
-        case "type": app.typeText((s["text"] as? String) ?? "")
+        case "type":
+            // (typing with no field open ends the test, and the finger with it)
+            guard app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.waitForExistence(timeout: 3) else { r["error"] = "no field is open"; break }
+            app.typeText((s["text"] as? String) ?? "")
         case "turn": XCUIDevice.shared.orientation = (s["to"] as? String) == "side" ? .landscapeLeft : .portrait
         case "home": XCUIDevice.shared.press(.home)
         case "wait": Thread.sleep(forTimeInterval: (s["for"] as? Double) ?? 0.5)

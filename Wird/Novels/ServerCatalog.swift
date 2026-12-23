@@ -108,7 +108,7 @@ struct ServerCatalogSheet: View {
             let id = NovelBridge.num(r["id"])
             if download {
                 let ids = Novels.shared.chapters(id).filter { !$0.saved && !$0.locked }.map(\.id)
-                Downloads.shared.add(ids, source: (r["site"] as? String) ?? c.site)
+                Downloads.shared.add(ids)
                 note = "«{}» انضافت،".tr.replacingOccurrences(of: "{}", with: c.title) + " " + "وفصولها ({}) في قائمة التحميل من سيرفرك".tr.replacingOccurrences(of: "{}", with: "\(ids.count)")
             } else {
                 note = "«{}» انضافت لمكتبتك".tr.replacingOccurrences(of: "{}", with: c.title)

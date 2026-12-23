@@ -502,6 +502,7 @@ private struct LayerStage: View {
             .environment(\.layoutDirection, .leftToRight)
             .allowsHitTesting(false)
         }
+        .background(EdgeBack())
         .environment(\.inBookLayer, true)
     }
 
@@ -629,6 +630,59 @@ struct PullToClose: UIViewRepresentable {
     }
 }
 
+// MARK: - back from the edge of the screen
+
+/// The swipe from the screen's edge that every iPhone page goes back with (from the right in Arabic): the book's page
+/// follows the finger home, its cover to its place, and stays if the finger lets go early. The layer is not a pushed
+/// page, so it had no such swipe.
+private struct EdgeBack: UIViewRepresentable {
+    func makeUIView(context: Context) -> Hook { Hook() }
+    func updateUIView(_ v: Hook, context: Context) {}
+
+    final class Hook: UIView, UIGestureRecognizerDelegate {
+        private lazy var edge: UIScreenEdgePanGestureRecognizer = {
+            let g = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pan(_:)))
+            g.delegate = self
+            return g
+        }()
+
+        init() {
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+        required init?(coder: NSCoder) { fatalError("no storyboard") }
+
+        /// on the window (the page is SwiftUI's, with no view of its own to hold it), for as long as the layer is up
+        override func willMove(toWindow w: UIWindow?) {
+            super.willMove(toWindow: w)
+            edge.view?.removeGestureRecognizer(edge)
+            edge.edges = Lang.english ? .left : .right
+            w?.addGestureRecognizer(edge)
+        }
+
+        override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard g === edge else { return true }
+            let l = BookLayer.shared
+            return l.covering && !l.docked && l.tab == Router.shared.tab && window?.rootViewController?.presentedViewController == nil
+        }
+
+        /// a list that scrolls sideways at the edge waits for it (away from the edge it fails at once)
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { g === edge && other is UIPanGestureRecognizer }
+
+        @MainActor @objc private func pan(_ g: UIScreenEdgePanGestureRecognizer) {
+            guard let w = window else { return }
+            let side: CGFloat = Lang.english ? 1 : -1
+            let x = max(0, g.translation(in: w).x * side), p = 1 - x / (w.bounds.width * 0.9)
+            switch g.state {
+            case .began, .changed: BookLayer.shared.drag(p)
+            case .ended: BookLayer.shared.release(open: !(p < 0.6 || g.velocity(in: w).x * side > 600))
+            case .cancelled, .failed: BookLayer.shared.release(open: true)
+            default: break
+            }
+        }
+    }
+}
+
 // MARK: - the pieces the views wear
 
 private struct CoverSpot: ViewModifier {
@@ -660,6 +714,4 @@ extension View {
     func coverSpot(_ bookID: String) -> some View { modifier(CoverSpot(id: bookID)).modifier(LayerHidden(id: bookID, hero: false)) }
     /// The cover at the top of a book's page.
     func heroSpot(_ bookID: String) -> some View { modifier(CoverSpot(id: "hero:" + bookID)).modifier(LayerHidden(id: bookID, hero: true)) }
-    /// (kept for the pages that used it; the layer fades the page itself now)
-    func flightArrive(_ bookID: String) -> some View { self }
 }

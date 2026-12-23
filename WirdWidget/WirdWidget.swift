@@ -307,7 +307,7 @@ struct BookWidgetView: View {
     }
 
     private var inline: some View {
-        Label("\(minutes) من \(goal) د · \(streak) يوم", systemImage: "book")
+        Label("\(minutes) من \(goal) د" + (streak > 0 ? " · 🔥\(streak)" : ""), systemImage: "book")
             .widgetBackground(Color.clear, pad: 0)
     }
 }

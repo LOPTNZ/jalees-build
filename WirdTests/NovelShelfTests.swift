@@ -91,7 +91,6 @@ final class NovelShelfTests: XCTestCase {
         XCTAssertEqual(NovelOffline.ahead(l, current: 1), [3], "after where you are, unread, not on the phone")
         XCTAssertEqual(NovelOffline.ahead(l, current: nil), [3], "not started: every unread one")
         XCTAssertEqual(NovelOffline.readSaved(l), [1])
-        XCTAssertEqual(NovelOffline.readyOffline(l), 1)
         XCTAssertEqual(NovelOffline.size(3_200_000), "3.2 م.ب")
         XCTAssertEqual(NovelOffline.size(400), "1 ك.ب")
     }

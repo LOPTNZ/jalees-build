@@ -263,8 +263,6 @@ struct FamilyTree: View {
         }
     }
 
-    var hasTree: Bool { rels.contains { $0.kind.tree } }
-
     /// as wide as its card at least (it was drawn from one side: build 114), wider ones scroll sideways
     var body: some View {
         var n = 1

@@ -98,6 +98,12 @@ final class DB {
             }
             run("PRAGMA user_version=8")
         }
+        if v < 9 {
+            // how long each chapter was really read (ReadingClock), for the history and the chapter's end
+            run("ALTER TABLE history ADD COLUMN secs REAL DEFAULT 0")
+            run("CREATE INDEX IF NOT EXISTS history_chapter ON history(chapter)")
+            run("PRAGMA user_version=9")
+        }
     }
 
     // MARK: statements

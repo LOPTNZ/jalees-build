@@ -12,7 +12,7 @@
   var marks = {};             // chapter id -> [mark]
   var P = { mode: 'chapter', anim: 'slide', kashida: 0, hideHead: false, ar: true, comments: true, dir: 'auto' };
   var rtl = true;             // the book's direction (see bookDir)
-  var lastSent = '', raf = 0, idle = 0, selOn = false, needing = {}, guide = null, auto = null, find = null, wentUp = false, lastY = 0;
+  var lastSent = '', raf = 0, idle = 0, selOn = false, needing = {}, guide = null, auto = null, wentUp = false, lastY = 0;
 
   function post(o) {
     try { window.webkit.messageHandlers.reader.postMessage(o); }
@@ -101,8 +101,32 @@
     if (ids.length) out = ids.map(function (id, j) { return '<span class="nt" data-m="' + esc(id) + '" style="top:' + (j * 1.1) + 'em" aria-label="' + T('ملاحظة') + '"></span>'; }).join('') + out;
     return out;
   }
+  /* A highlight on the words it was made on. Its place is a paragraph and letters; when the chapter came again with a
+     paragraph more, or a replacement rule changed the letters before it, that place holds other words: the same words
+     nearest to it are its place then (the saved one is not touched). */
+  function fit(sec, m) {
+    var want = String(m.text || '').split('\n').map(function (x) { return plain(x).trim(); }).filter(Boolean);
+    if (!want.length) return m;
+    var pe = m.pe == null ? m.p : m.pe, at = function (i) { return i >= 0 && i < sec.text.length ? plain(sec.text[i]) : ''; };
+    var first = want[0], last = want[want.length - 1];
+    if (at(m.p).slice(m.s, m.s + first.length + 2).trim().indexOf(first.slice(0, 12)) === 0 && (want.length > 1 || at(m.p).slice(m.s, m.e).trim() === first)) return m;
+    var find = function (w, from, near) {
+      for (var d = 0; d <= 25; d++) for (var k = 0; k < (d ? 2 : 1); k++) {
+        var i = from + (k ? -d : d), t = at(i), j = t.indexOf(w), best = -1;
+        while (j >= 0) { if (best < 0 || Math.abs(j - near) < Math.abs(best - near)) best = j; j = t.indexOf(w, j + 1); }
+        if (best >= 0) return { p: i, s: best };
+      }
+      return null;
+    };
+    var a = find(first, m.p, m.s), z = want.length > 1 ? find(last, a ? a.p + (pe - m.p) : pe, 0) : a;
+    if (!a || !z || z.p < a.p) return m;
+    return Object.assign({}, m, { p: a.p, s: a.s, pe: z.p, e: z.s + last.length });
+  }
+  function fitAll(sec, list) { return (list || []).map(function (m) { return fit(sec, m); }); }
   function paintPara(sec, i) {
     var el = sec.paras[i]; if (!el || /(^| )(pic|scene|void)( |$)/.test(el.className)) return;
+    /* a separator's signs as signs: iOS draws ♦ as a red picture unless told it is text */
+    if (el.classList.contains('sep')) { el.textContent = plain(sec.text[i]).replace(/[\u2190-\u2BFF]/g, '$&\uFE0E'); return; }
     var list = (marks[sec.id] || []).map(function (m) {
       var pe = m.pe == null ? m.p : m.pe;
       if (i < m.p || i > pe) return null;
@@ -178,7 +202,10 @@
       if (t.indexOf('￼img:') === 0) { h += '<p data-i="' + i + '" class="pic"><img src="' + esc(t.slice(5)) + '" alt="" loading="lazy"></p>'; continue; }
       if (isBlank(t)) { h += '<p data-i="' + i + '" class="void" aria-hidden="true"></p>'; continue; }
       if (isRow(t)) { h += '<p data-i="' + i + '" class="scene" aria-hidden="true"></p>'; continue; }
-      var k = kind(t), ar = /[؀-ۿ]/.test(t), lk = ch.look && ch.look.p ? ch.look.p[String(i)] : null;
+      var k = kind(t);
+      /* lines of one system message (a status window is many) share one box: its first, its last, the ones between */
+      if (k === 'sys') k += (i && kind(ch.paras[i - 1]) === 'sys' && !lines[i] ? '' : ' s1') + (i + 1 < ch.paras.length && kind(ch.paras[i + 1]) === 'sys' && !lines[i + 1] ? '' : ' s9');
+      var ar = /[؀-ۿ]/.test(t), lk = ch.look && ch.look.p ? ch.look.p[String(i)] : null;
       h += '<p data-i="' + i + '" class="' + [k, ar ? 'ar' : 'lt', lk ? 'bk' : ''].join(' ').trim() + '"' + (lk ? ' style="' + lookCSS(lk) + '"' : '') + '></p>';
     }
     h += '</article><footer class="end"><div class="rule"></div>';
@@ -186,6 +213,8 @@
     if (ch.words) meta.push(T('عدد الكلمات {}', num(ch.words)));
     if (ch.minutes) meta.push(minutesLabel(ch.minutes));
     if (meta.length) h += '<div class="meta">' + meta.join(' · ') + '</div>';
+    /* how long he really took to read it, once he has */
+    h += '<div class="meta took">' + esc(ch.took || '') + '</div>';
     if (P.comments && ch.comments != null) h += '<button class="go cm" data-act="comments" data-id="' + ch.id + '"><span class="v">' + T('التعليقات') + (ch.comments ? ' (' + ch.comments + ')' : '') + '</span></button><div class="cms" data-cms="' + ch.id + '"></div>';
     if (P.mode !== 'continuous') {
       if (ch.next) h += '<button class="go" data-act="next"><span class="k">' + T('الفصل التالي') + '</span><span class="v">' + esc(ch.next) + '</span></button>';
@@ -223,7 +252,7 @@
     el.className = 'chap'; el.setAttribute('data-id', ch.id); el.innerHTML = secHTML(ch);
     var sec = { id: ch.id, ch: ch, el: el, paras: Array.prototype.slice.call(el.querySelectorAll('.body p')), text: ch.paras.slice(), notes: ch.notes || {}, fnBase: [] };
     for (var fi = 0, fc = 0; fi < sec.text.length; fi++) { sec.fnBase.push(fc); fc += (String(sec.text[fi]).match(//g) || []).length; }
-    if (ch.marks) marks[ch.id] = ch.marks;
+    if (ch.marks) marks[ch.id] = fitAll(sec, ch.marks);
     paintSec(sec);
     return sec;
   }
@@ -372,6 +401,7 @@
       ['mode', 'anim', 'kashida', 'hideHead', 'comments'].forEach(function (k) { if (p[k] != null && p[k] !== P[k]) { P[k] = p[k]; rebuild = true; } });
       root.classList.toggle('paged', paged());
       root.classList.toggle('kashida', !!P.kashida);
+      if (p.sysBox != null) root.classList.toggle('nosys', !p.sysBox);
       if (rebuild && secs.length) {
         var keep = secs.map(function (s) { return s.ch; }), first = keep[0];
         /* highlights made since the chapter came in must survive the rebuild */
@@ -387,13 +417,13 @@
 
   /* ch: {id,label,title,paras[],words,minutes,next,prev,removed,comments,marks}   pos: {p,o} | {end:true} | null */
   JR.load = function (ch, pos) {
-    lastSent = ''; needing = {}; find = null; wentUp = false;
+    lastSent = ''; needing = {}; wentUp = false;
     page.innerHTML = ''; secs = []; marks = {};
     applyDir(bookDir(ch));
     var sec = makeSec(ch); secs.push(sec); page.appendChild(sec.el);
     var target = pos ? Object.assign({ id: ch.id }, pos) : null;
     goTo(target);
-    var done = function () { goTo(target); report(true); guideRefresh(true); post({ t: 'loaded', id: ch.id }); };
+    var done = function () { goTo(target); if (target && target.q) JR.find(target.q, ch.id, target.p, target.k); report(true); guideRefresh(true); post({ t: 'loaded', id: ch.id }); };
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { requestAnimationFrame(done); });
     else requestAnimationFrame(done);
   };
@@ -436,6 +466,7 @@
     report(true);
   };
 
+  JR.took = function (id, w) { var s = secById(id), t = s && s.el.querySelector('.took'); if (t) { s.ch.took = w; t.textContent = w; } };
   /* state: 'loading' | 'error' */
   JR.state = function (state, title, detail) {
     secs = []; marks = {};
@@ -472,7 +503,7 @@
   };
 
   /* ---------- highlights ---------- */
-  JR.setMarks = function (ch, list) { marks[ch] = list || []; var s = secById(ch); if (s) { keepPlace(function () { paintSec(s); }); } };
+  JR.setMarks = function (ch, list) { var s = secById(ch); marks[ch] = s ? fitAll(s, list) : list || []; if (s) { keepPlace(function () { paintSec(s); }); } };
   JR.putMark = function (m) { var l = marks[m.ch] || (marks[m.ch] = []), i = l.findIndex(function (x) { return x.id === m.id; }); if (i >= 0) l[i] = m; else l.push(m); var s = secById(m.ch); if (s) { var pe = m.pe == null ? m.p : m.pe; for (var p = m.p; p <= pe; p++) paintPara(s, p); } };
   JR.dropMark = function (ch, id) { var l = marks[ch] || []; var m = l.find(function (x) { return x.id === id; }); marks[ch] = l.filter(function (x) { return x.id !== id; }); var s = secById(ch); if (s && m) { var pe = m.pe == null ? m.p : m.pe; for (var p = m.p; p <= pe; p++) paintPara(s, p); } };
 
@@ -606,27 +637,63 @@
   };
 
   /* ---------- find in chapter ---------- */
-  JR.find = function (q, nth) {
-    document.querySelectorAll('mark.fd').forEach(function (m) { var t = document.createTextNode(m.textContent); m.replaceWith(t); });
+  /* letters as the search compares them, one for one: no marks, tatweel or joiners, one alef, one ya, ه for ة, و for ؤ,
+     small letters, plain quotes, 747 for ٧٤٧. TextSearch.fold in Swift is the same: both count the same places */
+  var FOLD = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ى': 'ي', 'ئ': 'ي', 'ة': 'ه', 'ؤ': 'و', '\u2018': "'", '\u2019': "'", '\u201C': '"', '\u201D': '"', '\u00A0': ' ' };
+  function fold1(c) {
+    if (/[\u064B-\u065F\u0670\u0640\u200C\u200D\uFE0E]/.test(c)) return '';
+    if (c >= '\u0660' && c <= '\u0669') return String.fromCharCode(c.charCodeAt(0) - 0x0660 + 48);
+    return FOLD[c] || (c >= 'A' && c <= 'Z' ? c.toLowerCase() : c);
+  }
+  function fold(s) { return Array.prototype.map.call(String(s || ''), fold1).join(''); }
+  /* the places of q in a paragraph, marked (also over a name or a highlight, which split its text); in reading order */
+  function markFound(el, q) {
+    var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), t, nodes = [], at = [], s = '';
+    while ((t = w.nextNode())) {
+      for (var i = 0; i < t.nodeValue.length; i++) { var c = fold1(t.nodeValue[i]); if (c) { s += c; at.push([nodes.length, i]); } }
+      nodes.push(t);
+    }
+    var hits = [], k = s.indexOf(q);
+    while (k >= 0) { hits.push([at[k], at[k + q.length - 1]]); k = s.indexOf(q, k + q.length); }
+    /* the last first: what is before it in the same piece of text keeps its place */
+    return hits.reverse().map(function (h) {
+      var first = null;
+      for (var n = h[1][0]; n >= h[0][0]; n--) {
+        var node = nodes[n], v = node.nodeValue, a = n === h[0][0] ? h[0][1] : 0, b = n === h[1][0] ? h[1][1] + 1 : v.length;
+        while (b < v.length && !fold1(v[b])) b++;
+        if (b <= a) continue;
+        var mid = a ? node.splitText(a) : node; if (b < v.length) mid.splitText(b - a);
+        var m = document.createElement('mark'); m.className = 'fd'; mid.replaceWith(m); m.appendChild(mid);
+        first = m;
+      }
+      return first;
+    }).reverse();
+  }
+  function clearFound() {
+    var l = document.querySelectorAll('mark.fd'); if (!l.length) return;
+    l.forEach(function (m) { m.replaceWith.apply(m, Array.prototype.slice.call(m.childNodes)); });
     secs.forEach(function (s) { s.el.normalize(); });
-    q = plain(q || '').trim().toLowerCase(); if (!q) return 0;   // the search list ignores case, so the nth hit matches
-    var hits = [];
-    secs.forEach(function (s) {
-      var w = document.createTreeWalker(s.el.querySelector('.body'), NodeFilter.SHOW_TEXT, null), t, nodes = [];
-      while ((t = w.nextNode())) nodes.push(t);
-      nodes.forEach(function (node) {
-        var v = node.nodeValue, i = v.toLowerCase().indexOf(q);
-        if (i < 0 || /ـ/.test(v)) return;
-        var rest = node, at = i;
-        while (at >= 0) {
-          var mid = rest.splitText(at), after = mid.splitText(q.length), m = document.createElement('mark');
-          m.className = 'fd'; m.textContent = mid.nodeValue; mid.replaceWith(m); hits.push(m);
-          rest = after; at = rest.nodeValue.toLowerCase().indexOf(q);
-        }
-      });
+  }
+  /* the k-th place of q in paragraph p of a chapter, brought to the middle of the page; the chapter's others are marked too */
+  JR.find = function (q, id, p, k) {
+    clearFound();
+    q = fold(q).trim(); var sec = secById(id) || secs[0]; if (!q || !sec) return 0;
+    var n = 0, on = null, last = null;
+    sec.paras.forEach(function (el, i) {
+      if (/(^| )(pic|scene|void)( |$)/.test(el.className)) return;
+      var got = markFound(el, q); n += got.length;
+      if (!got.length) return;
+      last = got[got.length - 1];
+      if (i === p || (!on && i > p)) on = got[i === p ? Math.min(k || 0, got.length - 1) : 0];
     });
-    if (hits.length) { var h = hits[Math.max(0, Math.min(hits.length - 1, nth || 0))]; h.classList.add('on'); h.scrollIntoView({ block: 'center' }); report(true); }
-    return hits.length;
+    on = on || last;
+    if (on) {
+      on.classList.add('on');
+      var r = on.getBoundingClientRect();
+      if (paged()) pageTo(pageOfRect(r), true);
+      else { window.scrollTo(0, Math.max(0, window.scrollY + r.top - window.innerHeight * 0.4)); report(true); }
+    }
+    return n;
   };
 
   /* ---------- line guide ---------- */
@@ -908,6 +975,7 @@
     }
     var s = window.getSelection && window.getSelection();
     if (s && !s.isCollapsed) return;
+    clearFound();   // a tap anywhere: the search's marks have done their work
     var nm = e.target.closest ? e.target.closest('.nm') : null;
     if (nm && !(window.getSelection() && !window.getSelection().isCollapsed)) { var nr = nm.getBoundingClientRect(); post({ t: 'nameTap', id: nm.getAttribute('data-c'), rect: { x: nr.left, y: nr.top, w: nr.width, h: nr.height } }); return; }
     var im = e.target.closest ? e.target.closest('p.pic img') : null;

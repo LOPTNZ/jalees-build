@@ -407,7 +407,10 @@ final class ReaderMenuView: UIView {
         st.distribution = .equalSpacing
         st.alignment = .center
         st.semanticContentAttribute = .app
-        for t in r.settings.themes.prefix(7) {
+        // seven fit; the one in use is always among them
+        var shown = Array(r.settings.themes.prefix(7))
+        if !shown.contains(where: { $0.id == r.settings.currentID }), let cur = r.settings.themes.first(where: { $0.id == r.settings.currentID }) { shown[shown.count - 1] = cur }
+        for t in shown {
             let b = UIButton(type: .custom)
             b.backgroundColor = UIColor(hex: t.bg)
             b.setTitle("ع".tr, for: .normal)
@@ -887,8 +890,9 @@ final class AutoScrollPill: UIVisualEffectView {
         super.init(effect: Glass.effect())
         clipsToBounds = true
         layer.cornerRadius = 24
-        func b(_ s: String, _ a: @escaping () -> Void) -> UIButton {
+        func b(_ s: String, _ name: String, _ a: @escaping () -> Void) -> UIButton {
             let x = UIButton(type: .system)
+            x.accessibilityLabel = name.tr
             x.setImage(UIImage(systemName: s, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal)
             x.tintColor = .white
             x.addAction(UIAction { _ in a() }, for: .touchUpInside)
@@ -897,8 +901,8 @@ final class AutoScrollPill: UIVisualEffectView {
         }
         label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         label.textColor = .white
-        playButton = b("pause.fill") { [weak self] in self?.togglePlay() }
-        let st = UIStackView(arrangedSubviews: [b("minus") { [weak self] in self?.step(-8) }, playButton, label, b("plus") { [weak self] in self?.step(8) }, b("xmark") { [weak self] in self?.close() }])
+        playButton = b("pause.fill", "إيقاف مؤقت") { [weak self] in self?.togglePlay() }
+        let st = UIStackView(arrangedSubviews: [b("minus", "أبطأ") { [weak self] in self?.step(-8) }, playButton, label, b("plus", "أسرع") { [weak self] in self?.step(8) }, b("xmark", "إغلاق") { [weak self] in self?.close() }])
         st.spacing = 4
         st.alignment = .center
         st.semanticContentAttribute = .app
@@ -924,6 +928,7 @@ final class AutoScrollPill: UIVisualEffectView {
 
     private func togglePlay() {
         playing.toggle()
+        playButton.accessibilityLabel = (playing ? "إيقاف مؤقت" : "تشغيل").tr
         playButton.setImage(UIImage(systemName: playing ? "pause.fill" : "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)), for: .normal)
         change(speed, playing)
     }
@@ -931,7 +936,7 @@ final class AutoScrollPill: UIVisualEffectView {
 
 // MARK: - a picture from a book, full screen, pinch or double-tap to zoom
 
-final class ImageViewer: UIViewController, UIScrollViewDelegate {
+final class ImageViewer: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private let image: UIImage
     private let scroll = UIScrollView()
     private let imageView = UIImageView()
@@ -972,6 +977,10 @@ final class ImageViewer: UIViewController, UIScrollViewDelegate {
         let dbl = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
         dbl.numberOfTapsRequired = 2
         scroll.addGestureRecognizer(dbl)
+        // pulled down (at its own size) it follows the finger and closes, as in Photos
+        let pull = UIPanGestureRecognizer(target: self, action: #selector(pulled(_:)))
+        pull.delegate = self
+        view.addGestureRecognizer(pull)
         let close = GlassButton(symbol: "xmark")
         close.translatesAutoresizingMaskIntoConstraints = false
         close.button.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
@@ -994,4 +1003,27 @@ final class ImageViewer: UIViewController, UIScrollViewDelegate {
     }
 
     @objc private func closeTapped() { dismiss(animated: true) }
+
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let p = g as? UIPanGestureRecognizer, scroll.zoomScale <= 1.01 else { return false }
+        let v = p.velocity(in: view)
+        return v.y > abs(v.x)
+    }
+
+    @objc private func pulled(_ g: UIPanGestureRecognizer) {
+        let y = max(0, g.translation(in: view).y), part = min(1, y / max(1, view.bounds.height * 0.6))
+        switch g.state {
+        case .changed:
+            scroll.transform = CGAffineTransform(translationX: g.translation(in: view).x * 0.6, y: y).scaledBy(x: 1 - part * 0.25, y: 1 - part * 0.25)
+            view.backgroundColor = UIColor.black.withAlphaComponent(1 - part * 0.8)
+        case .ended where y > 110 || g.velocity(in: view).y > 900:
+            dismiss(animated: true)
+        case .ended, .cancelled, .failed:
+            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0) {
+                self.scroll.transform = .identity
+                self.view.backgroundColor = .black
+            }
+        default: break
+        }
+    }
 }

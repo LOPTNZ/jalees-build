@@ -116,6 +116,13 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDeleg
         super.init()
         synth.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+    }
+
+    /// The headphones came off: it stops there, as music does (it went on aloud from the phone's speaker).
+    @objc private func routeChanged(_ n: Notification) {
+        guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt, AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+        Task { @MainActor in if self.playing { self.pause() } }
     }
 
     // MARK: starting and stopping
@@ -675,7 +682,7 @@ final class ReadAloudBar: UIVisualEffectView {
             let b = UIButton(type: .system)
             b.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)), for: .normal)
             b.tintColor = .white
-            b.accessibilityLabel = label
+            b.accessibilityLabel = label.tr
             b.addAction(UIAction { _ in action() }, for: .touchUpInside)
             b.widthAnchor.constraint(equalToConstant: 44).isActive = true
             return b
@@ -729,19 +736,19 @@ final class ReadAloudBar: UIVisualEffectView {
         let busy = a.waiting && a.playing
         play.setImage(busy ? nil : UIImage(systemName: a.playing ? "pause.fill" : "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .bold)), for: .normal)
         if busy { spinner.startAnimating() } else { spinner.stopAnimating() }
-        play.accessibilityLabel = busy ? "يجهّز الصوت" : (a.playing ? "إيقاف مؤقت" : "تشغيل")
+        play.accessibilityLabel = busy ? "يجهّز الصوت" : (a.playing ? "إيقاف مؤقت" : "تشغيل").tr
         var bits: [String] = []
-        if busy { bits.append("Gemini يجهّز الصوت…") }
+        if busy { bits.append("Gemini يجهّز الصوت…".tr) }
         else if a.active && GeminiVoice.engine != .phone {
             switch a.now {
             case .gemini: bits.append("Gemini · " + GeminiVoice.voice)
-            case .tashkeel: bits.append("صوت الجوال · تشكيل Gemini")
-            case .phone: bits.append("صوت الجوال")
+            case .tashkeel: bits.append("صوت الجوال · تشكيل Gemini".tr)
+            case .phone: bits.append("صوت الجوال".tr)
             }
         }
         if a.speed != 1 { bits.append(Self.speedLabel(a.speed)) }
-        if let end = a.sleepEnd { bits.append("نوم بعد \(max(1, Int(end.timeIntervalSinceNow / 60 + 0.5))) د") }
-        if a.sleepAtChapterEnd { bits.append("نوم آخر الفصل") }
+        if let end = a.sleepEnd { bits.append("نوم بعد \(max(1, Int(end.timeIntervalSinceNow / 60 + 0.5))) د".tr) }
+        if a.sleepAtChapterEnd { bits.append("نوم آخر الفصل".tr) }
         caption.text = bits.joined(separator: " · ")
         caption.isHidden = bits.isEmpty
         options.menu = menu()
@@ -771,7 +778,7 @@ final class ReadAloudBar: UIVisualEffectView {
         let sleep = UIMenu(title: "مؤقت النوم".tr, image: UIImage(systemName: "moon.zzz"), options: .singleSelection, children: [
             UIAction(title: "بدون".tr, state: a.sleepEnd == nil && !a.sleepAtChapterEnd ? .on : .off) { _ in a.sleep(minutes: nil) },
             UIAction(title: "آخر الفصل".tr, state: a.sleepAtChapterEnd ? .on : .off) { _ in a.sleep(minutes: 0) }
-        ] + [15, 30, 45, 60].map { m in UIAction(title: "\(m) دقيقة".tr) { _ in a.sleep(minutes: m) } })
+        ] + [15, 30, 45, 60].map { m in UIAction(title: Words.cnt(m, Words.minutes)) { _ in a.sleep(minutes: m) } })
 
         var top: [UIMenuElement] = []
         if GeminiVoice.hasKey {

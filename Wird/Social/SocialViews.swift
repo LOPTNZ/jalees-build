@@ -198,7 +198,7 @@ struct FriendsHome: View {
             let st = lib.state
             HStack(spacing: 8) {
                 JMeta(look: L, text: "\(st.finishedThisYear) هذه السنة", symbol: "books.vertical")
-                if st.streak.cur > 0 { JMeta(look: L, text: "\(st.streak.cur) يوم متتالي", symbol: "flame") }
+                if st.streak.cur > 0 { JMeta(look: L, text: Words.cnt(st.streak.cur, Words.days) + (st.streak.cur > 1 ? " متتالية" : ""), symbol: "flame") }
             }
             HStack(spacing: 10) {
                 Button { sheet = .edit } label: { Label("تعديل ملفي", systemImage: "pencil").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))

@@ -633,7 +633,7 @@ struct BookFormView: View {
             } else {
                 field("من وين اشتريته", purchaseBinding("where"), suggestions: Vocab.shops)
                 field("بكم (ر.س)", purchaseBinding("price"), keyboard: .decimalPad)
-                field("تاريخ الشراء (yyyy-mm-dd)", purchaseBinding("date"), keyboard: .numbersAndPunctuation)
+                JDayRow(title: "تاريخ الشراء", day: purchaseBinding("date"))
             }
         }
     }
@@ -713,7 +713,7 @@ struct ResultRow: View {
     var body: some View {
         let th = (item["thumb"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (item["cover"] as? String) ?? ""
         let pages = NovelBridge.num(item["pages"])
-        let bits = [(item["author"] as? String) ?? "", pages > 0 ? ((item["approx"] as? Bool) == true ? "≈ " : "") + "\(pages) صفحة" : "", (item["year"] as? String) ?? ""]
+        let bits = [(item["author"] as? String) ?? "", pages > 0 ? ((item["approx"] as? Bool) == true ? "≈ " : "") + Words.cnt(pages, Unit.page.forms) : "", (item["year"] as? String) ?? ""]
             .filter { !$0.isEmpty }.joined(separator: " · ")
         let src = [Words.lang((item["lang"] as? String) ?? ""), BookLookup.sourceNames[(item["src"] as? String) ?? ""] ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         Button(action: pick) {

@@ -411,16 +411,6 @@ enum WordLookup {
     }
 }
 
-/// Apple's own dictionary panel for a word.
-enum DeviceDictionary {
-    static func show(_ word: String) {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
-              var top = scene.windows.first(where: \.isKeyWindow)?.rootViewController else { return }
-        while let p = top.presentedViewController { top = p }
-        top.present(UIReferenceLibraryViewController(term: word), animated: true)
-    }
-}
-
 // MARK: - fonts the owner adds (a file, or a family from Google Fonts)
 
 enum FontStore {
@@ -482,39 +472,135 @@ enum FontStore {
 struct SearchHit: Identifiable {
     let id = UUID()
     let chapter: Int
-    let label: String
+    /// its paragraph in the chapter, and which place in that paragraph (the page marks the same one: JR.find)
+    let para: Int
+    let nth: Int
     let before: String
     let match: String
     let after: String
-    /// which occurrence in that chapter (the reader marks the same one)
-    let nth: Int
 }
 
+/// The words of a novel, as they are read: an alef with or without its hamza, a word with its marks, and the names the
+/// replacement rules changed are found by what the page shows. (It looked for the exact letters in the site's text:
+/// «إميليا» found nothing in a novel that writes «اميليا», and a name changed by a rule was found only by its old one.)
 enum TextSearch {
-    static func run(novel: Int, query: String, labels: [Int: String], order: [Int: Int]) -> [SearchHit] {
-        let q = query.replacingOccurrences(of: "\u{0640}", with: "")
-        let rows = DB.shared.query("SELECT t.chapter AS ch, t.paras AS paras FROM texts t JOIN chapters c ON c.id = t.chapter WHERE c.novel = ? AND t.paras LIKE ? ORDER BY c.idx",
-                                   [novel, "%" + q + "%"])
-        var out: [SearchHit] = []
-        for r in rows {
-            let ch = r.int("ch")
-            guard let d = r.str("paras").data(using: .utf8), let stored = try? JSONSerialization.jsonObject(with: d) as? [String] else { continue }
-            let paras = ChapterText.readable(stored)
-            var nth = 0
-            for p in paras {
-                let s = p.replacingOccurrences(of: "\u{0640}", with: "")
-                var from = s.startIndex
-                while let hit = s.range(of: q, options: [.caseInsensitive], range: from..<s.endIndex) {
-                    let b = s.index(hit.lowerBound, offsetBy: -40, limitedBy: s.startIndex) ?? s.startIndex
-                    let a = s.index(hit.upperBound, offsetBy: 60, limitedBy: s.endIndex) ?? s.endIndex
-                    out.append(SearchHit(chapter: ch, label: labels[ch] ?? "", before: (b > s.startIndex ? "…" : "") + String(s[b..<hit.lowerBound]),
-                                         match: String(s[hit]), after: String(s[hit.upperBound..<a]) + (a < s.endIndex ? "…" : ""), nth: nth))
-                    nth += 1
-                    from = hit.upperBound
-                    if out.count >= 300 { return out }
+    /// Letters as the search compares them, one for one, each with its place in the text. reader.js `fold1` is the same.
+    static func fold(_ s: String) -> (text: [UInt16], at: [Int]) {
+        var out: [UInt16] = [], at: [Int] = [], i = 0
+        out.reserveCapacity(s.utf16.count)
+        at.reserveCapacity(s.utf16.count)
+        for c in s.utf16 {
+            if let f = fold1(c) { out.append(f); at.append(i) }
+            i += 1
+        }
+        return (out, at)
+    }
+
+    @inline(__always) private static func fold1(_ c: UInt16) -> UInt16? {
+        if c < 0x80 { return c >= 0x41 && c <= 0x5A ? c + 0x20 : c }
+        switch c {
+        case 0x064B...0x065F, 0x0670, 0x0640, 0x200C, 0x200D, 0xFE0E: return nil
+        case 0x0660...0x0669: return c - 0x0660 + 0x30
+        case 0x0622, 0x0623, 0x0625, 0x0671: return 0x0627
+        case 0x0649, 0x0626: return 0x064A
+        case 0x0629: return 0x0647
+        case 0x0624: return 0x0648
+        case 0x2018, 0x2019: return 0x27
+        case 0x201C, 0x201D: return 0x22
+        case 0x00A0: return 0x20
+        default: return c
+        }
+    }
+
+    /// where `q` is in `t`, from `from`; -1 when it is not
+    static func index(of q: [UInt16], in t: [UInt16], from: Int = 0) -> Int {
+        let n = q.count, last = t.count - n
+        guard n > 0, from <= last else { return -1 }
+        return t.withUnsafeBufferPointer { tb in
+            q.withUnsafeBufferPointer { qb in
+                let a = qb[0]
+                var i = from
+                while i <= last {
+                    if tb[i] == a {
+                        var k = 1
+                        while k < n && tb[i + k] == qb[k] { k += 1 }
+                        if k == n { return i }
+                    }
+                    i += 1
                 }
+                return -1
             }
         }
-        return out.sorted { (order[$0.chapter] ?? 0, $0.nth) < (order[$1.chapter] ?? 0, $1.nth) }
+    }
+
+    /// What to look for in the site's own text for what was typed: the words themselves, and where a rule writes them,
+    /// the word that rule changes (through two rules, one after the other, too).
+    static func needles(_ q: String, rules: [ReplaceRule]) -> [[UInt16]] {
+        func clean(_ s: String) -> [UInt16] { fold(s.trimmingCharacters(in: .whitespacesAndNewlines)).text }
+        let pairs = rules.filter(\.on).flatMap(\.pairs).map { (from: clean($0.0), to: clean($0.1)) }.filter { !$0.from.isEmpty && !$0.to.isEmpty }
+        var out = [clean(q)], k = 0
+        while k < out.count && out.count < 40 {
+            let w = out[k]
+            k += 1
+            for p in pairs {
+                var n: [UInt16]?
+                let i = index(of: p.to, in: w)
+                if i >= 0 { n = Array(w[..<i]) + p.from + Array(w[(i + p.to.count)...]) } else if index(of: w, in: p.to) >= 0 { n = p.from }
+                if let n = n, !out.contains(n) { out.append(n) }
+            }
+        }
+        return out.filter { !$0.isEmpty }
+    }
+
+    /// The places of `q` in one paragraph.
+    static func hits(_ q: [UInt16], in p: String, chapter: Int, para: Int) -> [SearchHit] {
+        let f = fold(p), ns = p as NSString
+        var out: [SearchHit] = [], i = index(of: q, in: f.text)
+        while i >= 0 {
+            let a = f.at[i], end = i + q.count
+            // to the next letter kept: the last letter's own marks go with it
+            let b = end < f.at.count ? f.at[end] : ns.length
+            let m = ns.rangeOfComposedCharacterSequences(for: NSRange(location: a, length: b - a))
+            var s0 = max(0, m.location - 40), e0 = min(ns.length, NSMaxRange(m) + 60)
+            // cut between words
+            if s0 > 0 { let sp = ns.range(of: " ", options: [], range: NSRange(location: s0, length: m.location - s0)); if sp.location != NSNotFound { s0 = NSMaxRange(sp) } }
+            if e0 < ns.length {
+                let sp = ns.range(of: " ", options: .backwards, range: NSRange(location: NSMaxRange(m), length: e0 - NSMaxRange(m)))
+                if sp.location != NSNotFound, sp.location > NSMaxRange(m) { e0 = sp.location }
+            }
+            let pre = ns.rangeOfComposedCharacterSequences(for: NSRange(location: s0, length: m.location - s0))
+            let post = ns.rangeOfComposedCharacterSequences(for: NSRange(location: NSMaxRange(m), length: e0 - NSMaxRange(m)))
+            out.append(SearchHit(chapter: chapter, para: para, nth: out.count,
+                                 before: (s0 > 0 ? "…" : "") + (pre.length > 0 ? ns.substring(with: pre) : ""),
+                                 match: ns.substring(with: m),
+                                 after: (post.length > 0 ? ns.substring(with: post) : "") + (e0 < ns.length ? "…" : "")))
+            i = index(of: q, in: f.text, from: end)
+        }
+        return out
+    }
+
+    /// Goes through the novel's saved chapters in order, giving what it finds as it finds it (a novel of 2,000 chapters is
+    /// tens of megabytes); `found` answers whether to go on.
+    static func run(novel: Int, query: String, found: ([SearchHit]) async -> Bool) async {
+        let q = fold(query.trimmingCharacters(in: .whitespacesAndNewlines)).text
+        guard !q.isEmpty else { return }
+        let look = needles(query, rules: Replacer.rules(String(novel)) + Replacer.rules("all"))
+        var from = -1
+        while true {
+            let rows = DB.shared.query("SELECT t.chapter AS ch, c.idx AS idx, t.paras AS paras FROM texts t JOIN chapters c ON c.id = t.chapter WHERE c.novel = ? AND c.idx > ? ORDER BY c.idx LIMIT 80", [novel, from])
+            guard let last = rows.last else { return }
+            from = last.int("idx")
+            var out: [SearchHit] = []
+            for r in rows {
+                let raw = r.str("paras")
+                // the JSON as it is: a quote inside it is written \" (and a slash may be \/)
+                let f = fold(raw.contains("\\") ? raw.replacingOccurrences(of: "\\", with: "") : raw).text
+                guard look.contains(where: { index(of: $0, in: f) >= 0 }), let d = raw.data(using: .utf8),
+                      let stored = try? JSONSerialization.jsonObject(with: d) as? [String] else { continue }
+                let paras = Replacer.apply(ChapterText.readable(stored), novel: novel)
+                for (i, p) in paras.enumerated() { out += hits(q, in: p, chapter: r.int("ch"), para: i) }
+            }
+            if !(await found(out)) { return }
+        }
     }
 }

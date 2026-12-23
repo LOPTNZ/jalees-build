@@ -61,6 +61,17 @@ enum Words {
     static func riwaya(_ n: Int) -> String { few(n) ? "روايات" : "رواية" }
     static let days = ["يوم واحد", "يومان", "أيام", "يومًا"]
     static let times = ["مرة واحدة", "مرتين", "مرات", "مرة"]
+    static let minutes = ["دقيقة واحدة", "دقيقتان", "دقائق", "دقيقة"]
+    static let hours = ["ساعة", "ساعتان", "ساعات", "ساعة"]
+    static let novels = ["رواية واحدة", "روايتان", "روايات", "رواية"]
+    /// «8 دقائق», «12 دقيقة», «3 صفحات»: a whole number with its word as people count (a fixed «8 دقيقة» was in 20 places)
+    static func cnt(_ n: Int, _ f: [String]) -> String { cnt(Double(n), f) }
+    /// «ساعتان و10 دقائق»
+    static func long(_ minutes: Int) -> String {
+        let h = minutes / 60, r = minutes % 60
+        if h == 0 { return cnt(minutes, Self.minutes) }
+        return cnt(h, hours) + (r == 0 ? "" : (Lang.english ? " " : " و") + cnt(r, Self.minutes))
+    }
     static let sessions = ["جلسة واحدة", "جلستان", "جلسات", "جلسة"]
     static let vols = ["مجلد واحد", "مجلدان", "مجلدات", "مجلدًا"]
 
@@ -77,7 +88,7 @@ enum Words {
         "جلسة": ("session", "sessions"), "دقيقة": ("minute", "minutes"), "صفحة": ("page", "pages"),
         "فصلًا ما قرأته": ("unread chapter", "unread chapters"), "فصلًا": ("chapter", "chapters"), "كتابًا": ("book", "books"),
         "كلمة": ("word", "words"), "مجلدًا": ("volume", "volumes"), "مرة": ("time", "times"), "نتيجة": ("result", "results"),
-        "يومًا": ("day", "days")
+        "يومًا": ("day", "days"), "ساعة": ("hour", "hours"), "رواية": ("novel", "novels"), "سطرًا": ("line", "lines")
     ]
 
     /// Arabic counting: 0 → "0 كتاب", 1 → "كتاب واحد", 2 → "كتابان", 3–10 → "3 كتب", 11+ → "11 كتابًا".
@@ -146,6 +157,10 @@ enum Words {
     /// The web app's search form: lowercase, no marks or tatweel, one form for alef, ya, ta marbuta, hamza seats.
     static func norm(_ s: String) -> String {
         var t = s.lowercased().decomposedStringWithCompatibilityMapping
+        // ٧٤٧ is found by 747 (the marks' range below holds the Arabic digits too: they were dropped)
+        if t.unicodeScalars.contains(where: { (0x0660...0x0669).contains($0.value) }) {
+            t = String(String.UnicodeScalarView(t.unicodeScalars.map { (0x0660...0x0669).contains($0.value) ? Unicode.Scalar($0.value - 0x0660 + 0x30)! : $0 }))
+        }
         t = t.unicodeScalars.filter { !(0x0300...0x036F).contains($0.value) && !(0x064B...0x0670).contains($0.value) && $0.value != 0x065F && $0.value != 0x0640 }
             .map(String.init).joined()
         let map: [Character: Character] = ["أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي"]
@@ -381,4 +396,9 @@ enum MinutesCache {
     static let lock = NSLock()
     static var key: Key?
     static var value: [String: Double] = [:]
+}
+
+extension String {
+    /// A sentence with its value in the place of {}, in the app's language: "باقي {}".with(Words.cnt(8, Words.minutes)).
+    func with(_ value: String) -> String { tr.replacingOccurrences(of: "{}", with: value) }
 }

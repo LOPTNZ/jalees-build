@@ -116,14 +116,7 @@ final class BarcodeScanner: NSObject, DataScannerViewControllerDelegate, UIAdapt
         ])
     }
 
-    private func countText(_ n: Int) -> String {
-        switch n {
-        case 1: return "كتاب واحد"
-        case 2: return "كتابان"
-        case 3...10: return "\(n) كتب"
-        default: return "\(n) كتابًا"
-        }
-    }
+    private func countText(_ n: Int) -> String { Words.cnt(n, Words.books) }
 
     private func complete() {
         scannerVC?.stopScanning()

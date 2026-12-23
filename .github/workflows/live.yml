@@ -17,7 +17,7 @@ jobs:
         run: |
           brew install cloudflared xcodegen > /tmp/brew.log 2>&1 || tail -5 /tmp/brew.log
           nohup python3 tools/live/server.py 7777 > /tmp/server.log 2>&1 &
-          nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:7777 > /tmp/tunnel.log 2>&1 &
+          nohup cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:7777 > /tmp/tunnel.log 2>&1 &
           for i in $(seq 1 60); do U=$(grep -oE "https://[a-z0-9-]+\.trycloudflare\.com" /tmp/tunnel.log | head -1); [ -n "$U" ] && break; sleep 1; done
           test -n "$U" && mkdir -p out && echo "$U" > out/address.txt
       - uses: actions/upload-artifact@v4
@@ -26,8 +26,6 @@ jobs:
         run: |
           RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and x['platform']=='iOS'];r.sort(key=lambda x:[int(p) for p in x['version'].split('.')]);print(r[-1]['identifier'])")
           xcrun simctl create Jalees13 "iPhone 13" "$RT" > /tmp/live-dev
-          DEV=$(cat /tmp/live-dev); xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b > /dev/null
-          xcrun simctl ui "$DEV" appearance dark
           bash tools/live/build.sh ui | tee /tmp/live-ready
       - name: Open
         run: sleep 20400

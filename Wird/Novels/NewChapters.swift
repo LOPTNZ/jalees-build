@@ -72,10 +72,11 @@ enum NewChapters {
         }
     }
 
-    /// New chapters not read and not seen in the updates list since they came.
+    /// New chapters not read and not seen in the updates list since they came (the library's novels, as the list shows them:
+    /// a novel only looked at counted on the icon with nothing in the list).
     static var unseen: Int {
         let seen = Double(DB.shared.get("updates.seen") ?? "") ?? 0
-        return DB.shared.query("SELECT COUNT(*) AS c FROM chapters WHERE read=0 AND found IS NOT NULL AND found>?", [seen]).first?.int("c") ?? 0
+        return DB.shared.query("SELECT COUNT(*) AS c FROM chapters c JOIN novels n ON n.id=c.novel WHERE c.read=0 AND c.found IS NOT NULL AND c.found>? AND n.book IS NOT NULL AND n.book != ''", [seen]).first?.int("c") ?? 0
     }
 
     static func updateBadge() {

@@ -10,10 +10,6 @@ protocol JSONBacked {
     init(_ raw: JSONObject)
 }
 
-extension JSONBacked {
-    var jsonID: String { raw.str("id") }
-}
-
 // MARK: - the whole library
 
 struct AppState {
@@ -128,6 +124,7 @@ struct Book: JSONBacked, Identifiable {
     var loan: JSONObject { get { raw.obj("loan") } set { raw["loan"] = .object(newValue) } }
     var quotes: [NoteItem] { get { raw.objs("quotes").map(NoteItem.init) } set { raw.set("quotes", objects: newValue.map(\.raw)) } }
     var thoughts: [NoteItem] { get { raw.objs("thoughts").map(NoteItem.init) } set { raw.set("thoughts", objects: newValue.map(\.raw)) } }
+    var infos: [NoteItem] { get { raw.objs("infos").map(NoteItem.init) } set { raw.set("infos", objects: newValue.map(\.raw)) } }
     var words: [NoteItem] { get { raw.objs("words").map(NoteItem.init) } set { raw.set("words", objects: newValue.map(\.raw)) } }
     var chars: [BookCharacter] { get { raw.objs("chars").map(BookCharacter.init) } set { raw.set("chars", objects: newValue.map(\.raw)) } }
     var added: Double { get { raw.num("added") } set { raw.set("added", newValue) } }
@@ -204,6 +201,8 @@ enum NoteKind: String, CaseIterable {
     var name: String { ["quote": "اقتباس", "thought": "فكرة", "info": "معلومة", "word": "كلمة", "char": "شخصية"][rawValue]! }
     /// the kind with «ال»: «حذف الاقتباس أيضًا»
     var the: String { ["quote": "الاقتباس", "thought": "الفكرة", "info": "المعلومة", "word": "الكلمة", "char": "الشخصية"][rawValue]! }
+    /// «هذا الاقتباس»: this one, in a button or a message
+    var this: String { ["quote": "هذا الاقتباس", "thought": "هذه الفكرة", "info": "هذه المعلومة", "word": "هذه الكلمة", "char": "هذه الشخصية"][rawValue]! }
     var symbol: String { ["quote": "quote.opening", "thought": "lightbulb", "info": "info.circle", "word": "character.book.closed", "char": "person"][rawValue]! }
 }
 

@@ -59,7 +59,9 @@ final class ItemFormModel: ObservableObject {
     /// a new character's first appearance as the form began with it (the chapter it was added from, or nothing): left
     /// as it was, the search puts the chapter that first names it; typed by him, it stays his
     private(set) var presetFirst: Double?
-    var dirty: Bool { !saved && (JSONValue.object(x).data() != original || !newImgs.isEmpty) }
+    /// a tag still in its field
+    @Published var tagTyped = ""
+    var dirty: Bool { !saved && (JSONValue.object(x).data() != original || !newImgs.isEmpty || !tagTyped.isEmpty) }
 
     func str(_ k: String) -> Binding<String> { Binding(get: { self.x.str(k) }, set: { self.x.set(k, $0) }) }
     func bool(_ k: String) -> Binding<Bool> { Binding(get: { self.x.bool(k) }, set: { self.x.set(k, $0) }) }
@@ -126,6 +128,7 @@ final class ItemFormModel: ObservableObject {
             x.set("rel", objects: x.objs("rel").filter { !$0.str("to").isEmpty && (RelKind(rawValue: $0.str("type")) != nil || !$0.str("label").trimmingCharacters(in: .whitespaces).isEmpty) })
             x.set("custom", objects: x.objs("custom").filter { !$0.str("k").trimmingCharacters(in: .whitespaces).isEmpty || !$0.str("v").trimmingCharacters(in: .whitespaces).isEmpty })
         }
+        if !tagTyped.isEmpty { x.set("tags", TagField.with(tagTyped, x.strs("tags"))); tagTyped = "" }
         if x["tags"] != nil {
             var clean: [String] = []
             for t in x.strs("tags") {
@@ -233,7 +236,7 @@ struct ItemForm: View {
                     }
                     // tags: the owner's own collections in دفتري (حبكة، فلسفة، للمراجعة…)
                     JLabel(text: "الوسوم (اختياري)")
-                    TagField(tags: m.tags, suggestions: NotebookStore.shared.ix.tags)
+                    TagField(tags: m.tags, typed: $m.tagTyped, suggestions: NotebookStore.shared.ix.tags)
                     if !m.err.isEmpty { Text(m.err).font(JFont.body(14)).foregroundStyle(Color(L.danger)) }
                     Button { afterEditing { if m.save() { dismiss() } } } label: { Text("حفظ").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, primary: true))
                     if m.editing {
@@ -244,7 +247,7 @@ struct ItemForm: View {
                             .buttonStyle(JButtonStyle(look: L))
                         }
                         Button { askDelete = true } label: {
-                            Label("حذف " + (["quote": "هذا الاقتباس", "thought": "هذه الفكرة", "word": "هذه الكلمة", "char": "هذه الشخصية"][m.kind.rawValue] ?? ""), systemImage: "trash")
+                            Label("حذف " + m.kind.this, systemImage: "trash")
                                 .frame(maxWidth: .infinity).foregroundStyle(Color(L.danger))
                         }
                         .buttonStyle(JButtonStyle(look: L))

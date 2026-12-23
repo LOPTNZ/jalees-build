@@ -108,6 +108,8 @@ struct ReaderPrefs: Codable, Equatable {
     /// characters' names lightly marked in the text; a tap shows their card
     var showNames = true
     var showRibbon = false
+    /// a system message of a game novel ([between brackets]) in a box of its own
+    var sysBox = true
     var landscapeColumns = 2
     var autoSpeed: Double = 40
     var guideDim: Double = 0.72
@@ -132,6 +134,7 @@ struct ReaderPrefs: Codable, Equatable {
         hideHeading = try c.decodeIfPresent(Bool.self, forKey: .hideHeading) ?? x.hideHeading
         showNames = try c.decodeIfPresent(Bool.self, forKey: .showNames) ?? x.showNames
         showRibbon = try c.decodeIfPresent(Bool.self, forKey: .showRibbon) ?? x.showRibbon
+        sysBox = try c.decodeIfPresent(Bool.self, forKey: .sysBox) ?? x.sysBox
         landscapeColumns = try c.decodeIfPresent(Int.self, forKey: .landscapeColumns) ?? x.landscapeColumns
         autoSpeed = try c.decodeIfPresent(Double.self, forKey: .autoSpeed) ?? x.autoSpeed
         guideDim = try c.decodeIfPresent(Double.self, forKey: .guideDim) ?? x.guideDim
@@ -141,7 +144,7 @@ struct ReaderPrefs: Codable, Equatable {
     }
 
     var css: [String: Any] {
-        ["mode": mode, "anim": anim, "comments": comments, "hideHead": hideHeading, "cols": landscapeColumns]
+        ["mode": mode, "anim": anim, "comments": comments, "hideHead": hideHeading, "cols": landscapeColumns, "sysBox": sysBox]
     }
 }
 
@@ -200,7 +203,7 @@ enum Replacer {
         let keep = list.filter { !$0.from.trimmingCharacters(in: .whitespaces).isEmpty }
         guard keep != rules(scope) else { return }
         if let d = try? JSONEncoder().encode(keep), let s = String(data: d, encoding: .utf8) { DB.shared.set("replace." + scope, keep.isEmpty ? nil : s) }
-        cache = [:]
+        lock.lock(); cache = [:]; lock.unlock()
         NotificationCenter.default.post(name: .replaceRulesChanged, object: scope)
     }
 
@@ -265,6 +268,8 @@ enum Replacer {
         return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }
 
+    /// the page, the reading voice and the search ask from their own threads
+    private static let lock = NSLock()
     private static var cache: [Int: [(NSRegularExpression, String)]] = [:]
     /// what the rules that keep their result write, behind the marks that stand for it while the others run
     private static var kept: [Int: [String]] = [:]
@@ -274,8 +279,10 @@ enum Replacer {
         "\u{E0B0}" + String(Character(Unicode.Scalar(0xE100 + n) ?? "\u{E100}")) + "\u{E0B1}"
     }
 
-    private static func compiled(_ novel: Int) -> [(NSRegularExpression, String)] {
-        if let c = cache[novel] { return c }
+    private static func compiled(_ novel: Int) -> (rules: [(NSRegularExpression, String)], keep: [String]) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let c = cache[novel] { return (c, kept[novel] ?? []) }
         let list = (rules(String(novel)) + rules("all")).filter(\.on)
         // longer words first, so «الإلهية» is not caught as «الإله» + «ية» by a shorter rule
         let pairs = list.flatMap { r in r.pairs.map { (from: $0.0, to: $0.1, forms: r.forms, chain: r.chain) } }
@@ -293,14 +300,13 @@ enum Replacer {
         }
         cache[novel] = out
         kept[novel] = keep
-        return out
+        return (out, keep)
     }
 
     /// The novel's rules first, then the ones for every novel.
     static func apply(_ paras: [String], novel: Int) -> [String] {
-        let res = compiled(novel)
+        let (res, keep) = compiled(novel)
         guard !res.isEmpty else { return paras }
-        let keep = kept[novel] ?? []
         return paras.map { p in
             var s = p
             for (re, t) in res { s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: t) }

@@ -19,9 +19,9 @@ enum ArchiveFormat {
     static func duration(_ seconds: Double) -> String {
         let s = max(0, seconds)
         if s < 60 { return "أقل من دقيقة" }
-        if s < 3600 { return "\(Int((s / 60).rounded())) دقيقة" }
-        if s < 86_400 { return "\(Int((s / 3600).rounded())) ساعة" }
-        return "\(Int((s / 86_400).rounded())) يوم"
+        if s < 3600 { return Words.cnt(Int((s / 60).rounded()), Words.minutes) }
+        if s < 86_400 { return Words.cnt(Int((s / 3600).rounded()), Words.hours) }
+        return Words.cnt(Int((s / 86_400).rounded()), Words.days)
     }
 
     /// 0...1
@@ -29,9 +29,6 @@ enum ArchiveFormat {
         guard total > 0 else { return 0 }
         return min(1, max(0, done / total))
     }
-
-    /// Requests a minute at a pace in milliseconds (a number for the pace chooser's note).
-    static func perMinute(paceMs: Double) -> Int { paceMs > 0 ? Int((60_000 / paceMs).rounded()) : 0 }
 
     /// The addresses of a server's chapter list that the phone has no row for.
     static func missing(known: Set<String>, incoming: [String]) -> [String] {
@@ -506,8 +503,8 @@ private struct ArchiveSiteSheet: View {
                         HStack(spacing: 8) { ProgressView(); Text("أقدّر حجم الموقع…").font(JFont.body(14)).foregroundStyle(Color(L.ink2)) }
                     } else if let e = estimate {
                         let novels = Int(ArchiveFormat.num(e["novels"])), hours = ArchiveFormat.num(e["hours"]), gb = ArchiveFormat.num(e["gb"])
-                        Text("نحو \(novels) رواية").font(JFont.body(16, .semibold)).foregroundStyle(Color(L.ink))
-                        Text("تقدير: حوالي \(Int(ArchiveFormat.num(e["chapters"]))) فصل، \(ArchiveFormat.duration(hours * 3600))، ومساحة \(String(format: "%.1f", gb)) جيجا (على أساس ١٥٠ فصل لكل رواية).")
+                        Text("نحو {}".with(Words.cnt(novels, Words.novels))).font(JFont.body(16, .semibold)).foregroundStyle(Color(L.ink))
+                        Text("تقدير: حوالي \(Words.cnt(Int(ArchiveFormat.num(e["chapters"])), Unit.chapter.forms))، \(ArchiveFormat.duration(hours * 3600))، ومساحة \(String(format: "%.1f", gb)) جيجا (على أساس ١٥٠ فصل لكل رواية).")
                             .font(JFont.body(13)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
                     }
                     if let e = error { Text(e).font(JFont.body(13)).foregroundStyle(Color(L.danger)) }
@@ -679,7 +676,7 @@ private struct ChooseNovelsSheet: View {
 
     private func send() {
         let urls = Array(picked)
-        model.act("طلبت من السيرفر يأرشف \(urls.count) رواية") { try await ServerLink.startNovels(urls); return nil }
+        model.act("طلبت من السيرفر يأرشف {}".with(Words.cnt(urls.count, Words.novels))) { try await ServerLink.startNovels(urls); return nil }
         dismiss()
     }
 }

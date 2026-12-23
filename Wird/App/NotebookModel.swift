@@ -34,21 +34,17 @@ struct NBEntry: Identifiable, Equatable {
             }
         }
 
-        var plural: String {
-            ["quote": "اقتباسات", "mark": "تظليلات", "thought": "أفكار", "info": "معلومات", "word": "كلمات", "char": "شخصيات", "bmark": "وقفات"][rawValue] ?? ""
-        }
-
         /// «12 اقتباسًا», «3 quotes»
         func count(_ n: Int) -> String {
             if Lang.english {
-                let en: [String: (String, String)] = ["quote": ("quote", "quotes"), "mark": ("highlight", "highlights"), "thought": ("thought", "thoughts"),
+                let en: [String: (String, String)] = ["quote": ("quote", "quotes"), "mark": ("highlight", "highlights"), "thought": ("thought", "thoughts"), "info": ("piece of information", "pieces of information"),
                                                       "word": ("word", "words"), "char": ("character", "characters"), "bmark": ("bookmark", "bookmarks")]
                 let w = en[rawValue] ?? ("", "")
                 return "\(n) " + (n == 1 ? w.0 : w.1)
             }
             let forms: [String: [String]] = [
                 "quote": ["اقتباس واحد", "اقتباسان", "اقتباسات", "اقتباسًا"], "mark": ["تظليل واحد", "تظليلان", "تظليلات", "تظليلًا"],
-                "thought": ["فكرة واحدة", "فكرتان", "أفكار", "فكرة"], "word": ["كلمة واحدة", "كلمتان", "كلمات", "كلمة"],
+                "thought": ["فكرة واحدة", "فكرتان", "أفكار", "فكرة"], "info": ["معلومة واحدة", "معلومتان", "معلومات", "معلومة"], "word": ["كلمة واحدة", "كلمتان", "كلمات", "كلمة"],
                 "char": ["شخصية واحدة", "شخصيتان", "شخصيات", "شخصية"], "bmark": ["وقفة واحدة", "وقفتان", "وقفات", "وقفة"]
             ]
             return Words.cnt(Double(n), forms[rawValue] ?? ["", "", "", ""])

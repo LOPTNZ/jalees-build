@@ -428,7 +428,7 @@ struct EpubExportSheet: View {
                 let url = try await EpubExport.build(novel, options: o, progress: { s in status = s }, skipped: { failed = $0 })
                 busy = false
                 if failed > 0 {
-                    missing = "\(failed) فصول ما نزلت وما دخلت الملف"
+                    missing = "{} ما نزلت وما دخلت الملف".with(Words.cnt(failed, Unit.chapter.forms))
                     ToastCenter.shared.show(missing)
                 }
                 Share.files([url])

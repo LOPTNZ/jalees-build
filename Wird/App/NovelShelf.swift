@@ -81,11 +81,6 @@ enum NovelOffline {
         chapters.filter { $0.read && $0.saved }.map(\.id)
     }
 
-    /// on the phone and not read yet: how much can be read without a connection
-    static func readyOffline(_ chapters: [ChapterRow]) -> Int {
-        chapters.filter { $0.saved && !$0.read }.count
-    }
-
     /// «3.2 م.ب»; nothing on the phone is «0 ك.ب» (QA 2.6: the empty downloads tab said «1 ك.ب» with no novel)
     static func size(_ bytes: Int) -> String {
         if bytes <= 0 { return "0 ك.ب" }
@@ -149,6 +144,7 @@ enum NovelShelf {
     static func boot() {
         InfoType.load()
         NovelLibrary.followLines()
+        ReadingClock.recover()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refreshAll() }
         // a download left unfinished when Jalees was closed goes on (2.6.2, his note)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Downloads.shared.restore() }
