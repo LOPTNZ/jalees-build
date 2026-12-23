@@ -53,8 +53,14 @@ fi
 ( while true; do sleep 30; for pid in $(pgrep -f "Wird.app/Wird"); do sample "$pid" 1 -file "$OUT/samples/$(date +%H%M%S)-$pid.txt" > /dev/null 2>&1; done; done ) &
 SAMPLER=$!
 RUN=$(ls build/Build/Products/*.xctestrun | head -1)
-TEST_RUNNER_SHOTS="$PWD/$OUT" xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$DEV" "${ONLY[@]}" 2>&1 \
-  | tee "out-sim/test-$PART.log" | grep -E "error:|Test Case .*(passed|failed)|: error|XCTAssert|not found|TEST (EXECUTE )?(SUCCEEDED|FAILED)" || true
+for try in 1 2 3; do
+  TEST_RUNNER_SHOTS="$PWD/$OUT" xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$DEV" "${ONLY[@]}" 2>&1 \
+    | tee "out-sim/test-$PART.log" | grep -E "error:|Test Case .*(passed|failed)|: error|XCTAssert|not found|TEST (EXECUTE )?(SUCCEEDED|FAILED)" || true
+  # (a machine too busy to begin: «Timed out while loading Accessibility», and not one test was started. Asked again; a test
+  # that began and failed is never run again)
+  grep -q "Test Case .*started" "out-sim/test-$PART.log" && break
+  echo "no test began (try $try)"; sleep 30
+done
 kill $SAMPLER 2>/dev/null || true
 if [ -n "$REC" ]; then
   kill -INT $REC 2>/dev/null; wait $REC 2>/dev/null || true
