@@ -13,11 +13,11 @@ final class Router: ObservableObject {
         case browse, updates, downloads, history
         var group: Group { [.browse, .updates, .downloads, .history].contains(self) ? .novels : .main }
         var title: String {
-            ["library": "المكتبة", "notebook": "دفتري", "progress": "إنجازاتي", "settings": "الإعدادات",
+            ["library": "المكتبة", "notebook": "دفتري", "progress": "المجتمع", "settings": "الإعدادات",
              "browse": "تصفّح", "updates": "التحديثات", "downloads": "التحميلات", "history": "السجل"][rawValue]!
         }
         var icon: String {
-            ["library": "books.vertical", "notebook": "book.closed", "progress": "trophy", "settings": "gearshape",
+            ["library": "books.vertical", "notebook": "book.closed", "progress": "person.2", "settings": "gearshape",
              "browse": "safari", "updates": "bell", "downloads": "arrow.down.circle", "history": "clock"][rawValue]!
         }
         static let main: [Tab] = [.library, .notebook, .progress, .settings]

@@ -14,6 +14,10 @@ struct CharacterCard: View {
     @State private var edit: ItemRef?
     @State private var reveal = false
     @State private var showMap = false
+    /// the sheet that adds a relation, with the other one chosen already or not
+    @State private var relate: RelPick?
+
+    private struct RelPick: Identifiable { let id: String }
 
     init(bookID: String, charID: String) {
         self.bookID = bookID
@@ -31,6 +35,9 @@ struct CharacterCard: View {
                 quotes(b, c)
             }
             .sheet(item: $edit) { r in ItemForm(ref: r).environment(\.look, L).environment(\.layoutDirection, Lang.direction) }
+            .sheet(item: $relate) { r in
+                RelationAdd(bookID: bookID, charID: charID, other: r.id).environment(\.look, L).environment(\.layoutDirection, Lang.direction)
+            }
             .sheet(isPresented: $showMap) {
                 RelationsPage(bookID: bookID) { id in go(id) }
                     .environment(\.look, L).environment(\.layoutDirection, Lang.direction)
@@ -95,9 +102,9 @@ struct CharacterCard: View {
     private func detailLines(_ c: BookCharacter) -> [Line] {
         let r = c.raw
         var lines: [Line] = []
-        for (k, key) in [("العمر", "age"), ("مكانته في القصة", "importance")] {
+        for (k, key) in [("العمر", "age"), ("الأهمية", "importance")] {
             let v = r.str(key).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !v.isEmpty { lines.append(.field(key == "importance" && female(c) ? "مكانتها في القصة" : k, v)) }
+            if !v.isEmpty { lines.append(.field(k, v)) }
         }
         // his own fields, under his own headings, in his order
         for f in Relations.fields(c) { lines.append(f.heading ? .heading(f.key) : .field(f.key, f.value)) }
@@ -175,42 +182,46 @@ struct CharacterCard: View {
     // MARK: relations
 
     @ViewBuilder private func relations(_ b: Book, _ c: BookCharacter, _ rels: [CharRel]) -> some View {
-        let others = rels.filter { !$0.kind.family }
-        let groups = Dictionary(grouping: others, by: { $0.kind.group.0 }).sorted { $0.key < $1.key }
-        if !rels.isEmpty || b.chars.count > 1 {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
+        let all = Dictionary(b.chars.map { ($0.id, Relations.of($0, among: b.chars)) }, uniquingKeysWith: { a, _ in a })
+        // its own part of its family, as the whole novel knows it: a son's mother stands beside him though he never said so
+        let tree = KinGraph.families(b.chars, all).first { $0.people.contains(c.id) }?.around(c.id)
+        // (uncles, cousins, and whoever the tree has no sure place for)
+        let near = rels.filter { r in r.kind.family && !(tree?.people.contains(r.to) ?? false) }
+        let groups = Dictionary(grouping: rels.filter { !$0.kind.family }, by: { $0.kind.group.0 }).sorted { $0.key < $1.key }
+        if b.chars.count > 1 {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
                     Text("العلاقات").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
                     Spacer()
-                    if b.chars.count > 1 {
-                        Button { showMap = true } label: {
-                            Label("خريطة الرواية", systemImage: "point.3.connected.trianglepath.dotted").font(JFont.body(13.5, .medium))
-                        }
-                        .foregroundStyle(Color(L.primary))
-                        .accessibilityIdentifier("char-novel-map")
+                    Button { showMap = true } label: {
+                        Label("كل الرواية", systemImage: "point.3.connected.trianglepath.dotted").font(JFont.body(13.5, .medium))
                     }
+                    .foregroundStyle(Color(L.primary))
+                    .accessibilityIdentifier("char-novel-map")
+                    Button { relate = RelPick(id: "") } label: { Label("علاقة", systemImage: "plus").font(JFont.body(13.5, .medium)) }
+                        .foregroundStyle(Color(L.primary))
+                        .accessibilityIdentifier("char-relate")
                 }
                 if rels.isEmpty {
-                    Text(female(c) ? "ما لها علاقات بعد: أضفها من «تعديل»، وتطلع عند الطرف الثاني لحالها."
-                                   : "ما له علاقات بعد: أضفها من «تعديل»، وتطلع عند الطرف الثاني لحالها.")
-                        .font(JFont.body(13.5)).foregroundStyle(Color(L.ink2))
+                    Text("ما فيه علاقات بعد. اضغط «علاقة» واختر الشخصية ووش تكون، وتطلع عند الطرف الثاني لحالها.")
+                        .font(JFont.body(13.5)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
                 }
-                if rels.contains(where: { $0.kind.family }) {
-                    FamilyTree(center: c, rels: rels, chars: b.chars, open: go)
-                        .padding(.vertical, 14)
-                        .frame(maxWidth: .infinity)
-                        .background(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).fill(Color(L.surface)))
-                        .overlay(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
+                if let t = tree {
+                    KinCard { KinTree(graph: t, chars: b.chars, focus: c.id, words: Relations.words(t, about: c, rels, b.chars), title: c.name, open: go).padding(.vertical, 14) }
+                        .accessibilityIdentifier("char-family")
                 }
-                ForEach(groups, id: \.key) { g in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(g.value.first?.kind.group.1 ?? "").font(JFont.body(13.5, .semibold)).foregroundStyle(Color(L.ink2))
-                        NBList {
-                            ForEach(Array(g.value.enumerated()), id: \.offset) { i, rel in
-                                if let o = b.chars.first(where: { $0.id == rel.to }) { relRow(o, rel, last: i == g.value.count - 1) }
-                            }
-                        }
-                    }
+                if !near.isEmpty { group("أقارب", near, b) }
+                ForEach(groups, id: \.key) { g in group(g.value.first?.kind.group.1 ?? "", g.value, b) }
+            }
+        }
+    }
+
+    @ViewBuilder private func group(_ title: String, _ list: [CharRel], _ b: Book) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(JFont.body(13.5, .semibold)).foregroundStyle(Color(L.ink2))
+            NBList {
+                ForEach(Array(list.enumerated()), id: \.offset) { i, rel in
+                    if let o = b.chars.first(where: { $0.id == rel.to }) { relRow(o, rel, last: i == list.count - 1) }
                 }
             }
         }
@@ -233,6 +244,10 @@ struct CharacterCard: View {
             .overlay(alignment: .bottom) { if !last { Rectangle().fill(Color(L.line)).frame(height: 1).padding(.leading, 66) } }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button { relate = RelPick(id: o.id) } label: { Label("غيّر العلاقة", systemImage: "pencil") }
+            Button(role: .destructive) { Relations.drop(bookID, charID, o.id) } label: { Label("احذف العلاقة", systemImage: "trash") }
+        }
         .accessibilityLabel(Text(word + ": " + o.name))
     }
 

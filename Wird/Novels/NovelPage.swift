@@ -324,6 +324,10 @@ struct NovelPageView: View {
             NavigationStack { ReplaceRulesView(scope: String(model.novel.id), title: model.novel.title) }
                 .environment(\.layoutDirection, Lang.direction).preferredColorScheme(L.dark ? .dark : .light)
         }
+        .onAppear { arabicText = Translation.isArabic(novel: model.novel) }
+        .sheet(isPresented: $translating) {
+            TranslationSheet(novel: model.novel).environment(\.look, L).environment(\.layoutDirection, Lang.direction).presentationDetents([.large])
+        }
         .sheet(isPresented: $exportEpub) {
             EpubExportSheet(novel: model.novel).environment(\.look, L).environment(\.layoutDirection, Lang.direction)
                 .presentationDetents([.medium, .large])
@@ -538,6 +542,14 @@ struct NovelPageView: View {
                 }
                 JBar(value: total > 0 ? Double(min(at, total)) / Double(total) : 0)
                     .environment(\.layoutDirection, Lang.direction)
+                if let m = timeLeft, model.status != "done" {
+                    Text("باقي {} بسرعتك".with(ReadingPace.say(m))).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                        .accessibilityIdentifier("novel-left")
+                }
+            }
+            .task(id: "\(at)/\(total)") {
+                let id = model.novel.id
+                timeLeft = await Task.detached { ReadingPace.left(id, chapters: total, index: max(0, at - 1), part: at == 0 ? 0 : 0.5) }.value
             }
 
             // the chapters being downloaded (they were a card of their own in the middle of the page)
@@ -549,13 +561,47 @@ struct NovelPageView: View {
             }
             .buttonStyle(JButtonStyle(look: L, primary: true))
             .disabled(model.chapters.isEmpty)
+            // back after days away: what happened, before he goes on
+            if !model.isBook, model.status == "reading", let i = model.currentIndex, Recap.offers(days: away, read: i + 1) {
+                Button { recapping = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color(L.accentInk))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("وين وصلنا؟").font(JFont.body(15.5, .semibold)).foregroundStyle(Color(L.ink))
+                            Text("لك {} عنها. أذكّرك باللي صار؟".with(Words.cnt(away ?? 0, Words.days))).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 11)
+                    .background(RoundedRectangle(cornerRadius: JRadius.control, style: .continuous).fill(Color(L.accentSoft)))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("novel-recap")
+            }
         }
         .jCard()
+        .onAppear { away = Recap.daysAway(model.novel.id) }
+        .sheet(isPresented: $recapping) {
+            if let i = model.currentIndex {
+                RecapSheet(novel: model.novel, chapter: model.chapters[i], read: i + 1) { model.read(nil) }
+                    .environment(\.look, L).environment(\.layoutDirection, Lang.direction)
+            }
+        }
     }
 
     // MARK: everything it can do, in one place
 
+    /// the minutes left at his own pace (nil until he has read a few chapters)
+    @State private var timeLeft: Double?
+    /// days since he last read it, and «وين وصلنا؟» open
+    @State private var away: Int?
+    @State private var recapping = false
     @State private var exportEpub = false
+    @State private var translating = false
+    /// it is Arabic already: proofread, not translated (looked at once, as the page comes)
+    @State private var arabicText = true
     @State private var askMirror = false
     @State private var askMove = false
     @State private var linkText = ""
@@ -580,7 +626,10 @@ struct NovelPageView: View {
                 // its own tiles (2.6.2, his note: «المزيد» held three options there was room for, and hid them); the
                 // NovelUpdates link became the novel's information itself, in «عن الرواية»
                 JActionTile(icon: "square.and.arrow.up.on.square", title: "تصدير EPUB") { exportEpub = true }
+                JActionTile(icon: "character.bubble", title: arabicText ? "تدقيق جليس" : "ترجمة جليس", on: Translation.on(model.novel.id)) { translating = true }
+                if (model.currentIndex ?? 0) >= 2 { JActionTile(icon: "clock.arrow.circlepath", title: "وين وصلنا؟") { recapping = true } }
                 JActionTile(icon: "safari", title: "صفحتها في الموقع") { NovelBridge.openSite(model.novel.url) }
+                RecommendTile(bookID: model.bookID)
             }
         }
     }

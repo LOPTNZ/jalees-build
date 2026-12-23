@@ -330,6 +330,12 @@ struct ReadingSheet: View {
                     Toggle("التعليقات آخر الفصل", isOn: $settings.prefs.comments)
                     Toggle("أخفِ عنوان الفصل", isOn: $settings.prefs.hideHeading)
                     Toggle("صندوق لرسائل النظام [ ]", isOn: $settings.prefs.sysBox)
+                    Toggle(isOn: $settings.prefs.oneSpeech) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("وحّد علامات الحوار")
+                            Text("“الكلام” و«الأفكار» و‘الأسماء’").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     Picker("أسماء الشخصيات", selection: $settings.prefs.nameStyle) {
                         Text("لون خفيف").tag("tint"); Text("خط تحتها").tag("underline"); Text("غامقة").tag("bold"); Text("متوهّجة").tag("glow"); Text("بدون").tag("off")
                     }
@@ -831,7 +837,17 @@ struct SearchSheet: View {
     @State private var asked = ""
     @State private var searching = false
     @State private var recent: [String] = (DB.shared.get("reader.recentSearch") ?? "").split(separator: "\n").map(String.init)
+    /// «بدون حرق»: what later chapters say is covered until he presses it. His to turn on, here where he searches, and
+    /// kept («أبيه بشكل اختياري»)
+    @AppStorage("search.veil") private var veil = false
+    /// later chapters he uncovered in this search
+    @State private var shown: Set<Int> = []
     @Environment(\.dismiss) private var dismiss
+
+    /// the last chapter he has read or is in: beyond it is what he does not know yet
+    private var reach: Int {
+        max(chapters.lastIndex(where: \.read) ?? -1, chapters.firstIndex { $0.id == novel.curChapter } ?? -1)
+    }
 
     private struct Group: Identifiable {
         let id: Int
@@ -841,10 +857,15 @@ struct SearchSheet: View {
 
     var body: some View {
         let lines = Dictionary(chapters.map { ($0.id, $0.line) }, uniquingKeysWith: { a, _ in a })
+        let at = Dictionary(chapters.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let reach = reach
         NavigationStack {
             List {
                 if !asked.isEmpty {
                     ForEach(found) { g in
+                        if veil && (at[g.id] ?? 0) > reach && !shown.contains(g.id) {
+                            covered(g, chapters[at[g.id] ?? 0])
+                        } else {
                         Section {
                             ForEach(g.hits) { h in
                                 Button { open(h, asked) } label: {
@@ -862,6 +883,7 @@ struct SearchSheet: View {
                                 if g.hits.count > 1 { Text(verbatim: "\(g.hits.count)").monospacedDigit() }
                             }
                             .font(.system(size: 13, weight: .semibold))
+                        }
                         }
                     }
                     Section {
@@ -884,10 +906,59 @@ struct SearchSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إغلاق") { dismiss() } } }
+            // near the thumb, over the results or the keyboard (the bar's own buttons go while the field is open)
+            .safeAreaInset(edge: .bottom) { veilButton }
         }
         .environment(\.layoutDirection, Lang.direction)
         .environment(\.locale, arabicLatn)
         .preferredColorScheme(.dark)
+    }
+
+    private var veilButton: some View {
+        Button { withAnimation(.easeOut(duration: 0.2)) { veil.toggle(); shown = [] }; Haptics.play("sel") } label: {
+            HStack(spacing: 7) {
+                Image(systemName: veil ? "eye.slash.fill" : "eye")
+                Text("بدون حرق")
+            }
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(veil ? Color.black : Color.primary)
+            .padding(.horizontal, 18).frame(height: 42)
+            .background { if veil { Capsule().fill(Color.white) } else { Capsule().fill(.ultraThinMaterial) } }
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 8)
+        .accessibilityIdentifier("search-veil")
+        .accessibilityValue(veil ? "مفعّل" : "متوقف")
+        .accessibilityHint("يغطي نتائج الفصول اللي ما وصلتها")
+    }
+
+    /// A later chapter's results: its number alone (its name can give it away too), the words behind a cover until pressed.
+    private func covered(_ g: Group, _ c: ChapterRow) -> some View {
+        Section {
+            Button { withAnimation(.easeOut(duration: 0.25)) { _ = shown.insert(g.id) }; Haptics.play("sel") } label: {
+                ZStack {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(g.hits.prefix(2)) { h in
+                            Text(verbatim: h.before + h.match + h.after).font(.system(size: 15)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .foregroundStyle(.secondary).blur(radius: 7).accessibilityHidden(true)
+                    Label("فصل ما وصلته، اضغط تشوفه", systemImage: "eye.slash").font(.system(size: 13.5, weight: .medium)).foregroundStyle(.primary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("فصل ما وصلته، اضغط تشوفه")
+        } header: {
+            HStack {
+                Text(verbatim: (c.numbered ? "الفصل " + c.num : c.label).tr).lineLimit(1)
+                Spacer(minLength: 8)
+                if g.hits.count > 1 { Text(verbatim: "\(g.hits.count)").monospacedDigit() }
+            }
+            .font(.system(size: 13, weight: .semibold))
+        }
     }
 
     private var summary: String {
@@ -904,6 +975,9 @@ struct SearchSheet: View {
         recent = Array(recent.prefix(10))
         DB.shared.set("reader.recentSearch", recent.joined(separator: "\n"))
         asked = q
+        shown = []
+        // the results have the whole page (one of the last searches left the keyboard over half of them)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         found = []
         count = 0
         searching = true

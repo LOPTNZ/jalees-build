@@ -1,13 +1,16 @@
 import SwiftUI
 import UIKit
 
-// إنجازاتي (inventory-2, 2.5–2.7 and section 7): goals and stats on one page, a switch at the top.
+// المجتمع (2.7; it was إنجازاتي): his sections on top, as he chose them (الأصدقاء، الإنجازات، التحديات). The goals, the
+// achievements and the numbers are the second, exactly as they were; the friends the first, reading together the third.
 
 struct ProgressTab: View {
     @ObservedObject private var lib = Library.shared
     @Environment(\.look) private var L
     // kept across visits and launches (the tab is only built while it is shown)
     @AppStorage("progress.sub") private var sub = "goals"
+    /// which of his own two it opens on
+    @AppStorage("progress.mine") private var mine = "goals"
     @AppStorage("progress.range") private var range = 7
 
     var body: some View {
@@ -15,16 +18,26 @@ struct ProgressTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 12) {
-                        Text("إنجازاتي").font(JFont.display(28, .bold)).foregroundStyle(Color(L.ink))
+                        Text("المجتمع").font(JFont.display(28, .bold)).foregroundStyle(Color(L.ink))
                         HeaderSessionChip()
                         Spacer(minLength: 0)
                     }
                     .id("top")
-                    JSeg(options: [("goals", "الأهداف"), ("stats", "الإحصائيات"), ("friends", "الأصدقاء")], value: $sub)
+                    JSeg(options: [("friends", "الأصدقاء"), ("goals", "الإنجازات"), ("clubs", "التحديات")],
+                         value: Binding(get: { sub == "stats" ? "goals" : sub }, set: { sub = $0 == "goals" ? mine : $0 }))
                         .padding(.bottom, 4)
-                    if sub == "goals" { GoalsPage(state: lib.state) }
-                    else if sub == "friends" { FriendsHome() }   // الأصدقاء (Wird/Social)
-                    else { StatsPage(state: lib.state, range: $range) }
+                        .accessibilityIdentifier("community-parts")
+                    switch sub {
+                    case "friends": FriendsHome()       // Wird/Social
+                    case "clubs": ClubsHome { sub = "friends" }
+                    default:
+                        // his own: the goals and achievements, or the numbers
+                        HStack(spacing: 8) {
+                            JChip(look: L, text: "أهدافي", on: sub != "stats") { sub = "goals"; mine = "goals" }
+                            JChip(look: L, text: "إحصائياتي", on: sub == "stats") { sub = "stats"; mine = "stats" }
+                        }
+                        if sub == "stats" { StatsPage(state: lib.state, range: $range) } else { GoalsPage(state: lib.state) }
+                    }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 110)
                 .readableColumn(820)

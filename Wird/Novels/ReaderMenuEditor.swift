@@ -9,7 +9,7 @@ enum ReaderMenuItem: String, CaseIterable, Identifiable, Hashable {
     case contents, notebook, aloud, rules, themes, chapters
     case search, theme, brightness, fontSize, pageStyle
     case bookmark, guide, autoScroll, lock
-    case site, mirror, refetch, share, comments
+    case translate, site, mirror, refetch, share, comments
     case reading, customize
 
     var id: String { rawValue }
@@ -34,7 +34,7 @@ enum ReaderMenuItem: String, CaseIterable, Identifiable, Hashable {
         case .contents, .notebook, .aloud, .rules, .themes, .chapters, .search: return .reading
         case .theme, .brightness, .fontSize, .pageStyle: return .look
         case .bookmark, .guide, .autoScroll, .lock: return .tools
-        case .site, .mirror, .refetch, .share, .comments: return .chapter
+        case .translate, .site, .mirror, .refetch, .share, .comments: return .chapter
         case .reading, .customize: return .settings
         }
     }
@@ -57,6 +57,7 @@ enum ReaderMenuItem: String, CaseIterable, Identifiable, Hashable {
         case .guide: return "دليل السطر"
         case .autoScroll: return "تمرير تلقائي"
         case .lock: return "قفل الاتجاه الرأسي"
+        case .translate: return "ترجمة جليس"
         case .site: return "افتح الفصل في الموقع"
         case .mirror: return "الفصل من مصدر ثاني"
         case .refetch: return "حمّل الفصل من جديد"
@@ -84,6 +85,7 @@ enum ReaderMenuItem: String, CaseIterable, Identifiable, Hashable {
         case .guide: return "text.line.first.and.arrowtriangle.forward"
         case .autoScroll: return "play.circle"
         case .lock: return "lock.rotation"
+        case .translate: return "character.bubble"
         case .site: return "safari"
         case .mirror: return "arrow.triangle.2.circlepath"
         case .refetch: return "arrow.clockwise"
@@ -175,7 +177,7 @@ struct ReaderMenuLayout: Equatable {
     static let standard = ReaderMenuLayout(
         rows: [.contents, .notebook, .aloud, .rules, .themes, .chapters],
         buttons: [.search, .theme, .brightness],
-        more: [.bookmark, .guide, .autoScroll, .fontSize, .pageStyle, .site, .mirror, .refetch, .share, .comments, .reading, .customize],
+        more: [.translate, .bookmark, .guide, .autoScroll, .fontSize, .pageStyle, .site, .mirror, .refetch, .share, .comments, .reading, .customize],
         hidden: [.lock])
 
     /// an arrangement shown without being saved (a picture route)
@@ -219,7 +221,10 @@ struct ReaderMenuLayout: Equatable {
         var seen = Set<ReaderMenuItem>()
         var out = ReaderMenuLayout(rows: [], buttons: [], more: [], hidden: [], scrubber: scrubber)
         for s in MenuSpot.allCases { out.set(s, items(s).filter { seen.insert($0).inserted }) }
-        out.more += ReaderMenuItem.allCases.filter { !seen.contains($0) }
+        // an item newer than his arrangement joins its own kind (at the very end it was under the fold)
+        for i in ReaderMenuItem.allCases where !seen.contains(i) {
+            if let at = out.more.firstIndex(where: { $0.group == i.group }) { out.more.insert(i, at: at) } else { out.more.append(i) }
+        }
         return out
     }
 

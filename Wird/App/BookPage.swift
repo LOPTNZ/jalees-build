@@ -178,6 +178,7 @@ struct BookPage: View {
             JActionTile(icon: "pencil", title: "تعديل الكتاب") { Flows.editBook(b.id) }
             JActionTile(icon: "square.and.pencil", title: "أضف للدفتر") { sheet = .note }
             JActionTile(icon: "doc.richtext", title: "ملخص الكتاب") { Flows.summary(b.id) }
+            RecommendTile(bookID: b.id)
         }
     }
 
@@ -210,6 +211,10 @@ struct BookPage: View {
                     if let p = b.pct { Text(verbatim: Words.pct(p)).font(JFont.body(14, .medium)).foregroundStyle(Color(L.ink2)).monospacedDigit() }
                 }
                 if let p = b.pct { bar(p) }
+                // at his own pace, from his sessions (a novel's page says it from its chapters)
+                if b.status == .reading, !b.isNovel, let m = st.estRemain(b), m >= 5, st.speed(st.sessions(of: b.id), b.unit) != nil {
+                    Text("باقي {} بسرعتك".with(ReadingPace.say(m))).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                }
             }
             if b.series { volumes(b) }
             HStack(spacing: 10) {

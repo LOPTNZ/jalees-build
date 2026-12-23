@@ -147,6 +147,13 @@ enum NovelBridge {
         top(h).present(sf, animated: true)
     }
 
+    /// a reader is on the screen already
+    static var readerOpen: Bool {
+        var v = host?.presentedViewController
+        while let x = v { if x is ReaderViewController { return true }; v = x.presentedViewController }
+        return false
+    }
+
     /// A link from outside (a widget, a share from Safari): the reader closes (its place and session saved) and any
     /// sheet closes, then `then` runs on a clear screen. Nothing open: it runs straight away.
     static func clearScreen(_ then: @escaping () -> Void) {

@@ -104,6 +104,16 @@ final class DB {
             run("CREATE INDEX IF NOT EXISTS history_chapter ON history(chapter)")
             run("PRAGMA user_version=9")
         }
+        if v < 10 {
+            // Jalees's translation (Translation.swift): a chapter's, beside its own text, and each novel's glossary
+            run("""
+            CREATE TABLE IF NOT EXISTS translations(
+              chapter INTEGER PRIMARY KEY REFERENCES chapters(id) ON DELETE CASCADE,
+              title TEXT, paras TEXT NOT NULL, breaks TEXT, mode TEXT, at REAL)
+            """)
+            run("CREATE TABLE IF NOT EXISTS terms(novel INTEGER NOT NULL, s TEXT NOT NULL COLLATE NOCASE, t TEXT NOT NULL, k TEXT, g TEXT, mine INTEGER DEFAULT 0, PRIMARY KEY(novel, s))")
+            run("PRAGMA user_version=10")
+        }
     }
 
     // MARK: statements

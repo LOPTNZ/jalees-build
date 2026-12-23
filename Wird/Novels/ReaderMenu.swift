@@ -942,10 +942,19 @@ final class ImageViewer: UIViewController, UIScrollViewDelegate, UIGestureRecogn
     private let imageView = UIImageView()
 
     static func show(_ src: String, from vc: UIViewController) {
-        guard let u = URL(string: src), u.path.hasPrefix("/epub/") else { return }
+        guard let u = URL(string: src) else { return }
+        if let pic = ChapterPictures.read(u.path) {
+            guard let d = ChapterPictures.kept(pic.url), let img = UIImage(data: d) else { return }
+            return open(img, from: vc)
+        }
+        guard u.path.hasPrefix("/epub/") else { return }
         let rest = String(u.path.dropFirst(6))
         guard let slash = rest.firstIndex(of: "/"),
               let d = EpubStore.resource(String(rest[..<slash]), String(rest[rest.index(after: slash)...])), let img = UIImage(data: d) else { return }
+        open(img, from: vc)
+    }
+
+    private static func open(_ img: UIImage, from vc: UIViewController) {
         let v = ImageViewer(image: img)
         v.modalPresentationStyle = .overFullScreen
         v.modalTransitionStyle = .crossDissolve

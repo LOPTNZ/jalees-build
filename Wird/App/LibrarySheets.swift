@@ -3,7 +3,7 @@ import UIKit
 
 // The library's sheets (inventory-1, section 3.4): adding, the view, the options, the status filter, progress, notes.
 
-//// «إضافة» (design-2.5.md 3.4): three groups (a book, a web novel, a file), each with its colour. Restoring a backup
+//// «إضافة» (design-2.5.md 3.4): three groups (a web novel first, what he adds most, then a book and a file), each with its colour. Restoring a backup
 /// left this sheet: it replaces the whole library and adds nothing (it is in Settings → الخصوصية والبيانات, and on the
 /// welcome page).
 struct AddMenu: View {
@@ -14,12 +14,6 @@ struct AddMenu: View {
 
     var body: some View {
         JSheet(title: "إضافة") {
-            JFormSection(title: "كتاب") {
-                JButtonRow(icon: "book", hue: .teal, title: "كتاب واحد", sub: "بحث بالإنترنت أو يدويًا") { dismiss(); Flows.addBook() }
-                JButtonRow(icon: "barcode.viewfinder", hue: .teal, title: "امسح باركود الكتاب", sub: "بالكاميرا، وأختار طبعتك من اللي ألقاه") { dismiss(); Flows.scanAdd() }
-                JButtonRow(icon: "square.stack.3d.down.right", hue: .teal, title: "مسح متتابع", sub: "امسح كتاب ورا كتاب، وتنضاف كلها مرة وحدة") { dismiss(); Flows.scanBatch() }
-                JButtonRow(icon: "list.bullet", hue: .teal, title: "عدة كتب دفعة واحدة", sub: "اكتب العناوين وكمّل تفاصيلها لاحقًا") { dismiss(); Flows.multiAdd() }
-            }
             JFormSection(title: "رواية ويب") {
                 JButtonRow(icon: "globe", hue: .blue, title: "رواية من موقع", sub: "الصق رابطها، وتنضاف بفصولها لمكتبتك") { novel = true }
                 JButtonRow(icon: "safari", hue: .blue, title: "تصفّح المواقع", sub: "ابحث في كل المواقع اللي يقرأ منها جليس") {
@@ -30,6 +24,12 @@ struct AddMenu: View {
                     dismiss()
                     Present.whenClear { NovelArchive.pick() }
                 }
+            }
+            JFormSection(title: "كتاب") {
+                JButtonRow(icon: "barcode.viewfinder", hue: .teal, title: "امسح باركود الكتاب", sub: "بالكاميرا، وأختار طبعتك من اللي ألقاه") { dismiss(); Flows.scanAdd() }
+                JButtonRow(icon: "book", hue: .teal, title: "كتاب واحد", sub: "بحث بالإنترنت أو يدويًا") { dismiss(); Flows.addBook() }
+                JButtonRow(icon: "square.stack.3d.down.right", hue: .teal, title: "مسح متتابع", sub: "امسح كتاب ورا كتاب، وتنضاف كلها مرة وحدة") { dismiss(); Flows.scanBatch() }
+                JButtonRow(icon: "list.bullet", hue: .teal, title: "عدة كتب دفعة واحدة", sub: "اكتب العناوين وكمّل تفاصيلها لاحقًا") { dismiss(); Flows.multiAdd() }
             }
             JFormSection(title: "ملف") {
                 JButtonRow(icon: "doc.richtext", hue: .amber, title: "كتاب EPUB من ملفاتك", sub: "ينقرأ من مكانه، بدون نسخة ثانية") {

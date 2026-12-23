@@ -243,6 +243,7 @@ private struct TabRoot: View {
 /// shrinks to a round button showing the tab you left it at. Each keeps its side.
 struct TabBar: View {
     @ObservedObject private var router = Router.shared
+    @ObservedObject private var social = SocialStore.shared
     @Environment(\.look) private var L
     @Namespace private var pill
 
@@ -276,6 +277,7 @@ struct TabBar: View {
                     Button { router.select(t) } label: {
                         VStack(spacing: 3) {
                             Image(systemName: t.icon).font(.system(size: 20, weight: .medium))
+                                .overlay(alignment: .topTrailing) { if t == .progress && social.waiting > 0 { WaitingDot() } }
                             if on { Text(t.title).font(JFont.body(11.5, t == cur ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8) }
                         }
                         .foregroundStyle(Color(on && t == cur ? L.primary : (on ? L.ink2 : L.ink)))
@@ -302,6 +304,12 @@ struct TabBar: View {
         .clipShape(Capsule())
         .shadow(color: .black.opacity(0.28), radius: 11, y: 8)
     }
+}
+
+/// Something of the friends' waits for him there.
+struct WaitingDot: View {
+    @Environment(\.look) private var L
+    var body: some View { Circle().fill(Color(L.accent)).frame(width: 9, height: 9).overlay(Circle().strokeBorder(Color(L.surface), lineWidth: 1.5)).offset(x: 4, y: -3).accessibilityHidden(true) }
 }
 
 /// The swipe from the edge keeps working on pages that hide the system bar.

@@ -586,8 +586,12 @@ enum TextSearch {
         guard !q.isEmpty else { return }
         let look = needles(query, rules: Replacer.rules(String(novel)) + Replacer.rules("all"))
         var from = -1
+        // read in Jalees's translation: the words on the page are the translation's
+        let tr = Translation.on(novel)
+        let sql = "SELECT t.chapter AS ch, c.idx AS idx, " + (tr ? "COALESCE(j.paras, t.paras)" : "t.paras") + " AS paras FROM texts t JOIN chapters c ON c.id = t.chapter"
+            + (tr ? " LEFT JOIN translations j ON j.chapter = t.chapter" : "") + " WHERE c.novel = ? AND c.idx > ? ORDER BY c.idx LIMIT 80"
         while true {
-            let rows = DB.shared.query("SELECT t.chapter AS ch, c.idx AS idx, t.paras AS paras FROM texts t JOIN chapters c ON c.id = t.chapter WHERE c.novel = ? AND c.idx > ? ORDER BY c.idx LIMIT 80", [novel, from])
+            let rows = DB.shared.query(sql, [novel, from])
             guard let last = rows.last else { return }
             from = last.int("idx")
             var out: [SearchHit] = []
@@ -598,7 +602,7 @@ enum TextSearch {
                 guard look.contains(where: { index(of: $0, in: f) >= 0 }), let d = raw.data(using: .utf8),
                       let stored = try? JSONSerialization.jsonObject(with: d) as? [String] else { continue }
                 let paras = Replacer.apply(ChapterText.readable(stored), novel: novel)
-                for (i, p) in paras.enumerated() { out += hits(q, in: p, chapter: r.int("ch"), para: i) }
+                for (i, p) in paras.enumerated() where !p.hasPrefix("\u{FFFC}") { out += hits(q, in: p, chapter: r.int("ch"), para: i) }
             }
             if !(await found(out)) { return }
         }

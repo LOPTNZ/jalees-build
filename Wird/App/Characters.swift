@@ -1,10 +1,9 @@
 import SwiftUI
 import UIKit
 
-// The characters (2.6.2, his notes of 2026-12-06, taken as he wrote them): a relation reads from both sides (فنغ جين
-// هوانغ is daughter to both her parents, and both are her parents: one side showed «أم» on the line instead), a
-// character's page in order, its own family tree, and the whole novel's map as a page of its own, laid out in
-// generations and rows, never thrown about, with no words over each other.
+// The characters' relations (2.6.2, his notes of 2026-12-06): a relation reads from both sides (فنغ جين هوانغ is daughter
+// to both her parents, and both are her parents: one side showed «أم» on the line instead). The trees are Kinship.swift
+// (who stands where) and KinTree.swift (drawing); the whole novel's page is at the end of this file.
 
 // MARK: - what one character is to another
 
@@ -211,468 +210,177 @@ enum Relations {
     }
 }
 
-// MARK: - a face with a name
-
-/// A character in a tree or a list: its face, its name, and what it is to the one in the middle.
-struct CharNode: View {
-    let c: BookCharacter
-    var word = ""
-    var size: CGFloat = 46
-    var ringed = false
-    @Environment(\.look) private var L
-
-    static let width: CGFloat = 84
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Avatar(name: c.name, photo: c.photo, size: size)
-                .overlay(Circle().strokeBorder(ringed ? Color(L.primary) : Color(L.bg), lineWidth: ringed ? 2.5 : 2))
-            Text(verbatim: c.name).font(JFont.body(12.5, .semibold)).foregroundStyle(Color(L.ink))
-                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
-            if !word.isEmpty {
-                Text(verbatim: word).font(JFont.body(11, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-        }
-        .frame(width: Self.width)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: - a character's own family tree
-
-/// The one in the middle, its grandparents and parents above (its uncles and aunts beside them), its brothers and
-/// sisters and its spouse on its own row (its cousins beside them), its children and grandchildren below. Every word
-/// sits under its own face, never on a line.
-struct FamilyTree: View {
-    let center: BookCharacter
-    let rels: [CharRel]
-    let chars: [BookCharacter]
-    let open: (String) -> Void
-    @Environment(\.look) private var L
-
-    private struct Row { var items: [(BookCharacter, String)]; var tail: [(BookCharacter, String)] = [] }
-
-    private static let nodeH: CGFloat = 104
-    private static let gap: CGFloat = 30
-    private static let space: CGFloat = 10
-
-    private func people(_ kinds: [RelKind]) -> [(BookCharacter, String)] {
-        rels.filter { kinds.contains($0.kind) }.compactMap { r in
-            guard let c = chars.first(where: { $0.id == r.to }) else { return nil }
-            return (c, r.kind.word(female: Relations.female(c, hint: r.female)))
-        }
-    }
-
-    /// as wide as its card at least (it was drawn from one side: build 114), wider ones scroll sideways
-    var body: some View {
-        var n = 1
-        if !people([.grandparent]).isEmpty { n += 1 }
-        if !people([.parent, .uncle]).isEmpty { n += 1 }
-        if !people([.child, .nephew]).isEmpty { n += 1 }
-        if !people([.grandchild]).isEmpty { n += 1 }
-        let h = CGFloat(n) * Self.nodeH + CGFloat(max(0, n - 1)) * Self.gap
-        return GeometryReader { g in content(avail: g.size.width) }.frame(height: h)
-    }
-
-    private func content(avail: CGFloat) -> some View {
-        let grand = people([.grandparent]), parents = people([.parent]), uncles = people([.uncle])
-        let siblings = people([.sibling]), spouses = people([.spouse]), cousins = people([.cousin])
-        let children = people([.child]), nephews = people([.nephew]), grandkids = people([.grandchild])
-        // rows top to bottom; the middle row: spouses, the one in the middle, brothers and sisters (cousins after a gap)
-        var rows: [(key: String, items: [(BookCharacter, String)], gapAt: Int?)] = []
-        if !grand.isEmpty { rows.append(("grand", grand, nil)) }
-        if !parents.isEmpty || !uncles.isEmpty { rows.append(("parents", parents + uncles, uncles.isEmpty || parents.isEmpty ? nil : parents.count)) }
-        let mid = spouses + [(center, "")] + siblings + cousins
-        rows.append(("mid", mid, cousins.isEmpty ? nil : spouses.count + 1 + siblings.count))
-        if !children.isEmpty || !nephews.isEmpty { rows.append(("kids", children + nephews, nephews.isEmpty || children.isEmpty ? nil : children.count)) }
-        if !grandkids.isEmpty { rows.append(("grandkids", grandkids, nil)) }
-
-        let W = CharNode.width, S = Self.space, H = Self.nodeH, G = Self.gap
-        func rowWidth(_ n: Int, _ gap: Int?) -> CGFloat { CGFloat(n) * W + CGFloat(max(0, n - 1)) * S + (gap == nil ? 0 : 18) }
-        let total = max(rows.map { rowWidth($0.items.count, $0.gapAt) }.max() ?? W, avail)
-        // the centre of each face, row by row
-        func xs(_ r: (key: String, items: [(BookCharacter, String)], gapAt: Int?)) -> [CGFloat] {
-            var x = (total - rowWidth(r.items.count, r.gapAt)) / 2 + W / 2
-            var out: [CGFloat] = []
-            for i in r.items.indices {
-                if let g = r.gapAt, i == g { x += 18 }
-                out.append(x)
-                x += W + S
-            }
-            return out
-        }
-        let height = CGFloat(rows.count) * H + CGFloat(max(0, rows.count - 1)) * G
-        let rowY: (Int) -> CGFloat = { CGFloat($0) * (H + G) }
-        let midIndex = rows.firstIndex { $0.key == "mid" } ?? 0
-        let midX = xs(rows[midIndex])
-        let centerAt = spouses.count
-        let avatarMid: (Bool) -> CGFloat = { big in big ? 29 : 23 }
-
-        return ScrollView(.horizontal, showsIndicators: false) {
-            ZStack(alignment: .topLeading) {
-                Canvas { ctx, _ in
-                    var path = Path()
-                    let line = Color(L.line)
-                    // parents (not uncles) to the one in the middle and its brothers and sisters
-                    if let pi = rows.firstIndex(where: { $0.key == "parents" }), !parents.isEmpty {
-                        let px = Array(xs(rows[pi]).prefix(parents.count))
-                        let kids = [midX[centerAt]] + Array(midX.dropFirst(centerAt + 1).prefix(siblings.count))
-                        let barY = rowY(pi) + H + G / 2
-                        let lo = (px + kids).min() ?? 0, hi = (px + kids).max() ?? 0
-                        for x in px { path.move(to: CGPoint(x: x, y: rowY(pi) + H - 6)); path.addLine(to: CGPoint(x: x, y: barY)) }
-                        path.move(to: CGPoint(x: lo, y: barY)); path.addLine(to: CGPoint(x: hi, y: barY))
-                        for x in kids { path.move(to: CGPoint(x: x, y: barY)); path.addLine(to: CGPoint(x: x, y: rowY(midIndex))) }
-                    }
-                    // grandparents to the parents
-                    if let gi = rows.firstIndex(where: { $0.key == "grand" }), let pi = rows.firstIndex(where: { $0.key == "parents" }), !parents.isEmpty {
-                        let gx = xs(rows[gi]), px = Array(xs(rows[pi]).prefix(parents.count))
-                        let barY = rowY(gi) + H + G / 2
-                        let lo = (gx + px).min() ?? 0, hi = (gx + px).max() ?? 0
-                        for x in gx { path.move(to: CGPoint(x: x, y: rowY(gi) + H - 6)); path.addLine(to: CGPoint(x: x, y: barY)) }
-                        path.move(to: CGPoint(x: lo, y: barY)); path.addLine(to: CGPoint(x: hi, y: barY))
-                        for x in px { path.move(to: CGPoint(x: x, y: barY)); path.addLine(to: CGPoint(x: x, y: rowY(pi))) }
-                    }
-                    // the spouse beside: one line between the two faces
-                    let cy = rowY(midIndex) + avatarMid(true)
-                    for i in 0..<spouses.count {
-                        let a = midX[i], b = midX[i + 1]
-                        path.move(to: CGPoint(x: a + 24, y: cy)); path.addLine(to: CGPoint(x: b - (i + 1 == centerAt ? 30 : 24), y: cy))
-                    }
-                    // children below: from between the couple (or the one in the middle) to each child
-                    if let ki = rows.firstIndex(where: { $0.key == "kids" }), !children.isEmpty {
-                        let from = spouses.isEmpty ? midX[centerAt] : (midX[centerAt - 1] + midX[centerAt]) / 2
-                        let fromY = spouses.isEmpty ? rowY(midIndex) + H - 6 : cy
-                        let cx = Array(xs(rows[ki]).prefix(children.count))
-                        let barY = rowY(midIndex) + H + G / 2
-                        let lo = (cx + [from]).min() ?? 0, hi = (cx + [from]).max() ?? 0
-                        path.move(to: CGPoint(x: from, y: fromY)); path.addLine(to: CGPoint(x: from, y: barY))
-                        path.move(to: CGPoint(x: lo, y: barY)); path.addLine(to: CGPoint(x: hi, y: barY))
-                        for x in cx { path.move(to: CGPoint(x: x, y: barY)); path.addLine(to: CGPoint(x: x, y: rowY(ki))) }
-                    }
-                    // grandchildren under the children
-                    if let gi = rows.firstIndex(where: { $0.key == "grandkids" }), let ki = rows.firstIndex(where: { $0.key == "kids" }) {
-                        let kx = xs(rows[ki]), gx = xs(rows[gi])
-                        let barY = rowY(ki) + H + G / 2
-                        let lo = (kx + gx).min() ?? 0, hi = (kx + gx).max() ?? 0
-                        let mx = (kx.first! + kx.last!) / 2
-                        path.move(to: CGPoint(x: mx, y: rowY(ki) + H - 6)); path.addLine(to: CGPoint(x: mx, y: barY))
-                        path.move(to: CGPoint(x: lo, y: barY)); path.addLine(to: CGPoint(x: hi, y: barY))
-                        for x in gx { path.move(to: CGPoint(x: x, y: barY)); path.addLine(to: CGPoint(x: x, y: rowY(gi))) }
-                    }
-                    ctx.stroke(path, with: .color(line), lineWidth: 1.5)
-                }
-                .frame(width: total, height: height)
-                ForEach(Array(rows.enumerated()), id: \.offset) { ri, r in
-                    let x = xs(r)
-                    ForEach(Array(r.items.enumerated()), id: \.offset) { i, it in
-                        let isCenter = r.key == "mid" && i == centerAt
-                        Button { if !isCenter { open(it.0.id) } } label: {
-                            // the face at the top of its place, so the lines reach it
-                            CharNode(c: it.0, word: it.1, size: isCenter ? 58 : 46, ringed: isCenter)
-                                .frame(width: CharNode.width, height: H, alignment: .top)
-                        }
-                        .buttonStyle(.plain)
-                        .allowsHitTesting(!isCenter)
-                        .position(x: x[i], y: rowY(ri) + H / 2)
-                    }
-                }
-            }
-            .frame(width: total, height: height)
-            .environment(\.layoutDirection, .leftToRight)
-        }
-        .accessibilityIdentifier("char-family")
-    }
-}
-
 // MARK: - the whole novel's map
 
-/// Every relation of the book's characters, in order: each family as a tree of generations (couples side by side,
-/// children under their parents), then the other relations kind by kind, each as two faces with what each is to the
-/// other, then the characters with none. Opened from a character's page and from the book's characters.
+extension Relations {
+    /// What everyone on a tree is to the one it is about: his own words first, then what the tree itself says («أخ من
+    /// الأب» when they share a father alone, «زوجة ابنه» beside a son).
+    static func words(_ g: KinGraph, about c: BookCharacter, _ rels: [CharRel], _ chars: [BookCharacter]) -> [String: String] {
+        let byID = Dictionary(chars.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let him = female(c, hint: nil)
+        var out: [String: String] = [:]
+        for id in g.people where id != c.id && !g.ghosts.contains(id) {
+            let own = rels.first { $0.to == id && $0.kind.tree }
+            let f = female(byID[id], hint: own?.female)
+            if let k = own?.kind ?? g.kin(id, to: c.id) {
+                out[id] = k.word(female: f).tr
+                if k == .sibling {
+                    let a = Set(g.parents(of: c.id)), b = Set(g.parents(of: id)), both = a.intersection(b)
+                    if a.count > 1, b.count > 1, both.count == 1, let p = byID[both.first!] {
+                        out[id] = (female(p, hint: nil) ? "{} من الأم" : "{} من الأب").with(k.word(female: f).tr)
+                    }
+                }
+            } else if let k = g.kids(of: c.id).first(where: { g.spouses(of: $0).contains(id) }), let kid = byID[k] {
+                out[id] = (f ? "زوجة" : "زوج").tr + " " + (female(kid, hint: nil) ? (him ? "ابنتها" : "ابنته") : (him ? "ابنها" : "ابنه")).tr
+            } else if let b = g.siblings(of: c.id).first(where: { g.parents(of: $0).contains(id) }), let o = byID[b] {
+                out[id] = (f ? "أم" : "أب").tr + " " + (female(o, hint: nil) ? (him ? "أختها" : "أخته") : (him ? "أخوها" : "أخيه")).tr
+            }
+        }
+        return out
+    }
+
+    /// Relations of one group, told around whoever has the most of them, so nobody's face comes twice for nothing.
+    struct Hub { var c: BookCharacter; var others: [(c: BookCharacter, word: String)] }
+
+    static func hubs(_ chars: [BookCharacter], _ rels: [String: [CharRel]], group: Int) -> [Hub] {
+        let byID = Dictionary(chars.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var left: [String: [CharRel]] = [:]
+        for c in chars { left[c.id] = (rels[c.id] ?? []).filter { !$0.kind.family && $0.kind.group.0 == group && byID[$0.to] != nil } }
+        var out: [Hub] = []
+        while let c = chars.filter({ !(left[$0.id] ?? []).isEmpty }).max(by: { a, b in
+            let na = left[a.id]!.count, nb = left[b.id]!.count
+            return na != nb ? na < nb : (a.role == "main" ? 1 : 0) < (b.role == "main" ? 1 : 0)
+        }) {
+            let mine = left[c.id] ?? []
+            var had = Set<String>()
+            out.append(Hub(c: c, others: mine.compactMap { r in
+                guard let o = byID[r.to], had.insert(r.to).inserted else { return nil }
+                return (o, r.kind == .other ? r.label : r.kind.word(female: female(o, hint: r.female)))
+            }))
+            left[c.id] = []
+            for r in mine { left[r.to]?.removeAll { $0.to == c.id } }
+        }
+        return out
+    }
+}
+
+/// Every relation of the book's characters, in order (2.7): each family as one tree, who taught whom and who serves whom as
+/// trees too, who belongs to what, then the friends, colleagues and enemies around whoever has the most of them. Opened
+/// from a character's page and from the book's characters.
 struct RelationsPage: View {
     let bookID: String
     let open: (String) -> Void
     @ObservedObject private var lib = Library.shared
     @Environment(\.look) private var L
     @Environment(\.dismiss) private var dismiss
+    @State private var part = ""
+    @State private var adding = false
+
+    private struct Part: Identifiable { let id: String; let name: String }
 
     var body: some View {
         let chars = lib.state.book(bookID)?.chars ?? []
         let rels = Dictionary(chars.map { ($0.id, Relations.of($0, among: chars)) }, uniquingKeysWith: { a, _ in a })
-        let families = Self.families(chars, rels)
-        let pairs = Self.pairs(chars, rels)
-        let related = Set(rels.filter { !$0.value.isEmpty }.map(\.key))
-        let alone = chars.filter { !related.contains($0.id) }
-        JSheet(title: "خريطة العلاقات", subtitle: lib.state.book(bookID)?.title) {
-            if related.isEmpty {
-                Text("ما فيه علاقات بعد. أضفها من صفحة أي شخصية ← «تعديل» ← «العلاقات»، وتنضاف عند الطرف الثاني لحالها.")
+        let families = KinGraph.families(chars, rels)
+        let schools = KinGraph.lines(chars, rels, up: .master), courts = KinGraph.lines(chars, rels, up: .leader)
+        let orgs = Self.orgs(chars)
+        let hubs = [3, 4, 5, 6].map { ($0, Relations.hubs(chars, rels, group: $0)) }.filter { !$0.1.isEmpty }
+        let alone = chars.filter { (rels[$0.id] ?? []).isEmpty }
+        let parts = [families.isEmpty ? nil : Part(id: "family", name: "العائلات"), schools.isEmpty ? nil : Part(id: "school", name: "المعلّمون"),
+                     courts.isEmpty ? nil : Part(id: "court", name: "الأتباع"), orgs.isEmpty ? nil : Part(id: "org", name: "الانتماء")].compactMap { $0 }
+            + hubs.map { h in Part(id: "g\(h.0)", name: RelKind.allCases.first { $0.group.0 == h.0 }?.group.1 ?? "") }
+        JSheet(title: "العلاقات", subtitle: lib.state.book(bookID)?.title, action: chars.count > 1 ? ("علاقة +", { adding = true }) : nil) {
+            if parts.isEmpty {
+                Text(chars.count > 1 ? "ما فيه علاقات بعد. اضغط «علاقة +» واختر شخصيتين، والشجرة ترتب نفسها." : "أضف شخصيتين على الأقل عشان تربطهم ببعض.")
                     .font(JFont.body(14.5)).foregroundStyle(Color(L.ink2)).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(Array(families.enumerated()), id: \.offset) { i, f in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(families.count > 1 ? "عائلة \(f.title)" : "العائلة").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
-                    GenerationTree(family: f, open: pick)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity)
-                        .background(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).fill(Color(L.surface)))
-                        .overlay(RoundedRectangle(cornerRadius: JRadius.card, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
-                }
-                .accessibilityIdentifier("map-family-\(i)")
-            }
-            let groups = Dictionary(grouping: pairs, by: { $0.kind.group.0 }).sorted { $0.key < $1.key }
-            ForEach(groups, id: \.key) { g in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(g.value.first?.kind.group.1 ?? "").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
-                    NBList {
-                        ForEach(Array(g.value.enumerated()), id: \.offset) { i, p in pairRow(p, last: i == g.value.count - 1) }
+            if parts.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        JChip(look: L, text: "الكل", on: part.isEmpty) { part = "" }
+                        ForEach(parts) { p in JChip(look: L, text: p.name, on: part == p.id) { part = part == p.id ? "" : p.id; Haptics.play("sel") } }
                     }
+                    .padding(.horizontal, 18)
                 }
+                .padding(.horizontal, -18)
             }
-            if !alone.isEmpty && !related.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("بلا علاقات بعد").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
-                    Flow(spacing: 8) {
-                        ForEach(alone) { c in
-                            Button { pick(c.id) } label: { CharNode(c: c, size: 40) }.buttonStyle(.plain)
+            if shown("family", parts) { trees(families, "العائلة", chars, id: "map-family") }
+            if shown("school", parts) { trees(schools, "المعلّمون والتلاميذ", chars, id: "map-school") }
+            if shown("court", parts) { trees(courts, "السادة والأتباع", chars, id: "map-court") }
+            if shown("org", parts) {
+                heading("الانتماء")
+                ForEach(orgs, id: \.name) { o in
+                    KinCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "flag.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(L.primary))
+                                Text(verbatim: o.name).font(JFont.body(15.5, .semibold)).foregroundStyle(Color(L.ink))
+                                Spacer(minLength: 6)
+                                Text(verbatim: "\(o.people.count)").font(JFont.body(13.5)).foregroundStyle(Color(L.ink2)).monospacedDigit()
+                            }
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: CharNode.width, maximum: 110), spacing: 6, alignment: .top)], alignment: .leading, spacing: 12) {
+                                ForEach(o.people) { c in Button { pick(c.id) } label: { CharNode(c: c, word: c.raw.str("orgRole"), size: 42) }.buttonStyle(.plain) }
+                            }
                         }
+                        .padding(14)
                     }
+                }
+            }
+            ForEach(hubs, id: \.0) { g, list in
+                if shown("g\(g)", parts) {
+                    heading(RelKind.allCases.first { $0.group.0 == g }?.group.1 ?? "")
+                    ForEach(list, id: \.c.id) { h in KinHub(c: h.c, others: h.others, open: pick) }
+                }
+            }
+            if !alone.isEmpty && !parts.isEmpty && part.isEmpty {
+                heading("بلا علاقات بعد")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: CharNode.width, maximum: 110), spacing: 6, alignment: .top)], alignment: .leading, spacing: 12) {
+                    ForEach(alone) { c in Button { pick(c.id) } label: { CharNode(c: c, size: 40) }.buttonStyle(.plain) }
                 }
             }
         }
         .accessibilityIdentifier("relations-page")
+        .sheet(isPresented: $adding) {
+            RelationAdd(bookID: bookID, charID: "").environment(\.look, L).environment(\.layoutDirection, Lang.direction)
+        }
+    }
+
+    private func shown(_ id: String, _ parts: [Part]) -> Bool { parts.contains { $0.id == id } && (part.isEmpty || part == id || !parts.contains { $0.id == part }) }
+    private func heading(_ t: String) -> some View { Text(t).font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink)).accessibilityAddTraits(.isHeader) }
+
+    @ViewBuilder private func trees(_ l: [KinGraph], _ title: String, _ chars: [BookCharacter], id: String) -> some View {
+        ForEach(Array(l.enumerated()), id: \.offset) { i, g in
+            let name = l.count > 1 ? "\(title.tr) · \(Self.eldest(g, chars))" : title.tr
+            VStack(alignment: .leading, spacing: 10) {
+                Text(verbatim: name).font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink)).accessibilityAddTraits(.isHeader)
+                KinCard { KinTree(graph: g, chars: chars, title: name, open: pick).padding(.vertical, 14) }
+            }
+            .accessibilityIdentifier("\(id)-\(i)")
+        }
+    }
+
+    /// a family is called by its main character, else by its eldest
+    private static func eldest(_ g: KinGraph, _ chars: [BookCharacter]) -> String {
+        let l = g.people.compactMap { id in chars.first { $0.id == id } }
+        return (l.first { $0.role == "main" } ?? l.min { (g.gen[$0.id] ?? 0) < (g.gen[$1.id] ?? 0) })?.name ?? ""
+    }
+
+    struct Org { let name: String; let people: [BookCharacter] }
+    /// who belongs to the same place, the ones he wrote a rank for first
+    static func orgs(_ chars: [BookCharacter]) -> [Org] {
+        var names: [String: String] = [:], by: [String: [BookCharacter]] = [:], order: [String] = []
+        for c in chars {
+            let n = c.raw.str("org").trimmingCharacters(in: .whitespacesAndNewlines), k = Words.norm(n)
+            guard !k.isEmpty else { continue }
+            if by[k] == nil { order.append(k); names[k] = n }
+            by[k, default: []].append(c)
+        }
+        return order.map { k in Org(name: names[k] ?? "", people: (by[k] ?? []).sorted { ($0.raw.str("orgRole").isEmpty ? 1 : 0, $0.first ?? 1e9) < ($1.raw.str("orgRole").isEmpty ? 1 : 0, $1.first ?? 1e9) }) }
+            .sorted { $0.people.count > $1.people.count }
     }
 
     private func pick(_ id: String) {
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { open(id) }
-    }
-
-    // MARK: families
-
-    struct Family {
-        var title: String
-        /// the generations, oldest first, each in its order
-        var rows: [[BookCharacter]]
-        /// couples (both ids), and each child's parents
-        var spouses: Set<String>
-        var parents: [String: Set<String>]
-        var siblings: Set<String>
-    }
-
-    static func key(_ a: String, _ b: String) -> String { a < b ? a + "|" + b : b + "|" + a }
-
-    static func families(_ chars: [BookCharacter], _ rels: [String: [CharRel]]) -> [Family] {
-        let byID = Dictionary(chars.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        // who is in a family with whom (the tree's relations only)
-        var groupOf: [String: Int] = [:]
-        var groups: [[String]] = []
-        for c in chars {
-            guard rels[c.id]?.contains(where: { $0.kind.tree }) == true, groupOf[c.id] == nil else { continue }
-            var stack = [c.id], members: [String] = []
-            groupOf[c.id] = groups.count
-            while let x = stack.popLast() {
-                members.append(x)
-                for r in rels[x] ?? [] where r.kind.tree && groupOf[r.to] == nil && byID[r.to] != nil {
-                    groupOf[r.to] = groups.count
-                    stack.append(r.to)
-                }
-            }
-            groups.append(members)
-        }
-        return groups.compactMap { members -> Family? in
-            guard members.count > 1 else { return nil }
-            // generations: a parent one above, a grandparent two, a child one below, a spouse or sibling the same
-            var gen: [String: Int] = [members[0]: 0]
-            var queue = [members[0]]
-            var spouses = Set<String>(), siblings = Set<String>()
-            var parents: [String: Set<String>] = [:]
-            while !queue.isEmpty {
-                let x = queue.removeFirst()
-                for r in rels[x] ?? [] where r.kind.tree && byID[r.to] != nil {
-                    let d: Int
-                    switch r.kind {
-                    case .parent: d = -1; parents[x, default: []].insert(r.to)
-                    case .child: d = 1; parents[r.to, default: []].insert(x)
-                    case .grandparent: d = -2
-                    case .grandchild: d = 2
-                    case .spouse: d = 0; spouses.insert(key(x, r.to))
-                    default: d = 0; siblings.insert(key(x, r.to))
-                    }
-                    if gen[r.to] == nil { gen[r.to] = (gen[x] ?? 0) + d; queue.append(r.to) }
-                }
-            }
-            let low = gen.values.min() ?? 0
-            let levels = (gen.values.max() ?? 0) - low + 1
-            var rows: [[BookCharacter]] = Array(repeating: [], count: levels)
-            // the oldest generation: couples side by side, by first appearance
-            func firstAt(_ c: BookCharacter) -> Double { c.first ?? 1e9 }
-            var placed: [String: Double] = [:]
-            for level in 0..<levels {
-                var row = members.filter { (gen[$0] ?? 0) - low == level }.compactMap { byID[$0] }
-                if level == 0 {
-                    row.sort { firstAt($0) < firstAt($1) }
-                } else {
-                    // under their parents: each by where its parents stand above
-                    func pos(_ c: BookCharacter) -> Double {
-                        let ps = (parents[c.id] ?? []).compactMap { placed[$0] }
-                        return ps.isEmpty ? 1e6 + firstAt(c) : ps.reduce(0, +) / Double(ps.count)
-                    }
-                    row.sort { pos($0) != pos($1) ? pos($0) < pos($1) : firstAt($0) < firstAt($1) }
-                }
-                // a spouse right after the other
-                var ordered: [BookCharacter] = []
-                for c in row where !ordered.contains(where: { $0.id == c.id }) {
-                    ordered.append(c)
-                    for o in row where o.id != c.id && spouses.contains(key(c.id, o.id)) && !ordered.contains(where: { $0.id == o.id }) {
-                        ordered.append(o)
-                    }
-                }
-                for (i, c) in ordered.enumerated() { placed[c.id] = Double(i) }
-                rows[level] = ordered
-            }
-            let oldest = rows.first?.first?.name ?? ""
-            return Family(title: oldest, rows: rows, spouses: spouses, parents: parents, siblings: siblings)
-        }
-    }
-
-    // MARK: the other relations
-
-    struct Pair { let a: BookCharacter; let b: BookCharacter; let kind: RelKind; let aWord: String; let bWord: String }
-
-    static func pairs(_ chars: [BookCharacter], _ rels: [String: [CharRel]]) -> [Pair] {
-        let byID = Dictionary(chars.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var seen = Set<String>(), out: [Pair] = []
-        for c in chars {
-            for r in rels[c.id] ?? [] where !r.kind.tree {
-                guard let o = byID[r.to] else { continue }
-                let k = key(c.id, o.id) + "#" + String(r.kind.group.0)
-                guard !seen.contains(k) else { continue }
-                seen.insert(k)
-                // r: o is c's r.kind; so c is o's r.kind.inverse
-                let oWord = r.kind == .other ? r.label : r.kind.word(female: Relations.female(o, hint: r.female))
-                let cWord = r.kind == .other ? r.label : r.kind.inverse.word(female: Relations.female(c, hint: nil))
-                out.append(Pair(a: c, b: o, kind: r.kind, aWord: cWord, bWord: oWord))
-            }
-        }
-        return out
-    }
-
-    private func pairRow(_ p: Pair, last: Bool) -> some View {
-        HStack(spacing: 10) {
-            side(p.a, p.aWord)
-            Image(systemName: "arrow.left.arrow.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(L.ink2))
-            side(p.b, p.bWord)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Color(L.line)).frame(height: 1) } }
-    }
-
-    private func side(_ c: BookCharacter, _ word: String) -> some View {
-        Button { pick(c.id) } label: {
-            HStack(spacing: 8) {
-                Avatar(name: c.name, photo: c.photo, size: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: c.name).font(JFont.body(14, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
-                    Text(verbatim: word).font(JFont.body(12, .medium)).foregroundStyle(Color(L.primary)).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// One family's generations: each row centred, couples joined by a line, each group of children hanging from a bar
-/// under their parents (from the middle of the couple), brothers and sisters with no parents given joined above.
-struct GenerationTree: View {
-    let family: RelationsPage.Family
-    let open: (String) -> Void
-    @Environment(\.look) private var L
-
-    private static let H: CGFloat = 100
-    private static let G: CGFloat = 34
-    private static let S: CGFloat = 12
-
-    var body: some View {
-        let n = family.rows.count
-        return GeometryReader { g in content(avail: g.size.width) }
-            .frame(height: 14 + CGFloat(n) * Self.H + CGFloat(max(0, n - 1)) * Self.G)
-    }
-
-    private func content(avail: CGFloat) -> some View {
-        let W = CharNode.width, S = Self.S, H = Self.H, G = Self.G
-        let rows = family.rows
-        let total = max(rows.map { CGFloat($0.count) * W + CGFloat(max(0, $0.count - 1)) * S }.max().map { $0 + 24 } ?? W, avail)
-        let top: CGFloat = 14
-        var at: [String: CGPoint] = [:]
-        for (ri, row) in rows.enumerated() {
-            let w = CGFloat(row.count) * W + CGFloat(max(0, row.count - 1)) * S
-            var x = (total - w) / 2 + W / 2
-            for c in row {
-                at[c.id] = CGPoint(x: x, y: top + CGFloat(ri) * (H + G))
-                x += W + S
-            }
-        }
-        let height = top + CGFloat(rows.count) * H + CGFloat(max(0, rows.count - 1)) * G
-        let avatarY: CGFloat = 23
-        return ScrollView(.horizontal, showsIndicators: false) {
-            ZStack(alignment: .topLeading) {
-                Canvas { ctx, _ in
-                    var path = Path()
-                    // couples
-                    for k in family.spouses {
-                        let ids = k.split(separator: "|").map(String.init)
-                        guard ids.count == 2, let a = at[ids[0]], let b = at[ids[1]], a.y == b.y else { continue }
-                        let lo = min(a.x, b.x), hi = max(a.x, b.x)
-                        path.move(to: CGPoint(x: lo + 25, y: a.y + avatarY)); path.addLine(to: CGPoint(x: hi - 25, y: a.y + avatarY))
-                    }
-                    // children hang from their parents, one bar per set of parents
-                    var byParents: [String: [String]] = [:]
-                    for (child, ps) in family.parents where at[child] != nil {
-                        let known = ps.filter { at[$0] != nil }.sorted()
-                        guard !known.isEmpty else { continue }
-                        byParents[known.joined(separator: "|"), default: []].append(child)
-                    }
-                    for (pk, kids) in byParents {
-                        let ps = pk.split(separator: "|").compactMap { at[String($0)] }
-                        guard let py = ps.first?.y else { continue }
-                        let fromX = ps.map(\.x).reduce(0, +) / CGFloat(ps.count)
-                        // two parents side by side: from their line; one: from under the face
-                        let fromY = ps.count > 1 ? py + avatarY : py + H - 8
-                        let kxs = kids.compactMap { at[$0]?.x }
-                        guard let ky = kids.compactMap({ at[$0]?.y }).min() else { continue }
-                        let barY = ky - G / 2
-                        path.move(to: CGPoint(x: fromX, y: fromY)); path.addLine(to: CGPoint(x: fromX, y: barY))
-                        let lo = (kxs + [fromX]).min() ?? fromX, hi = (kxs + [fromX]).max() ?? fromX
-                        path.move(to: CGPoint(x: lo, y: barY)); path.addLine(to: CGPoint(x: hi, y: barY))
-                        for x in kxs { path.move(to: CGPoint(x: x, y: barY)); path.addLine(to: CGPoint(x: x, y: ky)) }
-                    }
-                    // brothers and sisters with no parents on the map: a bracket over them
-                    for k in family.siblings {
-                        let ids = k.split(separator: "|").map(String.init)
-                        guard ids.count == 2, family.parents[ids[0]] == nil, family.parents[ids[1]] == nil,
-                              let a = at[ids[0]], let b = at[ids[1]], a.y == b.y else { continue }
-                        let y = a.y - 8
-                        path.move(to: CGPoint(x: a.x, y: a.y)); path.addLine(to: CGPoint(x: a.x, y: y))
-                        path.addLine(to: CGPoint(x: b.x, y: y)); path.addLine(to: CGPoint(x: b.x, y: b.y))
-                    }
-                    ctx.stroke(path, with: .color(Color(L.line)), lineWidth: 1.5)
-                }
-                .frame(width: total, height: height)
-                ForEach(rows.flatMap { $0 }, id: \.id) { c in
-                    if let p = at[c.id] {
-                        Button { open(c.id) } label: {
-                            CharNode(c: c, ringed: c.role == "main").frame(width: CharNode.width, height: H, alignment: .top)
-                        }
-                            .buttonStyle(.plain)
-                            .position(x: p.x, y: p.y + H / 2)
-                    }
-                }
-            }
-            .frame(width: total, height: height)
-            .environment(\.layoutDirection, .leftToRight)
-        }
     }
 }

@@ -25,6 +25,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             _ = Library.shared
             SocialStore.shared.start()   // الأصدقاء: syncs by itself once signed in (Wird/Social)
             NovelShelf.boot()            // 2.5: novels' books take their reader's place and their downloads
+            ReadingDoor.open = { DeepLink.handle($0) }   // «كمّل قراءتي» from Siri and the Action button
             if let url = connectionOptions.urlContexts.first?.url { open(url) }
             DebugRoute.run()
         }
@@ -83,6 +84,10 @@ enum DeepLink {
             SocialStore.shared.receiveJoin(url)
             return
         }
+        if url.host == "continue" {
+            carryOn()
+            return
+        }
         if url.host == "session" || q["session"] != nil {
             // the running session; in the reader you are already in it
             if SessionModel.shared.timer != nil {
@@ -95,6 +100,21 @@ enum DeepLink {
         NovelBridge.clearScreen {
             BookLayer.shared.dismissNow()
             route(q)
+        }
+    }
+
+    /// «كمّل قراءتي» (Siri, the Action button, the Control Centre): the last thing he was reading, at his place. With a
+    /// reader open he is there already.
+    private static func carryOn() {
+        if NovelBridge.readerOpen { return }
+        let st = Library.shared.state
+        guard let b = st.books.filter({ $0.status == .reading }).max(by: { st.lastTs($0) < st.lastTs($1) }) else {
+            NovelBridge.clearScreen { Router.shared.select(.library); ToastCenter.shared.show("ما فيه كتاب تقرأه الحين. اختر واحد وابدأ.") }
+            return
+        }
+        NovelBridge.clearScreen {
+            BookLayer.shared.dismissNow()
+            Actions.read(b)
         }
     }
 

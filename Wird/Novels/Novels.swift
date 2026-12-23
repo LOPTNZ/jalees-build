@@ -79,7 +79,8 @@ struct ChapterText {
 
     static func readable(_ paras: [String]) -> [String] {
         var ps = paras
-        if let last = ps.last, last.hasPrefix(EpubStore.notesPrefix) { ps.removeLast() }
+        // (an EPUB's notes, a chapter's pictures: carried as the last paragraph)
+        if let last = ps.last, last.hasPrefix(EpubStore.notesPrefix) || last.hasPrefix(ChapterPictures.prefix) { ps.removeLast() }
         return ps.map { $0.contains(EpubStore.noteMark) ? $0.replacingOccurrences(of: EpubStore.noteMark, with: "") : $0 }
     }
 }
@@ -1091,6 +1092,11 @@ final class Novels: ObservableObject {
         NovelShelf.placeMoved(novel: novel, chapter: chapter)
     }
 
+    /// The chapter before this one, or nil for the first.
+    func chapterBefore(_ ch: ChapterRow) -> Int? {
+        db.query("SELECT id FROM chapters WHERE novel=? AND idx<? ORDER BY idx DESC LIMIT 1", [ch.novel, ch.idx]).first?.int("id")
+    }
+
     /// Where you stopped in a chapter, or nil when you never got past its start.
     func place(in chapter: Int) -> (p: Int, o: Double)? {
         guard let r = db.query("SELECT pos_p, pos_o FROM chapters WHERE id=?", [chapter]).first else { return nil }
@@ -1143,6 +1149,10 @@ enum Sample {
         var paras: [String] = []
         for i in 0..<(base.count * (english ? 6 : 3)) { paras.append(base[(i + ch.idx) % base.count]) }
         if scene && paras.count > 6 { paras.insert("ـــــــــــــــ", at: 2); paras.insert("♦ ♦ ♦", at: 6) }
+        #if targetEnvironment(simulator)
+        // a drawing in the chapter (2.7), an old print anyone may use
+        if scene { paras.append(ChapterPictures.prefix + "[[3,\"https://upload.wikimedia.org/wikipedia/commons/a/a5/Tsunami_by_hokusai_19th_century.jpg\"]]") }
+        #endif
         let titles = ["The Door That Would Not Open", "The Smell of Old Paper", "A Map Without North", "A Guest at Midnight", "The Seventh Shelf"]
         return ChapterText(title: english ? titles[ch.idx % titles.count] : ch.title, paras: paras, removed: 0, breaks: scene ? [1, 4] : [])
     }

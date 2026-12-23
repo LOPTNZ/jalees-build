@@ -214,8 +214,8 @@ struct ItemForm: View {
     @State private var nextCrop: CropRequest?
     @State private var crop: CropRequest?
     @State private var ocrSource: PhotoTarget?
-    /// «حقول أكثر» open (nil: open when one of them is filled)
-    @State private var moreFields: Bool?
+    /// (the fields he turned on or off redraw the form)
+    @ObservedObject private var lib = Library.shared
 
     init(ref: ItemRef) {
         self.ref = ref
@@ -235,8 +235,11 @@ struct ItemForm: View {
                     case .char: character
                     }
                     // tags: the owner's own collections in دفتري (حبكة، فلسفة، للمراجعة…)
-                    JLabel(text: "الوسوم (اختياري)")
-                    TagField(tags: m.tags, typed: $m.tagTyped, suggestions: NotebookStore.shared.ix.tags)
+                    if has("tags") {
+                        JLabel(text: "الوسوم (اختياري)")
+                        TagField(tags: m.tags, typed: $m.tagTyped, suggestions: NotebookStore.shared.ix.tags)
+                    }
+                    MoreFields(kind: m.kind, filled: filled)
                     if !m.err.isEmpty { Text(m.err).font(JFont.body(14)).foregroundStyle(Color(L.danger)) }
                     Button { afterEditing { if m.save() { dismiss() } } } label: { Text("حفظ").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, primary: true))
                     if m.editing {
@@ -330,6 +333,22 @@ struct ItemForm: View {
         }
     }
 
+    /// whether a field stands in the form: he turned it on, or something is written in it
+    private func has(_ id: String) -> Bool { FormFields.on(m.kind, id, lib.state.settings) || filled(id) }
+
+    private func filled(_ id: String) -> Bool {
+        switch id {
+        case "tags": return !m.x.strs("tags").isEmpty || !m.tagTyped.isEmpty
+        case "custom", "rel": return !m.x.objs(id).isEmpty
+        case "loc", "first": return m.editing && m.x.optNum(id) != nil
+        case "fav", "spoiler": return m.x.bool(id)
+        case "speaker": return !m.x.str("speakerId").isEmpty
+        case "lang": return m.editing && m.x.str("lang") != "ar"
+        case "type": return m.editing && !m.x.str("type").isEmpty
+        default: return !m.x.str(id).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
     @ViewBuilder private func location(_ label: String, key: String = "loc", volKey: String = "vol") -> some View {
         if let b = m.book {
             if b.series {
@@ -366,10 +385,12 @@ struct ItemForm: View {
             Text("صوّر الصفحة وحدد الجزء اللي يعجبك، وبعدها اختر: تحفظه صورة أو أستخرج نصه.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
         }
         // your words on it: the same note a highlight has in the reader (one taken from a highlight brings its note)
-        JLabel(text: "ملاحظتك (اختياري)")
-        editor(m.str("note"), quoteFont: false, placeholder: "", height: 60)
-        location(m.book?.unit.name ?? "الصفحة")
-        if let b = m.book {
+        if has("note") {
+            JLabel(text: "ملاحظتك (اختياري)")
+            editor(m.str("note"), quoteFont: false, placeholder: "", height: 60)
+        }
+        if has("loc") { location(m.book?.unit.name ?? "الصفحة") }
+        if let b = m.book, has("speaker") {
             Picker("القائل", selection: m.str("speakerId")) {
                 Text("بدون قائل").tag("")
                 ForEach(b.chars) { c in Text(c.name).tag(c.id) }
@@ -378,8 +399,8 @@ struct ItemForm: View {
             .pickerStyle(.menu)
             if m.x.str("speakerId") == "__o" { JLabel(text: "اسم القائل"); box(m.str("speakerName")) }
         }
-        JSwitchRow(title: "من المفضّلة", on: m.bool("fav"))
-        JSwitchRow(title: "فيه حرق", sub: "يتغطى في دفتري وصفحة الكتاب لين تضغط عليه", on: m.bool("spoiler"))
+        if has("fav") { JSwitchRow(title: "من المفضّلة", on: m.bool("fav")) }
+        if has("spoiler") { JSwitchRow(title: "فيه حرق", sub: "يتغطى في دفتري وصفحة الكتاب لين تضغط عليه", on: m.bool("spoiler")) }
         if m.editing {
             Button {
                 let b = m.bookID, q = m.x.str("id")
@@ -394,51 +415,59 @@ struct ItemForm: View {
     @ViewBuilder private var thought: some View {
         JLabel(text: "الفكرة *")
         editor(m.str("text"), quoteFont: false, placeholder: "")
-        location(m.book?.unit == .page ? "الصفحة التي ألهمتك" : "الفصل الذي ألهمك")
-        JSwitchRow(title: "فيها حرق", sub: "تتغطى في دفتري وصفحة الكتاب لين تضغط عليها", on: m.bool("spoiler"))
-        JSwitchRow(title: "أضف النص اللي ألهمك (اختياري)", on: $m.showPassage)
-        if m.showPassage { JLabel(text: "النص"); editor(m.str("passage"), quoteFont: true, placeholder: "") }
+        if has("loc") { location(m.book?.unit == .page ? "الصفحة التي ألهمتك" : "الفصل الذي ألهمك") }
+        if has("spoiler") { JSwitchRow(title: "فيها حرق", sub: "تتغطى في دفتري وصفحة الكتاب لين تضغط عليها", on: m.bool("spoiler")) }
+        if has("passage") {
+            JSwitchRow(title: "أضف النص اللي ألهمك (اختياري)", on: $m.showPassage)
+            if m.showPassage { JLabel(text: "النص"); editor(m.str("passage"), quoteFont: true, placeholder: "") }
+        }
     }
 
     /// «معلومة» (2.6.2): what kind it is, the information in his words, the text it came from
     @ViewBuilder private var info: some View {
-        JLabel(text: "نوعها")
-        Flow(spacing: 8) {
-            ForEach(InfoType.allCases) { t in
-                let on = (InfoType(rawValue: m.x.str("type")) ?? .general) == t
-                Button { m.x.set("type", t.rawValue); Haptics.play("sel") } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(Color(hex: MarkColor(rawValue: InfoType.color(t.rawValue))?.hex ?? "#a7a7a7")).frame(width: 9, height: 9)
-                        Text(t.name).font(JFont.body(14, on ? .semibold : .regular))
+        if has("type") {
+            JLabel(text: "نوعها")
+            Flow(spacing: 8) {
+                ForEach(InfoType.allCases) { t in
+                    let on = (InfoType(rawValue: m.x.str("type")) ?? .general) == t
+                    Button { m.x.set("type", t.rawValue); Haptics.play("sel") } label: {
+                        HStack(spacing: 6) {
+                            Circle().fill(Color(hex: MarkColor(rawValue: InfoType.color(t.rawValue))?.hex ?? "#a7a7a7")).frame(width: 9, height: 9)
+                            Text(t.name).font(JFont.body(14, on ? .semibold : .regular))
+                        }
+                        .foregroundStyle(Color(on ? L.onPrimary : L.ink))
+                        .padding(.horizontal, 12).frame(height: 36)
+                        .background(Capsule().fill(Color(on ? L.primary : L.surface)))
+                        .overlay(Capsule().strokeBorder(Color(on ? L.primary : L.line), lineWidth: 1))
                     }
-                    .foregroundStyle(Color(on ? L.onPrimary : L.ink))
-                    .padding(.horizontal, 12).frame(height: 36)
-                    .background(Capsule().fill(Color(on ? L.primary : L.surface)))
-                    .overlay(Capsule().strokeBorder(Color(on ? L.primary : L.line), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
             }
+        }
         }
         JLabel(text: "المعلومة *")
         editor(m.str("text"), quoteFont: false, placeholder: "", height: 90)
-        JLabel(text: "النص من الكتاب (اختياري)")
-        editor(m.str("passage"), quoteFont: true, placeholder: "", height: 70)
-        location(m.book?.unit.name ?? "الصفحة")
+        if has("passage") {
+            JLabel(text: "النص من الكتاب (اختياري)")
+            editor(m.str("passage"), quoteFont: true, placeholder: "", height: 70)
+        }
+        if has("loc") { location(m.book?.unit.name ?? "الصفحة") }
     }
 
     @ViewBuilder private var word: some View {
         JLabel(text: "الكلمة *")
         box(m.str("word"))
-        HStack {
-            Text("لغة الكلمة").font(JFont.body(15))
-            Spacer()
-            Picker("لغة الكلمة", selection: m.str("lang")) { ForEach(Words.langs, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.menu)
+        if has("lang") {
+            HStack {
+                Text("لغة الكلمة").font(JFont.body(15))
+                Spacer()
+                Picker("لغة الكلمة", selection: m.str("lang")) { ForEach(Words.langs, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.menu)
+            }
         }
         if m.x.str("lang") != "ar" { JLabel(text: "الترجمة"); box(m.str("tr")) }
-        JLabel(text: "المعنى"); editor(m.str("meaning"), quoteFont: false, placeholder: "", height: 70)
-        JLabel(text: "جملة من الكتاب (اختياري)"); editor(m.str("ex"), quoteFont: true, placeholder: "", height: 70)
-        location(m.book?.unit.name ?? "الصفحة")
+        if has("meaning") { JLabel(text: "المعنى"); editor(m.str("meaning"), quoteFont: false, placeholder: "", height: 70) }
+        if has("ex") { JLabel(text: "جملة من الكتاب (اختياري)"); editor(m.str("ex"), quoteFont: true, placeholder: "", height: 70) }
+        if has("loc") { location(m.book?.unit.name ?? "الصفحة") }
     }
 
     @ViewBuilder private var character: some View {
@@ -456,7 +485,7 @@ struct ItemForm: View {
             .accessibilityLabel(m.x.optStr("photo") == nil ? "أضف صورة" : "غيّر الصورة")
             VStack(alignment: .leading, spacing: 6) {
                 JLabel(text: "الاسم *"); box(m.str("name"))
-                JLabel(text: "اللقب"); box(m.str("alias"), placeholder: "اسمه الثاني أو لقبه")
+                if has("alias") { JLabel(text: "اللقب"); box(m.str("alias"), placeholder: "اسمه الثاني أو لقبه") }
             }
         }
         if let p = m.x.optStr("photo"), let i = Library.shared.image(p) {
@@ -465,54 +494,32 @@ struct ItemForm: View {
                 Button("إزالة الصورة") { m.clearPicture() }.buttonStyle(JButtonStyle(look: L, small: true)).foregroundStyle(Color(L.danger))
             }
         }
-        JSeg(options: [("main", "رئيسية"), ("secondary", "ثانوية"), ("", "غير محدد")], value: m.str("role"))
-        JSeg(options: [("m", "ذكر"), ("f", "أنثى"), ("", "غير محدد")], value: m.str("gender"))
-        location("أول ظهور (" + (m.book?.unit.name ?? "الفصل") + ")", key: "first", volKey: "firstVol")
-        if let b = m.book, b.isNovel, let n = b.novel {
-            FirstMentionFinder(novel: n.novelID, names: [m.x.str("name"), m.x.str("alias")]) { m.x.set("first", optional: Double($0)) }
+        if has("role") { JSeg(options: [("main", "رئيسية"), ("secondary", "ثانوية"), ("", "غير محدد")], value: m.str("role")) }
+        if has("importance") { JLabel(text: "الأهمية"); box(m.str("importance"), placeholder: "البطل، الخصم، شخصية جانبية…") }
+        if has("gender") { JSeg(options: [("m", "ذكر"), ("f", "أنثى"), ("", "غير محدد")], value: m.str("gender")) }
+        if has("age") { JLabel(text: "العمر"); box(m.str("age")) }
+        if has("first") {
+            location("أول ظهور (" + (m.book?.unit.name ?? "الفصل") + ")", key: "first", volKey: "firstVol")
+            if let b = m.book, b.isNovel, let n = b.novel {
+                FirstMentionFinder(novel: n.novelID, names: [m.x.str("name"), m.x.str("alias")]) { m.x.set("first", optional: Double($0)) }
+            }
         }
         // where it belongs (his note, 2.6.2: «الانتماء أو المنظمة، ودور الشخصية أو رتبتها في المكان اللي ينتمي له»)
-        Text("الانتماء").font(JFont.display(17, .semibold))
-        JLabel(text: "الانتماء أو المنظمة"); box(m.str("org"), placeholder: "طائفة، عشيرة، مدرسة، دولة…")
-        JLabel(text: "دوره أو رتبته فيها"); box(m.str("orgRole"), placeholder: "شيخ، تلميذ، قائد…")
-        Text("الوصف").font(JFont.display(17, .semibold))
-        editor(m.str("desc"), quoteFont: false, placeholder: "", height: 70)
-        custom
-        relations
-        moreSection
-        Text("كل الحقول اختيارية ما عدا الاسم، والفاضي ما يطلع في صفحتها.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
-    }
-
-    /// The fields he rarely fills, folded until he wants them (his note: «خليها مطوية… إلا لو ابي اعبيها»)
-    private static let moreKeys = ["age", "importance", "appearance", "traits", "flaws", "death"]
-
-    @ViewBuilder private var moreSection: some View {
-        let filled = Self.moreKeys.filter { !m.x.str($0).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let open = moreFields ?? !filled.isEmpty
-        Button { withAnimation(.easeOut(duration: 0.2)) { moreFields = !open } } label: {
-            HStack(spacing: 8) {
-                Text("حقول أكثر").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
-                if !open {
-                    Text("العمر، مكانته، الشكل، الصفات، العيوب، الموت").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(L.ink2))
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("char-more")
-        if open {
-            JLabel(text: "العمر"); box(m.str("age"))
-            JLabel(text: "مكانته في القصة"); box(m.str("importance"), placeholder: "البطل، الخصم، شخصية جانبية…")
-            JLabel(text: "الشكل"); editor(m.str("appearance"), quoteFont: false, placeholder: "", height: 60)
-            JLabel(text: "الصفات"); editor(m.str("traits"), quoteFont: false, placeholder: "", height: 60)
-            JLabel(text: "العيوب"); editor(m.str("flaws"), quoteFont: false, placeholder: "", height: 60)
+        if has("org") { JLabel(text: "الانتماء أو المنظمة"); box(m.str("org"), placeholder: "طائفة، عشيرة، مدرسة، دولة…") }
+        if has("orgRole") { JLabel(text: "دوره أو رتبته فيها"); box(m.str("orgRole"), placeholder: "شيخ، تلميذ، قائد…") }
+        if has("desc") { JLabel(text: "الوصف"); editor(m.str("desc"), quoteFont: false, placeholder: "", height: 70) }
+        if has("appearance") { JLabel(text: "الشكل"); editor(m.str("appearance"), quoteFont: false, placeholder: "", height: 60) }
+        if has("traits") { JLabel(text: "الصفات"); editor(m.str("traits"), quoteFont: false, placeholder: "", height: 60) }
+        if has("flaws") { JLabel(text: "العيوب"); editor(m.str("flaws"), quoteFont: false, placeholder: "", height: 60) }
+        if has("death") {
             JLabel(text: "الموت"); box(m.str("death"), placeholder: "متى وكيف، إن وُجد")
             if Library.shared.state.settings.raw.bool("spoilers", true) {
                 Text("الموت يظهر مغطّى حتى تضغط عليه، عشان ما تنحرق عليك الأحداث.").font(JFont.body(12)).foregroundStyle(Color(L.ink2))
             }
         }
+        if has("custom") { custom }
+        if has("rel") { relations }
+        Text("كل الحقول اختيارية ما عدا الاسم، والفاضي ما يطلع في صفحتها.").font(JFont.body(12.5)).foregroundStyle(Color(L.ink2))
     }
 
     // MARK: relations, each of a kind (2.6.2)

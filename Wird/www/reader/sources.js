@@ -17,17 +17,40 @@
 
   /* a line the site draws between scenes, among the paragraphs until splitLines takes it out */
   var LINE = '\uE0A0';
+  /* a picture the translator put in the text (2.7, his answer: «أظهرها»), among the paragraphs until splitLines takes it out.
+     The pictures travel as the chapter's last paragraph, «\uFFFCpics:[[i, address], …]» (before which paragraph each stands),
+     as an EPUB's notes do: no other paragraph's number moves, so highlights and places stay where they are. */
+  var PIC = '\uE0A1', PICS = '\uFFFCpics:';
+  /* what is a drawing of the story, and what is the site's: its logo, a button, an advertisement, a tracker */
+  function picture(el, url) {
+    var s = '';
+    ['data-src', 'data-lazy-src', 'data-original', 'data-orig-file', 'src'].some(function (a) { var v = (el.getAttribute(a) || '').trim(); if (v && !/^data:/.test(v)) { s = v; return true; } return false; });
+    s = abs(s, url || (el.ownerDocument && el.ownerDocument.baseURI) || undefined);
+    if (!/^https?:\/\//.test(s) || /\.(svg|gif)([?#]|$)/i.test(s)) return '';
+    var w = parseInt(el.getAttribute('width'), 10), h = parseInt(el.getAttribute('height'), 10);
+    if ((w && w < 120) || (h && h < 120)) return '';
+    if (w && h && w / h > 3.4) return '';                       /* a banner */
+    var says = [s.replace(/^https?:\/\/[^/]+/, ''), el.getAttribute('class'), el.getAttribute('alt'), el.getAttribute('id')].join(' ');
+    if (/logo|avatar|emoji|smil(e|ies)|banner|advert|[\/_-]ads?[\/_.-]|discord|paypal|patreon|ko-?fi|donat|button|icon|sprite|pixel|loading|placeholder|gravatar|sponsor|telegram|qr-?code/i.test(says)) return '';
+    /* in a link that leads somewhere else than to a picture: an advertisement */
+    var a = el.closest('a[href]');
+    if (a && !/\.(jpe?g|png|webp|avif|bmp)([?#]|$)/i.test(a.getAttribute('href') || '') && abs(a.getAttribute('href'), url) !== s) return '';
+    return s;
+  }
   /* The lines out of the text: {paras (text only), breaks: [i: a line is drawn before paras[i]]}. A line is never a
      paragraph of its own, so the places kept by paragraph number (highlights, bookmarks, where you stopped) stay the
      same whether a copy of the chapter knows its lines or not (2.7; in 2.6.3 a line was a paragraph and moved them). */
   function splitLines(list) {
     var paras = [], breaks = [];
+    var pics = [];
     (list || []).forEach(function (t) {
+      if (typeof t === 'string' && t.charAt(0) === PIC) { if (!pics.some(function (p) { return p[1] === t.slice(1); })) pics.push([paras.length, t.slice(1)]); return; }
       if (t !== LINE) paras.push(t);
       else if (paras.length && breaks[breaks.length - 1] !== paras.length) breaks.push(paras.length);
     });
     /* a line after the last paragraph separates it from nothing */
     if (breaks[breaks.length - 1] === paras.length) breaks.pop();
+    if (pics.length && paras.length) paras.push(PICS + JSON.stringify(pics.slice(0, 40)));
     return { paras: paras, breaks: breaks };
   }
   function withBreaks(r) {
@@ -39,7 +62,7 @@
 
   /* Paragraphs of a content block, in reading order, skipping what the site hides or injects. */
   function paragraphs(box, skipSel) {
-    var out = [], seen = box.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div, hr');
+    var out = [], seen = box.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, div, hr, img');
     for (var i = 0; i < seen.length; i++) {
       var el = seen[i];
       if (skipSel && el.closest(skipSel)) continue;
@@ -49,6 +72,7 @@
         if (out.length && out[out.length - 1] !== LINE) out.push(LINE);
         continue;
       }
+      if (el.tagName === 'IMG') { if (!el.closest(NOT_TEXT) && !el.closest('[hidden], [aria-hidden="true"]')) { var pic = picture(el); if (pic) out.push(PIC + pic); } continue; }
       if (el.querySelector('p, div, li, blockquote, h1, h2, h3, h4')) continue;          /* only leaf blocks */
       if (el.closest('script, style, noscript, iframe, ins, form, button, nav')) continue;
       var st = (el.getAttribute('style') || '').replace(/\s+/g, '').toLowerCase();
@@ -59,7 +83,7 @@
     }
     /* a page that keeps its text some other way (<pre> blocks, bare lines between <br>s, tables) gave only a part of it,
        or its title alone (سجلات قاتل الملك): then every block and line is read in order instead */
-    var got = 0; out.forEach(function (t) { got += t.length; });
+    var got = 0; out.forEach(function (t) { if (t.charAt(0) !== PIC) got += t.length; });
     if (got < shownLength(box, skipSel) * 0.8) { var all = everyLine(box, skipSel); if (all.length) return all; }
     return out;
   }
@@ -94,6 +118,7 @@
         if (c.nodeType !== 1 || leftOut(c, skipSel)) continue;
         if (c.tagName === 'BR') { flush(); continue; }
         if (isLine(c)) { flush(); if (out.length && out[out.length - 1] !== LINE) out.push(LINE); continue; }
+        if (c.tagName === 'IMG') { var pic = picture(c); if (pic) { flush(); out.push(PIC + pic); } continue; }
         var b = BLOCK.test(c.tagName);
         if (b) flush();
         walk(c, pre || c.tagName === 'PRE');
@@ -213,8 +238,10 @@
       var head = box.querySelector(':scope > blockquote'), title = head ? txt(head) : '';
       if (title.length > 160) title = '';
       var ps = paragraphs(box, title ? 'blockquote' : null);
-      if (!title && ps.length && /^(الفصل|فصل|chapter)\s*[\d٠-٩]/i.test(ps[0]) && ps[0].length < 160) title = ps.shift();
-      if (title && ps.length && ps[0] === title) ps.shift();
+      /* (a picture above the title stays, above the text) */
+      var top = 0; while (top < ps.length && ps[top].charAt(0) === PIC) top++;
+      if (!title && top < ps.length && /^(الفصل|فصل|chapter)\s*[\d٠-٩]/i.test(ps[top]) && ps[top].length < 160) title = ps.splice(top, 1)[0];
+      if (title && top < ps.length && ps[top] === title) ps.splice(top, 1);
       var c = tidy(ps, this.clean, 6);
       var nx = doc.querySelector('a[rel="next"][href]'), pv = doc.querySelector('a[rel="prev"][href]');
       return { title: title, paras: c.paras, removed: c.removed, next: nx ? abs(nx.getAttribute('href'), url) : '', prev: pv ? abs(pv.getAttribute('href'), url) : '' };

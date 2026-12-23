@@ -57,7 +57,7 @@ enum GeminiVoice {
             entries = a
         }
     }
-    static var hasKey: Bool { !entries.isEmpty }
+    static var hasKey: Bool { FakeGemini.on || !entries.isEmpty }
     /// set when Google said no to every key; cleared when the keys change
     static var badKey = false
     /// keys Google said no to (until the keys change or the app starts again)
@@ -76,7 +76,7 @@ enum GeminiVoice {
 
     static func removeKey(_ id: String) {
         entries = entries.filter { $0.id != id }
-        for m in models + textModels {
+        for m in Set(models + textModels + writers) {
             DB.shared.set("tts.out.\(id).\(m)", nil)
             DB.shared.set("tts.outat.\(id).\(m)", nil)
         }
@@ -156,7 +156,10 @@ enum GeminiVoice {
     static let models = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview",
                          "gemini-2.5-pro-preview-tts", "gemini-2.5-flash-preview-tts"]
     /// The text models that write the diacritics in.
-    static let textModels = ["gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+    static let textModels = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+    /// The text models that translate and proofread, the best first; each free with a key, with a daily allowance of its own
+    /// (the server's list is the same: server/translate.js).
+    static let writers = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
     enum Failure: LocalizedError {
         case noKey, badKey, exhausted, offline, failed(String)
@@ -341,6 +344,43 @@ enum GeminiVoice {
         throw Failure.exhausted
     }
 
+    /// One question of the translation, answered in JSON (Translator): the best model on every key, then the next model. A
+    /// minute's rest is waited for; a day's is not.
+    static func write(system: String, user: String, schema: [String: Any], temperature: Double, deep: Bool) async throws -> String {
+        if FakeGemini.on { return await FakeGemini.answer(user) }
+        guard hasKey, !badKey else { throw Failure.noKey }
+        var waited = 0.0, failed = 0
+        while true {
+            try Task.checkCancellation()
+            var restUntil: Date?
+            let list = entries
+            for m in writers {
+                for e in list where usable(e.id, m) {
+                    let rk = e.id + "|" + m
+                    if let r = resting[rk], r > Date() { restUntil = min(restUntil ?? r, r); continue }
+                    switch await Speech.write(model: m, system: system, user: user, schema: schema, temperature: temperature, deep: deep, key: e.key) {
+                    case .text(let s): return s
+                    case .no(.daily): markOut(e.id, m, until: nextReset())
+                    case .no(.unsupported): for x in list { markOut(x.id, m, until: nextReset()) }
+                    case .no(.minute(let s)):
+                        let r = Date().addingTimeInterval(min(90, max(5, s)))
+                        resting[rk] = r
+                        restUntil = min(restUntil ?? r, r)
+                    case .no(.badKey):
+                        badKeys.insert(e.id)
+                        if list.allSatisfy({ badKeys.contains($0.id) }) { badKey = true; throw Failure.badKey }
+                    case .no(.offline): throw Failure.offline
+                    case .no: failed += 1; if failed > 6 { throw Failure.failed("Gemini ما ردّ زين، جرّب بعد شوي") }
+                    }
+                }
+            }
+            guard let r = restUntil, waited < 180 else { throw Failure.exhausted }
+            let wait = max(1, r.timeIntervalSinceNow)
+            waited += wait
+            try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
+    }
+
     /// For the settings: a short line read aloud with the chosen voice, to try the key and the voice.
     static func sample() async throws -> URL {
         try await audio("أهلًا بك في جليس. هذا صوتي وأنا أقرأ لك الرواية.")
@@ -451,6 +491,32 @@ enum Speech {
             default: return .failed("http \(c)")
             }
         case .offline: return .offline
+        }
+    }
+
+    enum Written { case text(String), no(Answer) }
+
+    /// A question with its instructions apart, answered as JSON of a shape.
+    static func write(model: String, system: String, user: String, schema: [String: Any], temperature: Double, deep: Bool, key: String) async -> Written {
+        // the newer models choose how long to think; the older ones how freely they write
+        let thinks = model.range(of: #"helium|hydrogen|gemini-3\.[5-9]"#, options: .regularExpression) != nil
+        var cfg: [String: Any] = ["responseMimeType": "application/json", "responseSchema": schema]
+        if thinks { cfg["thinkingConfig"] = ["thinkingLevel": deep ? "HIGH" : "LOW"] } else { cfg["temperature"] = temperature }
+        func body(_ user: String, _ cfg: [String: Any]) -> [String: Any] {
+            ["systemInstruction": ["parts": [["text": system]]], "contents": [["role": "user", "parts": [["text": user]]]], "generationConfig": cfg]
+        }
+        let url = base + "models/\(model):generateContent"
+        var r = await post(url, body(user, cfg), key: key, timeout: 300)
+        if case .status(400, let raw) = r, !isBadKey(raw) {
+            // a model that takes no schema: the shape in words
+            r = await post(url, body(user + "\n\nأعد JSON فقط: كائن فيه items قائمة عناصرها {\"i\": رقم, \"t\": نص}، وفيه title وterms وnote إن طُلبت.", ["responseMimeType": "application/json"]), key: key, timeout: 300)
+        }
+        switch r {
+        case .ok(let json):
+            let parts = (((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]]) ?? []
+            return .text(parts.filter { ($0["thought"] as? Bool) != true }.compactMap { $0["text"] as? String }.joined())
+        case .status(let c, let raw): return .no(classify(c, raw))
+        case .offline: return .no(.offline)
         }
     }
 

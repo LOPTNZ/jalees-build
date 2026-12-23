@@ -2,7 +2,7 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-// «الأصدقاء»: the screens. They live as the third part of «إنجازاتي» (ProgressTab: الأهداف · الإحصائيات · الأصدقاء),
+// «الأصدقاء»: the screens. They live as the third part of «المجتمع» (ProgressTab: الأهداف · الإحصائيات · الأصدقاء),
 // so a profile and a friends' feed sit with the reader's own numbers. Sheets open from there; a book's page has one
 // switch (SocialBookRow) to keep a book from friends. Everything else happens by itself (SocialStore).
 
@@ -32,18 +32,11 @@ private enum SocialSheet: Identifiable {
 }
 
 /// Runs a call from a button: its error message goes to the toast. True when it worked.
-@MainActor private func socialTry(_ f: () async throws -> Void) async -> Bool {
+@MainActor func socialTry(_ f: () async throws -> Void) async -> Bool {
     do { try await f(); return true }
     catch let e as SocialError { ToastCenter.shared.show(e.message) }
     catch { ToastCenter.shared.show("تعذّر الطلب.") }
     return false
-}
-
-private func ago(_ ms: Double) -> String {
-    let f = RelativeDateTimeFormatter()
-    f.locale = Locale(identifier: Lang.english ? "en" : "ar-u-nu-latn")
-    f.unitsStyle = .short
-    return f.localizedString(for: Millis.date(ms), relativeTo: Date())
 }
 
 private func hueOf(_ s: String) -> Double {
@@ -77,28 +70,43 @@ struct SocialAvatar: View {
 }
 
 /// A book drawn from its title when a friend's cover isn't known (covers are never uploaded).
-private struct SocialCover: View {
+struct SocialCover: View {
     let book: SocialBookRef
     var width: CGFloat = 56
     var body: some View {
-        let h = book.hue.map { $0 / 360 } ?? hueOf(book.title)
-        ZStack {
-            LinearGradient(colors: [Color(hue: h, saturation: 0.45, brightness: 0.6), Color(hue: h, saturation: 0.5, brightness: 0.4)], startPoint: .top, endPoint: .bottom)
-            Text(book.title).font(JFont.display(width * 0.2, .semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
-                .lineLimit(4).minimumScaleFactor(0.6).padding(5)
+        Group {
+            // the viewer's own copy lends its cover; then a novel's, from its site; then the drawn one
+            if let mine = Library.shared.state.books.first(where: { $0.cover != nil && Words.norm($0.title) == Words.norm(book.title) }), let img = Library.shared.image(mine.cover) {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else if !book.cover.isEmpty {
+                RemoteImage(url: book.cover) { drawn }
+            } else { drawn }
         }
         .frame(width: width, height: width * 1.5)
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .accessibilityHidden(true)
     }
+
+    private var drawn: some View {
+        let h = book.hue.map { $0 / 360 } ?? hueOf(book.title)
+        return ZStack {
+            LinearGradient(colors: [Color(hue: h, saturation: 0.45, brightness: 0.6), Color(hue: h, saturation: 0.5, brightness: 0.4)], startPoint: .top, endPoint: .bottom)
+            Text(book.title).font(JFont.display(width * 0.2, .semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                .lineLimit(4).minimumScaleFactor(0.6).padding(5)
+        }
+    }
 }
 
-private struct SocialField: View {
+struct SocialField: View {
     let label: String
     @Binding var text: String
     var secure = false
     var placeholder = ""
     var latin = false
+    /// what Return does: nil is "done"
+    var next: (() -> Void)? = nil
+    var focus: FocusState<Int?>.Binding? = nil
+    var id = 0
     @Environment(\.look) private var L
 
     var body: some View {
@@ -111,10 +119,21 @@ private struct SocialField: View {
             .textInputAutocapitalization(latin ? .never : .sentences)
             .autocorrectionDisabled(latin)
             .keyboardType(latin ? .asciiCapable : .default)
+            .modifier(FocusedField(focus: focus, id: id))
+            .submitLabel(next == nil ? .done : .next)
+            .onSubmit { next?() }
             .font(JFont.body(16)).foregroundStyle(Color(L.ink))
             .padding(.horizontal, 12).frame(minHeight: 46)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.surface2)))
         }
+    }
+}
+
+private struct FocusedField: ViewModifier {
+    let focus: FocusState<Int?>.Binding?
+    let id: Int
+    func body(content: Content) -> some View {
+        if let f = focus { content.focused(f, equals: id) } else { content }
     }
 }
 
@@ -124,7 +143,7 @@ private struct StarsText: View {
     var body: some View { Text(Words.stars(r)).font(JFont.body(14)).foregroundStyle(Color(L.star)) }
 }
 
-// MARK: - the page inside «إنجازاتي»
+// MARK: - the page inside «المجتمع»
 
 struct FriendsHome: View {
     @ObservedObject private var S = SocialStore.shared
@@ -177,6 +196,8 @@ struct FriendsHome: View {
                 Text("في الانتظار للإرسال: \(S.pending). يُرسل وحده عند توفر الاتصال.").font(JFont.body(13)).foregroundStyle(Color(L.ink2))
             }
             if !S.incoming.isEmpty { requests }
+            RecsRow()
+            FriendsNow { sheet = .profile($0) }
             JSeg(options: [("feed", "النشاط"), ("friends", "الأصدقاء")], value: $part)
             if part == "feed" { feed } else { friendsList }
         }
@@ -202,9 +223,9 @@ struct FriendsHome: View {
             }
             HStack(spacing: 10) {
                 Button { sheet = .edit } label: { Label("تعديل ملفي", systemImage: "pencil").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
-                Button { sheet = .profile(u.username) } label: { Label("صفحتي كما يراها أصدقائي", systemImage: "eye").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
+                Button { sheet = .quote } label: { Label("شارك اقتباسًا", systemImage: "quote.opening").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
             }
-            Button { sheet = .quote } label: { Label("شارك اقتباسًا مع أصدقائك", systemImage: "quote.opening").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
+            Button { sheet = .profile(u.username) } label: { Label("صفحتي كما يراها أصدقائي", systemImage: "eye").frame(maxWidth: .infinity) }.buttonStyle(JButtonStyle(look: L, small: true))
         }
     }
 
@@ -261,7 +282,7 @@ struct FriendsHome: View {
         } else {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(S.feed) { it in
-                    FeedRow(item: it) { sheet = .profile(it.user.username) }
+                    FeedRow(item: it, like: { S.like(it) }) { sheet = .profile(it.user.username) }
                         .onAppear { if it.id == S.feed.last?.id { Task { await S.loadMoreFeed() } } }
                 }
             }
@@ -307,16 +328,18 @@ struct FriendsHome: View {
 
 private struct FeedRow: View {
     let item: SocialFeedItem
+    var like: (() -> Void)? = nil
     let open: () -> Void
     @Environment(\.look) private var L
 
-    private var verb: String {
+    /// what happened, without a verb: a name does not say «بدأ» or «بدأت»
+    private var what: String {
         switch item.type {
-        case "started": return "بدأ قراءة"
-        case "finished": return "أنهى"
-        case "rated": return "قيّم"
-        case "reviewed": return "كتب مراجعة عن"
-        default: return "شارك اقتباسًا من"
+        case "started": return "بداية"
+        case "finished": return "ختام"
+        case "rated": return "تقييم"
+        case "reviewed": return "مراجعة"
+        default: return "اقتباس من"
         }
     }
 
@@ -324,20 +347,47 @@ private struct FeedRow: View {
         HStack(alignment: .top, spacing: 12) {
             Button(action: open) { SocialAvatar(user: item.user, size: 42) }.buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 5) {
-                (Text(item.mine ? "أنت" : item.user.name).font(JFont.body(15, .semibold)) + Text(" " + verb + " ").font(JFont.body(15)) + Text("«" + item.book.title + "»").font(JFont.body(15, .semibold)))
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(item.mine ? "أنت".tr : item.user.name).font(JFont.body(15, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1)
+                    Text(Words.ago(item.at)).font(JFont.body(12)).foregroundStyle(Color(L.ink2))
+                }
+                (Text(what.tr + " ").font(JFont.body(14.5)) + Text(verbatim: "«" + item.book.title + "»").font(JFont.body(14.5, .medium)))
                     .foregroundStyle(Color(L.ink)).fixedSize(horizontal: false, vertical: true)
                 if item.rating > 0 && item.type != "quote" { StarsText(r: item.rating) }
                 if !item.text.isEmpty {
                     Text(item.text).font(item.type == "quote" ? JFont.quote(16) : JFont.body(15)).foregroundStyle(Color(L.ink)).lineSpacing(4)
                         .spoiler(item.spoiler)
                 }
-                Text(ago(item.at)).font(JFont.body(12)).foregroundStyle(Color(L.ink2))
+                heart
             }
             Spacer(minLength: 0)
             SocialCover(book: item.book, width: 40)
         }
         .padding(.vertical, 12)
         .overlay(alignment: .bottom) { Rectangle().fill(Color(L.line)).frame(height: 1) }
+    }
+
+    /// friends' lines take a heart; his own say who gave one
+    @ViewBuilder private var heart: some View {
+        if item.mine {
+            if item.likes > 0 {
+                Label { Text(verbatim: item.likers.joined(separator: "، ")).lineLimit(1) } icon: { Image(systemName: "heart.fill") }
+                    .font(JFont.body(12.5)).foregroundStyle(Color(L.ink2)).padding(.top, 2)
+            }
+        } else if like != nil {
+            Button { like?(); Haptics.play("sel") } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: item.liked ? "heart.fill" : "heart").font(.system(size: 15, weight: .medium)).scaleEffect(item.liked ? 1.1 : 1)
+                    if item.likes > 0 { Text(verbatim: "\(item.likes)").font(JFont.body(12.5, .medium)).monospacedDigit() }
+                }
+                .foregroundStyle(Color(item.liked ? L.danger : L.ink2))
+                .frame(minWidth: 36, minHeight: 32, alignment: .leading)
+                .contentShape(Rectangle())
+                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: item.liked)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.liked ? "شيل إعجابك" : "أعجبني")
+        }
     }
 }
 
@@ -355,6 +405,7 @@ private struct SocialSignIn: View {
     @State private var ownerCode = ""
     @State private var busy = false
     @State private var error = ""
+    @FocusState private var at: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -377,11 +428,11 @@ private struct SocialSignIn: View {
             JSeg(options: [("in", "دخول"), ("up", "حساب جديد")], value: $mode)
             // while an invite waits, the server is the invite's (shown above, with its clear button), not editable
             if S.waitingInvite.isEmpty && (SocialServer.defaultURL.isEmpty || server.isEmpty) {
-                SocialField(label: "عنوان سيرفر الأصدقاء", text: $server, placeholder: "https://jalees.example.com", latin: true)
+                SocialField(label: "عنوان سيرفر الأصدقاء", text: $server, placeholder: "https://jalees.example.com", latin: true, next: { at = 2 }, focus: $at, id: 1)
             }
-            SocialField(label: "اسم المستخدم", text: $username, placeholder: "abdullah", latin: true)
-            if mode == "up" { SocialField(label: "الاسم الظاهر", text: $name, placeholder: "عبدالله") }
-            SocialField(label: "كلمة السر", text: $password, secure: true, latin: true)
+            SocialField(label: "اسم المستخدم", text: $username, placeholder: "abdullah", latin: true, next: { at = mode == "up" ? 3 : 4 }, focus: $at, id: 2)
+            if mode == "up" { SocialField(label: "الاسم الظاهر", text: $name, placeholder: "عبدالله", next: { at = 4 }, focus: $at, id: 3) }
+            SocialField(label: "كلمة السر", text: $password, secure: true, latin: true, next: { at = nil; if !username.isEmpty && !password.isEmpty && !busy { Task { await go() } } }, focus: $at, id: 4)
             if mode == "up" && invite.isEmpty { SocialField(label: "رمز الدعوة (إن كان عندك)", text: $invite, latin: true) }
             if mode == "up" && invite.isEmpty { SocialField(label: "رمز المالك (لأول حساب على السيرفر فقط)", text: $ownerCode, secure: true, latin: true) }
             if !error.isEmpty { Text(error).font(JFont.body(14)).foregroundStyle(Color(L.danger)) }
@@ -453,7 +504,7 @@ private struct FriendProfileSheet: View {
         if !p.visible {
             Text("صفحة القراءة تظهر لأصدقاء هذا الحساب فقط.").font(JFont.body(15)).foregroundStyle(Color(L.ink2))
         } else if p.hidden {
-            Text("أوقف قراءته عن الأصدقاء.").font(JFont.body(15)).foregroundStyle(Color(L.ink2))
+            Text("القراءة مخفية عن الأصدقاء.").font(JFont.body(15)).foregroundStyle(Color(L.ink2))
         } else {
             reading(p)
         }
@@ -489,8 +540,8 @@ private struct FriendProfileSheet: View {
             }
         }
         if !p.favs.isEmpty { shelf("المفضّلة", p.favs) }
-        if !p.reading.isEmpty { shelf("يقرأ الآن", p.reading) }
-        if !p.finished.isEmpty { shelf("أنهاها", p.finished) }
+        if !p.reading.isEmpty { shelf("القراءة الحالية", p.reading) }
+        if !p.finished.isEmpty { shelf("كتب منتهية", p.finished) }
         if p.ratings.contains(where: { $0 > 0 }) { histogram(p.ratings) }
         if !p.reviews.isEmpty {
             Text("المراجعات").font(JFont.display(18, .semibold)).foregroundStyle(Color(L.ink))
@@ -671,6 +722,12 @@ private struct SocialSettingsSheet: View {
             SettingsNote("السيرفر: " + S.server)
             JSwitchRow(title: "شارك قراءتي", sub: "إن أوقفتها لا يُرسل شيء، ولا يرى أصدقاؤك قراءتك.",
                        on: Binding(get: { S.shareReading }, set: { S.setShare($0) }))
+            if S.shareReading {
+                JLabel(text: "وش يشوفون")
+                ForEach(SocialParts.all, id: \.0) { k, title, sub in
+                    JSwitchRow(title: title, sub: sub, on: Binding(get: { S.me?.vis[k] ?? true }, set: { S.setVis(k, $0) }))
+                }
+            }
             JSwitchRow(title: "أرقامي (كتب السنة والسلسلة والدقائق)", on: Binding(get: { S.me?.shareStats ?? true }, set: { S.setShareStats($0) }))
             JSwitchRow(title: "قوائمي", sub: "قوائم المكتبة بدون الكتب الخاصة.", on: Binding(get: { S.shareLists }, set: { S.setShareLists($0) }))
             SettingsNote("كتاب واحد تخفيه من صفحته: «إخفاء عن الأصدقاء». لا يُرسل منه شيء إلى السيرفر.")

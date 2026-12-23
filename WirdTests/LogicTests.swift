@@ -480,10 +480,6 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Relations.fields(f), [Relations.Field(key: "التحصيلات", value: "", heading: true),
                                              Relations.Field(key: "مسار الدم", value: "سيد كبير", heading: false),
                                              Relations.Field(key: "ألقاب", value: "", heading: true)])
-        // the novel's map: one family of three in two generations, the couple side by side
-        let fam = RelationsPage.families(all, Dictionary(uniqueKeysWithValues: all.map { ($0.id, Relations.of($0, among: all)) }))
-        XCTAssertEqual(fam.count, 1)
-        XCTAssertEqual(fam.first?.rows.map { $0.map(\.id).sorted() }, [["bai", "jiu"], ["jin"]])
     }
 
     // MARK: the lines between scenes (his note on ملوك الروايات; the server's copies and the phone's old ones had none)

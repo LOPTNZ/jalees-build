@@ -29,6 +29,9 @@ enum SocialServer {
     static func allowsCredentials(_ server: String) -> Bool {
         guard let c = URLComponents(string: server), let scheme = c.scheme?.lowercased(), let host = c.host?.lowercased() else { return false }
         if scheme == "https" { return true }
+        #if targetEnvironment(simulator)
+        if host == "127.0.0.1" || host == "localhost" { return true }   // the checks' own service, beside the simulator
+        #endif
         guard scheme == "http" else { return false }
         let p = host.split(separator: ".").compactMap { Int($0) }
         return p.count == 4 && p.allSatisfy { (0...255).contains($0) } && p[0] == 100 && (64...127).contains(p[1])
@@ -88,6 +91,13 @@ struct SocialEvent: Codable, Equatable {
     var start = 0.0
     var finish = 0.0
     var priv = false
+    /// where the reader is in it (2.7): in words («690 من 2334»), as a share, and the chapter's or page's number. (Optional:
+    /// what an older version left waiting has none.)
+    var place: String? = nil
+    var pct: Double? = nil
+    var n: Double? = nil
+    /// a novel's cover, at its site (a picture of his own is never sent)
+    var cover: String? = nil
     /// what to announce in the feed: "started", "finished", "rated", "reviewed"
     var kinds: [String] = []
     // type "quote"
@@ -101,10 +111,14 @@ struct SocialEvent: Codable, Equatable {
         var book: [String: Any] = ["title": title, "author": author]
         if !isbn.isEmpty { book["isbn"] = isbn }
         if let h = hue { book["hue"] = h }
+        if let c = cover { book["cover"] = c }
         var o: [String: Any] = ["cid": cid, "type": type, "at": at, "book": book]
         if type == "book" {
             o["status"] = status; o["rating"] = rating; o["review"] = review; o["spoiler"] = spoiler
             o["start"] = start; o["finish"] = finish; o["private"] = priv; o["kinds"] = kinds
+            if let p = place { o["place"] = p }
+            if let p = pct { o["pct"] = p }
+            if let x = n { o["n"] = x }
         } else if type == "quote" {
             o["text"] = text
         }
@@ -195,6 +209,10 @@ struct SocialBookSnap: Codable, Equatable {
     var start = 0.0
     var finish = 0.0
     var priv = false
+    var place: String? = nil
+    var pct: Double? = nil
+    var n: Double? = nil
+    var cover: String? = nil
 }
 
 enum SocialDiff {
@@ -214,7 +232,7 @@ enum SocialDiff {
         func bookEvent(_ n: SocialBookSnap, _ kinds: [String]) -> SocialEvent {
             var e = SocialEvent(cid: cid(), type: "book", at: now, title: n.title, author: n.author)
             e.isbn = n.isbn; e.hue = n.hue; e.status = n.status; e.rating = n.rating; e.review = n.review; e.spoiler = n.spoiler
-            e.start = n.start; e.finish = n.finish; e.priv = n.priv; e.kinds = kinds
+            e.start = n.start; e.finish = n.finish; e.priv = n.priv; e.kinds = kinds; e.place = n.place; e.pct = n.pct; e.n = n.n; e.cover = n.cover
             return e
         }
         func leave(_ o: SocialBookSnap) {

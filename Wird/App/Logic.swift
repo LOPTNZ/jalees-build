@@ -47,6 +47,14 @@ struct Verbs {
 }
 
 enum Words {
+    /// «قبل ساعتين», in the app's language and with Western digits (ms)
+    static func ago(_ ms: Double) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: Lang.english ? "en" : "ar-u-nu-latn")
+        f.unitsStyle = .short
+        return f.localizedString(for: Millis.date(ms), relativeTo: Date())
+    }
+
     /// A percentage, the same everywhere: «30%», kept as one piece inside Arabic words (alone it read «30%», after Arabic
     /// words «%30», and the PDF and the reader wrote «30٪»: QA 2.5 #2)
     static func pct(_ fraction: Double) -> String { pctOf(Int((fraction * 100).rounded())) }

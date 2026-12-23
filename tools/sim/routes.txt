@@ -20,6 +20,8 @@ chars-daughter 12 -JaleesRoute chars-daughter
 chars-fang 12 -JaleesRoute chars-fang
 chars-kang 12 -JaleesRoute chars-kang
 chars-map 12 -JaleesRoute chars-map
+chars-clan 12 -JaleesRoute chars-clan
+chars-clan-son 12 -JaleesRoute chars-clan-son
 chars-edit 12 -JaleesRoute chars-edit
 chars-list 12 -JaleesRoute chars-list
 en-chars-fang 12 -JaleesLang en -JaleesRoute chars-fang
@@ -118,3 +120,4 @@ pad-en-library 8 -JaleesLang en -JaleesRoute tab-library
 # a reply to a reply shows under its comment and says whom it answers
 reader-scene 14 -JaleesRoute readerscene
 reader-thread 14 -JaleesRoute reader-thread
+recap 10 -JaleesRoute recap

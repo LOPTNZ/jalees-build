@@ -130,13 +130,14 @@ enum DebugRoute {
             } else if route.hasPrefix("chars-") {
                 // 2.6.2: his characters as he has them in القس المجنون (relations written the old way, from one side or both;
                 // his own fields under a heading written as dashes), on the sample novel's book
-                CharDemo.seed(book)
+                if route.hasPrefix("chars-clan") { CharDemo.clan(book) } else { CharDemo.seed(book) }
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 switch route {
                 case "chars-daughter": Router.shared.select(.notebook); Present.shared.open(.character(book, "d-jin"))
                 case "chars-fang": Router.shared.select(.notebook); Present.shared.open(.character(book, "d-fang"))
                 case "chars-kang": Router.shared.select(.notebook); Present.shared.open(.character(book, "d-kang"))
-                case "chars-map":
+                case "chars-clan-son": Router.shared.select(.notebook); Present.shared.open(.character(book, "s1"))
+                case "chars-map", "chars-clan":
                     if let h = NovelBridge.host {
                         NovelBridge.top(h).present(UIHostingController(rootView: RelationsPage(bookID: book) { _ in }
                             .environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)), animated: true)
@@ -155,6 +156,10 @@ enum DebugRoute {
             } else if route == "facecrop" {
                 // «حدد مكان الوجه» (2.6.2) on a drawn picture, wider than tall; «تم» shows the cut and its size
                 if let h = NovelBridge.host { NovelBridge.top(h).present(UIHostingController(rootView: FaceCropCheck()), animated: true) }
+            } else if route == "recap", let n = Novels.shared.list.first(where: { $0.source == "sample" }), let h = NovelBridge.host {
+                let cs = Novels.shared.chapters(n.id)
+                NovelBridge.top(h).present(UIHostingController(rootView: RecapSheet(novel: n, chapter: cs[2], read: 3) {}
+                    .environment(\.look, Appearance.shared.look).environment(\.layoutDirection, Lang.direction)), animated: true)
             } else if route == "multi" {
                 Flows.multiAdd()
             } else if route == "shelfedit" {
@@ -449,6 +454,33 @@ struct WebPicCheck: View {
 /// her sect with her rank, and relations of other kinds.
 @MainActor
 enum CharDemo {
+    /// A clan as web novels have them: a patriarch with two wives, each with children of her own, his brother's side, a son
+    /// married into another family, a master with his disciples, a sect.
+    static func clan(_ bookID: String) {
+        func c(_ id: String, _ name: String, _ g: String, _ rel: [(String, RelKind)] = [], role: String = "secondary", org: String = "", post: String = "") -> JSONObject {
+            ["id": .string(id), "at": .number(Millis.now), "name": .string(name), "alias": .string(""), "role": .string(role), "gender": .string(g), "photo": .null,
+             "first": .number(Double(id.unicodeScalars.reduce(0) { $0 + Int($1.value) })), "org": .string(org), "orgRole": .string(post),
+             "rel": .array(rel.map { .object(["to": .string($0.0), "type": .string($0.1.rawValue)]) })]
+        }
+        let cast = [
+            c("g", "لي تشانغ الكبير", "m"),
+            c("p", "لي وي", "m", [("g", .parent), ("w1", .spouse), ("w2", .spouse), ("b", .sibling)], org: "عشيرة لي", post: "رأس العشيرة"),
+            c("b", "لي هونغ", "m", [("n1", .child)], org: "عشيرة لي", post: "شيخ"),
+            c("n1", "لي مين", "f"),
+            c("w1", "تشاو يان", "f"), c("w2", "سو مي", "f"),
+            c("s1", "لي فنغ", "m", [("p", .parent), ("w1", .parent), ("h", .spouse), ("m", .master), ("e1", .enemy), ("e2", .rival), ("f1", .friend), ("f2", .friend)], role: "main", org: "طائفة السحاب", post: "تلميذ داخلي"),
+            c("s2", "لي شيويه", "f", [("p", .parent), ("w1", .parent)]),
+            c("s3", "لي تيان", "m", [("p", .parent), ("w2", .parent), ("e1", .ally)]),
+            c("h", "باي لينغ", "f", [("hf", .parent), ("hm", .parent)]),
+            c("hf", "باي رونغ", "m", [("hm", .spouse)]), c("hm", "يو تشينغ", "f"),
+            c("k1", "لي أن", "m", [("s1", .parent), ("h", .parent)]), c("k2", "لي نينغ", "f", [("s1", .parent), ("h", .parent)]),
+            c("m", "الشيخ مو", "m", org: "طائفة السحاب", post: "شيخ"),
+            c("d2", "تشن يو", "m", [("m", .master)], org: "طائفة السحاب"), c("d3", "هوا رو", "f", [("m", .master)]),
+            c("e1", "وانغ جيان", "m"), c("e2", "دونغ هاي", "m", [("e1", .colleague)]), c("f1", "سون الصغير", "m"), c("f2", "مي لان", "f")
+        ]
+        Library.shared.changeBook(bookID) { b in b.raw.set("chars", objects: cast) }
+    }
+
     static func seed(_ bookID: String) {
         func ch(_ id: String, _ name: String, _ g: String, role: String = "secondary", first: Double, alias: String = "", desc: String = "",
                 org: String = "", orgRole: String = "", rel: [(String, String)] = [], custom: [(String, String)] = [], death: String = "") -> JSONObject {

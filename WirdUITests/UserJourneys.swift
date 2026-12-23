@@ -404,7 +404,7 @@ extension FlowTests {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             return Int((seed >> 33) % UInt64(max(1, n)))
         }
-        let mainTabs = ["المكتبة", "دفتري", "إنجازاتي", "الإعدادات"]
+        let mainTabs = ["المكتبة", "دفتري", "المجتمع", "الإعدادات"]
         let novelTabs = ["تصفّح", "التحديثات", "التحميلات", "السجل"]
         var log: [String] = []
         func say(_ s: String) { log.append(s) }

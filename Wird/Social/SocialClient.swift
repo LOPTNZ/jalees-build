@@ -30,7 +30,7 @@ enum SocialError: Error {
                     "bad_code": "رمز الدعوة غير صالح أو منتهٍ.", "own_code": "هذا رمز دعوتك أنت.", "too_big": "الصورة كبيرة.",
                     "bad_image": "الصورة غير صالحة.", "too_many_friends": "وصلت الحد الأعلى للأصدقاء.",
                     "too_many_requests": "عندك طلبات كثيرة معلّقة.", "too_many_invites": "عندك دعوات كثيرة فعّالة.",
-                    "bad_name": "اكتب اسمًا.", "keychain": "تعذّر حفظ الجلسة على هذا الجهاز."][code] ?? "تعذّر الطلب (\(code))."
+                    "no_club": "ما عاد موجود.", "gone": "ما عاد موجود.", "not_friends": "لأصدقائك فقط.", "too_many_clubs": "وصلت الحد الأعلى للأندية والتحديات.", "bad_name": "اكتب اسمًا.", "keychain": "تعذّر حفظ الجلسة على هذا الجهاز."][code] ?? "تعذّر الطلب (\(code))."
         }
     }
 }
@@ -41,11 +41,16 @@ struct SocialUser: Identifiable, Hashable {
     var username: String
     var name: String
     var av = 0
+    /// what this friend reads now, and when it was last heard of (GET /friends)
+    var now: SocialBookRef? = nil
+    var at = 0.0
     var id: String { username }
     init(_ d: [String: Any]) {
         username = d["username"] as? String ?? ""
         name = d["name"] as? String ?? ""
         av = (d["av"] as? NSNumber)?.intValue ?? 0
+        now = (d["now"] as? [String: Any]).map(SocialBookRef.init)
+        at = (d["at"] as? NSNumber)?.doubleValue ?? 0
     }
 }
 
@@ -53,6 +58,7 @@ struct SocialBookRef: Identifiable, Hashable {
     var key: String, title: String, author: String
     var rating = 0.0, hue: Double? = nil, status = "", finish = 0.0
     var text = "", spoiler = false
+    var place = "", pct = 0.0, cover = ""
     var id: String { key + "|" + String(text.prefix(12)) }
     init(_ d: [String: Any]) {
         key = d["key"] as? String ?? ""
@@ -64,6 +70,77 @@ struct SocialBookRef: Identifiable, Hashable {
         finish = (d["finish"] as? NSNumber)?.doubleValue ?? 0
         text = d["text"] as? String ?? ""
         spoiler = d["spoiler"] as? Bool ?? false
+        place = d["place"] as? String ?? ""
+        pct = (d["pct"] as? NSNumber)?.doubleValue ?? 0
+        cover = d["cover"] as? String ?? ""
+    }
+}
+
+/// A book a friend sent him.
+struct SocialRec: Identifiable, Hashable {
+    let id: String, book: SocialBookRef, text: String, at: Double, user: SocialUser
+    init(_ d: [String: Any]) {
+        id = d["id"] as? String ?? ""
+        book = SocialBookRef(d["book"] as? [String: Any] ?? [:])
+        text = d["text"] as? String ?? ""
+        at = (d["at"] as? NSNumber)?.doubleValue ?? 0
+        user = SocialUser(d["user"] as? [String: Any] ?? [:])
+    }
+}
+
+/// One book read together, or a challenge (who reads more until a day).
+struct SocialClub: Identifiable, Hashable {
+    struct Member: Identifiable, Hashable {
+        let user: SocialUser, mine: Bool, status: String, pct: Double, place: String, score: Int
+        var id: String { user.username }
+        init(_ d: [String: Any]) {
+            user = SocialUser(d["user"] as? [String: Any] ?? [:])
+            mine = d["mine"] as? Bool ?? false
+            status = d["status"] as? String ?? ""
+            pct = (d["pct"] as? NSNumber)?.doubleValue ?? 0
+            place = d["place"] as? String ?? ""
+            score = (d["score"] as? NSNumber)?.intValue ?? 0
+        }
+    }
+    let id: String, kind: String, name: String, by: String, start: String, end: String
+    let book: SocialBookRef?
+    let goal: Int, notes: Int
+    /// he was asked and has not answered
+    let asked: Bool
+    let members: [Member], invited: [SocialUser]
+    init(_ d: [String: Any]) {
+        id = d["id"] as? String ?? ""
+        kind = d["kind"] as? String ?? ""
+        name = d["name"] as? String ?? ""
+        by = d["by"] as? String ?? ""
+        start = d["start"] as? String ?? ""
+        end = d["end"] as? String ?? ""
+        book = (d["book"] as? [String: Any]).map(SocialBookRef.init)
+        goal = (d["goal"] as? NSNumber)?.intValue ?? 0
+        notes = (d["notes"] as? NSNumber)?.intValue ?? 0
+        asked = (d["state"] as? String) == "invited"
+        members = (d["members"] as? [[String: Any]] ?? []).map(Member.init)
+        invited = (d["invited"] as? [[String: Any]] ?? []).map(SocialUser.init)
+    }
+    /// days left, today counted; nil without an end, 0 once it is over
+    var left: Int? {
+        guard let e = Words.fromIso(end), let t = Words.fromIso(Words.dkey(Millis.now)) else { return nil }
+        return max(0, Int(((e - t) / DAY).rounded()) + 1)
+    }
+    static let units: [String: [String]] = ["minutes": Words.minutes, "chapters": Unit.chapter.forms, "pages": Unit.page.forms, "books": Words.books]
+}
+
+/// A word one of them left at a chapter. `text` nil: he has not reached it, and is not told what it says.
+struct SocialNote: Identifiable, Hashable {
+    let id: String, at: Double, n: Double, label: String, text: String?, user: SocialUser, mine: Bool
+    init(_ d: [String: Any]) {
+        id = d["id"] as? String ?? ""
+        at = (d["at"] as? NSNumber)?.doubleValue ?? 0
+        n = (d["n"] as? NSNumber)?.doubleValue ?? 0
+        label = d["label"] as? String ?? ""
+        text = d["text"] as? String
+        user = SocialUser(d["user"] as? [String: Any] ?? [:])
+        mine = d["mine"] as? Bool ?? false
     }
 }
 
@@ -77,7 +154,11 @@ struct SocialFeedItem: Identifiable, Hashable {
     var spoiler: Bool
     var user: SocialUser
     var mine: Bool
+    var likes = 0, liked = false, likers: [String] = []
     init(_ d: [String: Any]) {
+        likes = (d["likes"] as? NSNumber)?.intValue ?? 0
+        liked = d["liked"] as? Bool ?? false
+        likers = d["likers"] as? [String] ?? []
         id = d["id"] as? String ?? UUID().uuidString
         type = d["type"] as? String ?? ""
         at = (d["at"] as? NSNumber)?.doubleValue ?? 0
@@ -95,8 +176,11 @@ struct SocialMe {
     var bio = ""
     var share = true
     var shareStats = true
+    /// what friends see, part by part (now, progress, finished, rating, quotes); a part not named is seen
+    var vis: [String: Bool] = [:]
     var favs: [SocialBookRef] = []
     init(_ d: [String: Any]) {
+        vis = d["vis"] as? [String: Bool] ?? [:]
         user = SocialUser(d)
         bio = d["bio"] as? String ?? ""
         share = d["share"] as? Bool ?? true
@@ -186,6 +270,7 @@ struct SocialDisk: Codable {
     /// a switch the server hasn't heard yet (PUT /me failed); sent before any event
     var pendingShare: Bool? = nil
     var pendingShareStats: Bool? = nil
+    var daysSig: String? = nil
     /// private books once sent their content: the first run after the fix tells the server to forget them
     var cleanedPrivate: Bool? = nil
 }
@@ -200,6 +285,8 @@ final class SocialStore: ObservableObject {
     @Published private(set) var incoming: [SocialUser] = []
     @Published private(set) var outgoing: [SocialUser] = []
     @Published private(set) var feed: [SocialFeedItem] = []
+    @Published private(set) var recs: [SocialRec] = []
+    @Published private(set) var clubs: [SocialClub] = []
     @Published private(set) var loading = false
     @Published private(set) var pending = 0
     @Published private(set) var blocked: [SocialUser] = []
@@ -265,7 +352,13 @@ final class SocialStore: ObservableObject {
 
     // MARK: library → outbox
 
-    nonisolated static func snapshots(_ st: AppState) -> [String: SocialBookSnap] {
+    /// A web novel's cover at its site, for friends who don't have it («» for anything else: his own pictures stay his).
+    static func siteCover(_ b: Book) -> String {
+        guard let n = b.novel, !n.isEpub, let c = Novels.shared.list.first(where: { $0.id == n.novelID })?.cover, c.hasPrefix("https://"), c.count < 280 else { return "" }
+        return c
+    }
+
+    static func snapshots(_ st: AppState) -> [String: SocialBookSnap] {
         var m: [String: SocialBookSnap] = [:]
         for b in st.books where !b.title.trimmingCharacters(in: .whitespaces).isEmpty {
             var s = SocialBookSnap(title: b.title, author: b.author)
@@ -278,6 +371,19 @@ final class SocialStore: ObservableObject {
             s.start = b.start ?? 0
             s.finish = b.finish ?? 0
             s.priv = b.raw.bool("socialPrivate")
+            let cover = siteCover(b)
+            if !cover.isEmpty { s.cover = cover }
+            // where he is in it, for the friends' «الحين» and the clubs (not of a book he has not begun)
+            if b.status != .want {
+                s.pct = b.pct.map { ($0 * 1000).rounded() / 1000 }
+                if let n = b.novel {
+                    s.place = n.curNum.isEmpty ? nil : n.curNum + " من " + n.lastNum
+                    s.n = Double(n.curNum)
+                } else {
+                    s.place = b.pos > 0 ? b.posLabel : nil
+                    s.n = b.pos > 0 ? b.pos.rounded(.down) : nil
+                }
+            }
             m[b.id] = s
         }
         return m
@@ -395,14 +501,8 @@ final class SocialStore: ObservableObject {
     /// wait is pushed when it ends, and a failed push is tried again later)
     private func pushStatsAndLists(_ t: String) async {
         guard shareReading else { return }
-        let all = Library.shared.state
         // private books are left out of the numbers too
-        var st = all
-        let hidden = Set(all.books.filter { $0.raw.bool("socialPrivate") }.map(\.id))
-        if !hidden.isEmpty {
-            st.books.removeAll { hidden.contains($0.id) }
-            st.sessions.removeAll { hidden.contains($0.bookId) }
-        }
+        let st = shared
         let stats: [String: Any] = ["booksYear": st.finishedThisYear, "booksTotal": st.finishedBooks.count, "pages": Int(st.unitsRead("page")),
                                     "minutes": Int(st.totalMin), "streak": st.streak.cur]
         let sig = stats.keys.sorted().map { "\($0)=\(stats[$0] ?? 0)" }.joined(separator: ",")
@@ -419,6 +519,7 @@ final class SocialStore: ObservableObject {
                 wakeAt(disk.statsAt + 120)
             }
         }
+        await pushDays(st, t)
         var lists: [[String: Any]] = []
         if shareLists {
             var names: [String] = []
@@ -443,6 +544,41 @@ final class SocialStore: ObservableObject {
             catch { disk.outbox.failed(Date().timeIntervalSince1970); wakeAt(disk.outbox.nextTry) }
         }
         persist()
+    }
+
+    /// Each day's reading, only while there is a challenge to count it for. True when the service got something new.
+    @discardableResult
+    private func pushDays(_ st: AppState, _ t: String) async -> Bool {
+        guard clubs.contains(where: { $0.kind != "read" && !$0.asked && ($0.left ?? 1) > 0 }) else { return false }
+        let days = Self.days(st, from: Millis.now - 45 * DAY)
+        let sig = days.keys.sorted().map { $0 + ":" + (days[$0] ?? []).map { String(Int($0)) }.joined(separator: ",") }.joined(separator: ";")
+        guard sig != disk.daysSig, (try? await SocialAPI.call("PUT", "/me/days", body: ["days": days], token: t, server: server)) != nil else { return false }
+        disk.daysSig = sig
+        return true
+    }
+
+    /// Day by day: minutes, chapters, pages, and books finished.
+    nonisolated static func days(_ st: AppState, from: Double) -> [String: [Double]] {
+        var days: [String: [Double]] = [:]
+        for s in st.sessions where s.start >= from {
+            var d = days[Words.dkey(s.start)] ?? [0, 0, 0, 0]
+            d[0] += s.minutes
+            if s.unit == "chapter" { d[1] += s.units } else if s.unit == "page" { d[2] += s.units }
+            days[Words.dkey(s.start)] = d
+        }
+        for r in st.finishedReads where r.finish >= from { days[Words.dkey(r.finish), default: [0, 0, 0, 0]][3] += 1 }
+        return days
+    }
+
+    /// his library without the books he keeps from friends
+    private var shared: AppState {
+        var st = Library.shared.state
+        let hidden = Set(st.books.filter { $0.raw.bool("socialPrivate") }.map(\.id))
+        if !hidden.isEmpty {
+            st.books.removeAll { hidden.contains($0.id) }
+            st.sessions.removeAll { hidden.contains($0.bookId) }
+        }
+        return st
     }
 
     // MARK: accounts
@@ -521,7 +657,9 @@ final class SocialStore: ObservableObject {
         async let a = refreshMe()
         async let b = refreshFriends()
         async let c = refreshFeed()
+        async let d = refreshClubs()
         let ok = await (a, b, c)
+        _ = await d
         guard signedIn else { return }
         offline = !(ok.0 && ok.1 && ok.2)
         if ok.0 || ok.1 || ok.2 { loaded = true }
@@ -555,6 +693,81 @@ final class SocialStore: ObservableObject {
         guard let last = feed.last, let r = try? await call("GET", "/feed?limit=40&before=\(last.at):\(last.id)") else { return }
         let more = (r["items"] as? [[String: Any]] ?? []).map(SocialFeedItem.init)
         feed += more.filter { m in !feed.contains { $0.id == m.id } }
+    }
+
+    /// The clubs, the challenges, and the books friends recommended (an older service has none of them).
+    @discardableResult
+    func refreshClubs() async -> Bool {
+        if let r = try? await call("GET", "/recs") { recs = (r["recs"] as? [[String: Any]] ?? []).map(SocialRec.init) }
+        guard let r = try? await call("GET", "/clubs") else { return false }
+        clubs = (r["clubs"] as? [[String: Any]] ?? []).map(SocialClub.init)
+        // his own days belong to a challenge he sees: sent, then read again with him in his place
+        if shareReading, let t = token, await pushDays(shared, t), let r = try? await call("GET", "/clubs") {
+            clubs = (r["clubs"] as? [[String: Any]] ?? []).map(SocialClub.init)
+        }
+        return true
+    }
+
+    /// Something of the friends' waits for him: a request, an invitation, a recommendation (a dot on the tab).
+    var waiting: Int { signedIn ? incoming.count + recs.count + clubs.filter(\.asked).count : 0 }
+
+    /// A heart on something a friend did; again takes it back. The row changes at once, and goes back if it did not arrive.
+    func like(_ it: SocialFeedItem) {
+        guard !it.mine, let i = feed.firstIndex(where: { $0.id == it.id }) else { return }
+        let was = feed[i], on = !was.liked
+        feed[i].liked = on
+        feed[i].likes = max(0, was.likes + (on ? 1 : -1))
+        Task {
+            do { _ = try await call("POST", "/like", body: ["username": it.user.username, "id": it.id, "on": on]) }
+            catch {
+                if let j = feed.firstIndex(where: { $0.id == it.id }) { feed[j] = was }
+                ToastCenter.shared.show((error as? SocialError)?.message ?? SocialError.offline.message)
+            }
+        }
+    }
+
+    /// A book as the service names it (never a picture of his own).
+    private static func ref(_ b: Book) -> [String: Any] {
+        ["title": b.title, "author": b.author, "isbn": b.isbn, "hue": b.hue, "cover": siteCover(b)]
+    }
+
+    // MARK: reading together
+
+    func makeClub(kind: String, name: String, book: Book?, end: String, goal: Int, with friends: [String]) async throws {
+        var b: [String: Any] = ["kind": kind, "name": name, "end": end, "goal": goal, "start": Words.dkey(Millis.now), "invite": friends]
+        if let k = book { b["book"] = Self.ref(k) }
+        _ = try await call("POST", "/clubs", body: b)
+        await refreshClubs()
+        if let t = token { await pushStatsAndLists(t) }
+    }
+    func answer(_ c: SocialClub, yes: Bool) async throws {
+        _ = try await call("POST", "/clubs/answer", body: ["id": c.id, "yes": yes])
+        await refreshClubs()
+        if yes, let t = token { await pushStatsAndLists(t); await refreshClubs() }
+    }
+    func leave(_ c: SocialClub) async throws { _ = try await call("POST", "/clubs/leave", body: ["id": c.id]); await refreshClubs() }
+    func invite(_ u: String, to c: SocialClub) async throws { _ = try await call("POST", "/clubs/invite", body: ["id": c.id, "username": u]); await refreshClubs() }
+    func notes(_ c: SocialClub) async throws -> [SocialNote] { (try await call("GET", "/clubs/notes?id=" + c.id)["notes"] as? [[String: Any]] ?? []).map(SocialNote.init) }
+    func note(_ c: SocialClub, text: String, n: Double, label: String) async throws { _ = try await call("POST", "/clubs/note", body: ["id": c.id, "text": text, "n": n, "label": label]) }
+    func unnote(_ c: SocialClub, _ x: SocialNote) async throws { _ = try await call("POST", "/clubs/unnote", body: ["id": c.id, "note": x.id]) }
+
+    // MARK: recommending
+
+    func recommend(_ b: Book, to u: String, text: String) async throws {
+        _ = try await call("POST", "/recs", body: ["username": u, "text": text, "book": Self.ref(b)])
+    }
+    func done(_ r: SocialRec) async {
+        recs.removeAll { $0.id == r.id }
+        _ = try? await call("POST", "/recs/done", body: ["id": r.id])
+    }
+
+    /// One part of what friends see («وش تقرأ الحين»، تقدمك…).
+    func setVis(_ part: String, _ on: Bool) {
+        me?.vis[part] = on
+        Task {
+            if let r = try? await call("PUT", "/me", body: ["vis": [part: on]]) { me = SocialMe(r["me"] as? [String: Any] ?? [:]) }
+            else { ToastCenter.shared.show(SocialError.offline.message); await refreshMe() }
+        }
     }
 
     func refreshBlocks() async {

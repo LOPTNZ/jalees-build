@@ -37,6 +37,10 @@ targets:
       properties:
         CFBundleDisplayName: Jalees
         CFBundleName: Jalees
+        # what Siri may hear the app called
+        INAlternativeAppNames:
+          - INAlternativeAppName: جليس
+          - INAlternativeAppName: جَليس
         WirdEdition: demo
         CFBundleDevelopmentRegion: ar
         CFBundleShortVersionString: $(MARKETING_VERSION)

@@ -182,6 +182,10 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.libraryChanged() }
             .store(in: &bag)
+        Translator.shared.$working
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateTranslation() }
+            .store(in: &bag)
         clock = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self = self else { return }
             self.reading.tick()
@@ -299,12 +303,15 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     /// Everything the page needs to draw one chapter, with its highlights.
     private func payload(_ i: Int) async throws -> [String: Any] {
         let ch = chapters[i]
-        let t = try await Novels.shared.text(ch, source: novel.source)
+        let own = try await Novels.shared.text(ch, source: novel.source)
         chapters[i].saved = true
+        // in Jalees's translation, where the novel is read in it and this chapter has one
+        let t = Translation.shown(own, ch), translated = Translation.on(novel.id) && Translation.has(ch.id)
+        if translated { inArabic.insert(ch.id) } else { inArabic.remove(ch.id) }
         let words = t.words
         // an EPUB section with its book's look shows the book's own first heading where the book has it (2.5.1); the
         // contents' name is not shown over it any more, so the heading is not a repeat
-        let title = novel.source == "epub" && EpubStore.hasLook(t) ? t.title : shownTitle(ch, t)
+        let title = translated && !t.title.isEmpty ? t.title : (novel.source == "epub" && EpubStore.hasLook(t) ? t.title : shownTitle(ch, t))
         var o: [String: Any] = ["id": ch.id, "label": ch.label, "title": title, "paras": Replacer.apply(t.paras, novel: novel.id),
                                 "words": words, "minutes": max(1, Int((Double(words) / 220).rounded()))]
         if i + 1 < chapters.count { o["next"] = chapters[i + 1].line }
@@ -314,8 +321,19 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         // the page shows the comments button when comments are on, so turning them on works without reopening
         if Comments.supported(novel.source) { o["comments"] = 0 }
         if let b = t.breaks { o["breaks"] = b }
-        o["marks"] = await marks(for: ch.id).marks
+        let pics = ChapterPictures.forPage(own.paras, chapter: ch.url)
+        if !pics.isEmpty { o["pics"] = pics }
+        o["marks"] = marksOnPage(await marks(for: ch.id).marks, ch.id)
         return o
+    }
+
+    /// the chapters on the page shown in Jalees's translation
+    private var inArabic: Set<Int> = []
+
+    /// A highlight made in the translation belongs to its words, and one made in the original to those.
+    private func marksOnPage(_ l: [[String: Any]], _ chapter: Int) -> [[String: Any]] {
+        let tr = inArabic.contains(chapter)
+        return l.filter { (NovelBridge.num($0["tr"]) != 0) == tr }
     }
 
     private func marks(for chapter: Int) async -> (marks: [[String: Any]], bmarks: [[String: Any]]) {
@@ -331,6 +349,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         if place == nil, let saved = come ? Novels.shared.opening(chapters[i]) : Novels.shared.place(in: chapters[i].id) { place = ["p": saved.p, "o": saved.o] }
         index = i
         lastPos = [:]
+        if landing { landing = false; trail.land(chapters[i].id, now: Date().timeIntervalSince1970) }
         token += 1
         let mine = token
         let ch = chapters[i]
@@ -355,6 +374,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 self.call("JR.load(ch, pos)", args)
                 self.refreshBookmarks()
                 self.learnLines(i)
+                self.updateTranslation()
+                self.translateAsRead(i)
                 Novels.shared.prepare(after: i, in: self.chapters, source: self.novel.source, count: self.settings.prefs.ahead)
             } catch {
                 guard mine == self.token else { return }
@@ -362,6 +383,96 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 UIView.animate(withDuration: 0.2) { self.web.alpha = 1 }
             }
         }
+    }
+
+    // MARK: ترجمة جليس (Translation.swift)
+
+    /// «الأصل» while the translation shows, «الترجمة» while there is one to show, how far it is while one is being made
+    private lazy var trButton: GlassButton = {
+        let b = GlassButton(symbol: "character.bubble", size: 13)
+        b.button.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        b.button.addAction(UIAction { [weak self] _ in self?.flipTranslation() }, for: .touchUpInside)
+        b.translatesAutoresizingMaskIntoConstraints = false
+        b.alpha = 0
+        view.addSubview(b)
+        let g = view.safeAreaLayoutGuide, w = b.widthAnchor.constraint(equalToConstant: 84)
+        trWidth = w
+        NSLayoutConstraint.activate([w, b.heightAnchor.constraint(equalToConstant: 34), b.rightAnchor.constraint(equalTo: g.rightAnchor, constant: -14),
+                                     b.centerYAnchor.constraint(equalTo: closeButton.centerYAnchor)])
+        // the pages left step aside for it on a narrow screen
+        topPill.rightAnchor.constraint(lessThanOrEqualTo: b.leftAnchor, constant: -8).isActive = true
+        return b
+    }()
+    private var trWidth: NSLayoutConstraint?
+    private var trWord: String? {
+        guard chapters.indices.contains(index) else { return nil }
+        let id = chapters[index].id
+        if let p = Translator.shared.working[id] { return Words.pct(p) }
+        if inArabic.contains(id) { return "الأصل".tr }
+        return Translation.has(id) ? (Translation.isArabic(Novels.shared.stored(id)?.paras ?? []) ? "المدقّق" : "الترجمة").tr : nil
+    }
+
+    private func updateTranslation() {
+        guard let w = trWord else {
+            if trWidth != nil { trButton.alpha = 0; trButton.isHidden = true }
+            return
+        }
+        trButton.isHidden = false
+        trButton.button.setTitle(" " + w, for: .normal)
+        trButton.button.accessibilityLabel = w
+        trWidth?.constant = ceil(trButton.button.intrinsicContentSize.width) + 22
+        // (while it is being made it stays in sight: that is the only sign of it)
+        trButton.alpha = chromeShown || Translator.shared.working[chapters[index].id] != nil ? 1 : 0
+    }
+
+    /// The original and the translation, one for the other, at the same paragraph.
+    private func flipTranslation() {
+        guard chapters.indices.contains(index), Translator.shared.working[chapters[index].id] == nil else { return }
+        Translation.setOn(novel.id, !inArabic.contains(chapters[index].id))
+        Haptics.play("sel")
+        showAgain()
+    }
+
+    /// The chapter drawn again where it is being read.
+    private func showAgain() {
+        guard chapters.indices.contains(index) else { return }
+        let same = NovelBridge.num(lastPos["id"]) == chapters[index].id
+        show(index, place: same ? ["p": NovelBridge.num(lastPos["p"]), "o": (lastPos["o"] as? Double) ?? 0] : nil)
+    }
+
+    /// A novel read in the translation: the chapter just opened gets the server's when it has one; with «ترجم وأنا أقرأ» it is
+    /// made here, and the one after it.
+    private func translateAsRead(_ i: Int) {
+        guard Translation.on(novel.id), chapters.indices.contains(i) else { return }
+        let ch = chapters[i], n = novel
+        Task { @MainActor [weak self] in
+            if !Translation.has(ch.id) {
+                if await ServerTranslate.chapter(ch) == nil {
+                    guard Translation.follows(n.id) else { return }
+                    do { try await Translator.shared.chapter(ch, novel: n) } catch {
+                        if !(error is CancellationError) { self?.toast(error.localizedDescription) }
+                        self?.updateTranslation()
+                        return
+                    }
+                }
+                guard let self = self, Translation.on(n.id), self.chapters.indices.contains(self.index), self.chapters[self.index].id == ch.id else { return }
+                self.showAgain()
+                return
+            }
+            guard Translation.follows(n.id), let next = self?.chapters[safe: i + 1], !next.locked, !Translation.has(next.id) else { return }
+            _ = try? await Translator.shared.chapter(next, novel: n)
+        }
+    }
+
+    private func openTranslation() {
+        closeOverlays()
+        setChrome(false)
+        guard chapters.indices.contains(index) else { return }
+        let look = Appearance.shared.look
+        let sheet = TranslationSheet(novel: novel, chapter: chapters[index]) { [weak self] in self?.sendNames(); self?.showAgain() }.environment(\.look, look)
+        let host = sheetHost(sheet, large: true)
+        host.overrideUserInterfaceStyle = look.dark ? .dark : .light
+        presentOnTop(host)
     }
 
     /// A copy of the chapter saved before Jalees read the lines between scenes learns them now; they appear in the page
@@ -424,6 +535,8 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 index = i
                 refreshBookmarks()
                 opened(id)
+                updateTranslation()
+                translateAsRead(i)
             }
             guard chapters.indices.contains(index), id == chapters[index].id else { return }
             pagesLeft = NovelBridge.num(o["left"])
@@ -498,7 +611,9 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     }
 
     private func markRead(_ i: Int) {
-        guard chapters.indices.contains(i), !chapters[i].read else { return }
+        guard chapters.indices.contains(i) else { return }
+        trail.read(chapters[i].id)
+        guard !chapters[i].read else { return }
         chapters[i].read = true
         Novels.shared.markRead(chapters[i].id)
     }
@@ -520,6 +635,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             }
             // moving on is not finishing: a chapter is read when its end is reached, not when it is swiped past
             Haptics.play("sel")
+            self.skimmed()
             let id = self.chapters[i].id
             if atEnd { self.turning = false; self.jumping = Date(); self.show(i, place: ["end": true]); return }
             // where you stopped in that chapter (its start when you never read in it, or going on into one already read)
@@ -611,13 +727,41 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     private func updatePills(known: Bool) {
         guard chapters.indices.contains(index) else { return }
         let ch = chapters[index]
+        // «كم باقي؟»: the minutes left in the chapter at his own pace (ReadingPace), beside the pages
+        measurePace(ch.id)
+        let mins = known ? minutesLeft(ch.id).map { " · " + ReadingPace.say($0) } ?? "" : ""
         if paged, lastPos["pages"] != nil {
-            topPill.text = "الصفحة \(NovelBridge.num(lastPos["page"]) + 1) من \(NovelBridge.num(lastPos["pages"]))".tr
+            topPill.text = "الصفحة \(NovelBridge.num(lastPos["page"]) + 1) من \(NovelBridge.num(lastPos["pages"]))".tr + (trWord == nil ? mins : "")
+        } else if known, pagesLeft > 0, !mins.isEmpty, trWord == nil {
+            topPill.text = "باقي {}".with(Words.cnt(pagesLeft, Unit.page.forms)) + mins
         } else {
+            // beside «الأصل» there is room for a few words only
+            if known, pagesLeft > 0, trWord != nil { topPill.text = "باقي {}".with(Words.cnt(pagesLeft, Unit.page.forms)); return bottomPill.text = chapterPosition.tr }
             topPill.text = (!known ? ch.label : (pagesLeft == 0 ? "الصفحة الأخيرة في الفصل" : "الصفحات المتبقية في الفصل: \(pagesLeft)")).tr
         }
         // one rule for the chapter number, inside the reader and outside it (ChapterPlace)
         bottomPill.text = chapterPosition.tr
+    }
+
+    /// his pace and this chapter's length, found once for each chapter, away from the page
+    private var pace: (ch: Int, chars: Double, rate: Double)?
+    private var pacing = 0
+    private func measurePace(_ ch: Int) {
+        guard pacing != ch else { return }
+        pacing = ch
+        let id = novel.id
+        Task.detached(priority: .utility) { [weak self] in
+            guard let r = ReadingPace.rate(novel: id), let n = DB.shared.query("SELECT LENGTH(paras) AS n FROM texts WHERE chapter=?", [ch]).first?.dbl("n"), n > 0 else { return }
+            await MainActor.run {
+                guard let self = self, self.pacing == ch else { return }
+                self.pace = (ch, n, r)
+                self.updatePills(known: self.lastPos["frac"] != nil)
+            }
+        }
+    }
+    private func minutesLeft(_ ch: Int) -> Double? {
+        guard let p = pace, p.ch == ch, let f = lastPos["frac"] as? Double, f < 0.985 else { return nil }
+        return p.chars * (1 - f) / p.rate
     }
 
     func setChrome(_ on: Bool) {
@@ -625,10 +769,13 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         chromeShown = on
         // the keys back after a menu let them go (menuOpens), with a keyboard attached
         if traitCollection.userInterfaceIdiom == .pad, !isFirstResponder, presentedViewController == nil { takeKeys() }
+        // the places kept from an earlier sitting
+        if on, hasJumps, jumpRow.superview == nil { updateJumps() }
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             for v in [self.closeButton, self.menuButton, self.topPill, self.bottomPill] as [UIView] { v.alpha = on ? 1 : 0 }
             self.padButton.alpha = on && self.padWide ? 1 : 0
-            self.jumpRow.alpha = on && self.hasJumps ? 1 : 0
+            self.jumpRow.alpha = (on || self.glancing) && self.hasJumps ? 1 : 0
+            self.updateTranslation()
             self.updateRibbon()
             self.setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
@@ -887,7 +1034,12 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             case "lookup":
                 self.presentOnTop(UIReferenceLibraryViewController(term: String(text.prefix(200))))
             case "translate":
-                self.translate(text, near: r)
+                // with his key: Jalees's own, in his style and with the novel's names; else (or for Arabic words) the system's
+                guard GeminiVoice.hasKey, !Translation.isArabic([text]) else { self.translate(text, near: r); break }
+                let look = Appearance.shared.look
+                let host = self.sheetHost(PassageSheet(text: text, novel: self.novel) { [weak self] in self?.translate(text, near: r) }.environment(\.look, look))
+                host.overrideUserInterfaceStyle = look.dark ? .dark : .light
+                self.presentOnTop(host)
             case "web":
                 var q = URLComponents(string: "https://www.google.com/search")!
                 q.queryItems = [URLQueryItem(name: "q", value: String(text.prefix(300)))]
@@ -1018,6 +1170,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             let drop = (s["drop"] as? [String]) ?? []
             s.removeValue(forKey: "merge")
             s.removeValue(forKey: "drop")
+            let tr: Int? = self.inArabic.contains(NovelBridge.num(s["ch"])) ? 1 : nil
             /// a highlight under the selection that is only a highlight (one that is an entry's place is left as it is)
             func plain(_ id: String?) -> [String: Any]? {
                 self.marksHere.first { ($0["id"] as? String) == id && ReaderViewController.isPlain($0) }
@@ -1027,6 +1180,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 // a highlight under it grows to take the selection in; one that is a quote's (word's) place stays its own
                 var m = plain(mergeID) ?? ["id": UUID().uuidString, "color": self.lastColor, "style": "hl", "note": ""]
                 for k in ["ch", "chLabel", "p", "s", "pe", "e", "text"] { m[k] = s[k] }
+                m["tr"] = tr
                 if let c = named { m["color"] = c }
                 for d in drop { if let x = plain(d) { self.deleteMark(x) } }
                 self.call("JR.clearSelection()")
@@ -1047,6 +1201,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
             if what != NoteKind.char.rawValue {
                 var m = plain(mergeID) ?? ["id": UUID().uuidString, "color": self.lastColor, "style": what == NoteKind.word.rawValue ? "ul" : "hl", "note": ""]
                 for k in ["ch", "chLabel", "p", "s", "pe", "e", "text"] { m[k] = s[k] }
+                m["tr"] = tr
                 link = m
             }
             self.ask("JR.sentence()") { sent in
@@ -1162,7 +1317,12 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
 
     /// Characters of this book, for the page to mark their names.
     func sendNames() {
-        let list = characters.map { ["id": $0["id"] ?? "", "name": $0["name"] ?? "", "alias": $0["alias"] ?? ""] }
+        var list = characters.map { ["id": $0["id"] ?? "", "name": $0["name"] ?? "", "alias": $0["alias"] ?? ""] }
+        // in the translation, the glossary's names and terms too (his answer, round 2, س55); a character's card comes first
+        if Translation.on(novel.id) {
+            let have = Set(characters.flatMap { [$0["name"] as? String ?? "", $0["alias"] as? String ?? ""] })
+            list += Translation.terms(novel.id).filter { !have.contains($0.t) && $0.t.count > 2 }.map { ["id": "t:" + $0.s, "name": $0.t, "alias": ""] }
+        }
         let style = settings.prefs.nameStyle
         guard pageReady else { return }   // the page sends «loaded» (and names follow) once it is ready
         sentNames = "\(style)|\(settings.prefs.showNames)"
@@ -1172,6 +1332,14 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     /// A character's name tapped in the text: its card over the page (everything about it, and editing), never a
     /// trip out of the reader; closing the card is being back in the chapter where you were.
     private func showCharacter(_ id: String, near r: CGRect) {
+        if id.hasPrefix("t:"), let t = Translation.terms(novel.id).first(where: { "t:" + $0.s == id }) {
+            closeOverlays()
+            let look = Appearance.shared.look
+            let host = sheetHost(TermForm(novel: novel, term: t) { [weak self] in self?.sendNames(); self?.showAgain() }.environment(\.look, look))
+            host.overrideUserInterfaceStyle = look.dark ? .dark : .light
+            presentOnTop(host)
+            return
+        }
         guard characters.contains(where: { ($0["id"] as? String) == id }) else { return }
         openCharacterCard(id)
     }
@@ -1499,6 +1667,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         case .guide: toggleGuide()
         case .autoScroll: toggleAutoScroll()
         case .lock: toggleLock()
+        case .translate: openTranslation()
         case .site: openSite()
         case .mirror: chapterFromMirror()
         case .refetch: refetch()
@@ -1823,7 +1992,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         guard sig != marksSeen else { return }
         marksSeen = sig
         for ch in loadedInPage {
-            call("JR.setMarks(ch, l)", ["ch": ch, "l": NovelLibrary.marks(b, chapter: ch).marks])
+            call("JR.setMarks(ch, l)", ["ch": ch, "l": marksOnPage(NovelLibrary.marks(b, chapter: ch).marks, ch)])
         }
         refreshBookmarks()
     }
@@ -1909,10 +2078,13 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
 
     func goTo(chapterIndex i: Int) { leaveMark(); show(i, place: nil, come: true) }
 
-    /// Where you were before jumps, like a browser: back to each place in turn, and forward again after going back.
-    /// Two small pills at the bottom corner, each with the chapter's number.
-    private var backStack: [(i: Int, p: Int, o: Double)] = []
-    private var fwdStack: [(i: Int, p: Int, o: Double)] = []
+    /// Where he was before jumps (ReaderTrail): back to where he was reading, and forward again after going back. Two small
+    /// pills at the bottom corner, each with the chapter's number; held, each opens the list of every place left.
+    private lazy var trail: ReaderTrail = {
+        var t = (DB.shared.get("trail.\(novel.id)")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode(ReaderTrail.self, from: $0) } ?? ReaderTrail()
+        t.clean(now: Date().timeIntervalSince1970) { id in chapters.isEmpty || chapters.contains { $0.id == id } }
+        return t
+    }()
     private let backPill = GlassButton(symbol: "arrow.uturn.backward", size: 11)
     private let fwdPill = GlassButton(symbol: "arrow.uturn.forward", size: 11)
     private var backWidth: NSLayoutConstraint?
@@ -1928,17 +2100,50 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         return s
     }()
 
-    private var hasJumps: Bool { !backStack.isEmpty || !fwdStack.isEmpty }
-    /// the pills go away two minutes after the last jump
-    private var jumpExpiry: DispatchWorkItem?
-    private var herePlace: (i: Int, p: Int, o: Double) { (index, NovelBridge.num(lastPos["p"]), (lastPos["o"] as? Double) ?? 0) }
+    private var hasJumps: Bool { !trail.isEmpty }
+    /// the pills stay in sight a moment after a jump, with the rest of the page's buttons hidden
+    private var jumpGlance: DispatchWorkItem?
+    private var glancing = false
 
+    private var hereSpot: ReaderTrail.Spot {
+        let ch = chapters.indices.contains(index) ? chapters[index].id : 0
+        if NovelBridge.num(lastPos["id"]) == ch, ch != 0 { return .init(ch: ch, p: NovelBridge.num(lastPos["p"]), o: (lastPos["o"] as? Double) ?? 0) }
+        // the page has not said yet where it is: where that chapter was left
+        let at = Novels.shared.place(in: ch)
+        return .init(ch: ch, p: at?.p ?? 0, o: at?.o ?? 0)
+    }
+
+    /// Called before a jump, while the page is still where he was.
     func leaveMark() {
         guard chapters.indices.contains(index) else { return }
-        backStack.append(herePlace)
-        if backStack.count > 30 { backStack.removeFirst() }
-        fwdStack.removeAll()
+        trail.jump(from: hereSpot, now: Date().timeIntervalSince1970)
+        landing = true
+        keepTrail()
+    }
+    /// a jump is on its way: where it lands is told to the trail (show)
+    private var landing = false
+
+    private func keepTrail() {
+        if let d = try? JSONEncoder().encode(trail) { DB.shared.set("trail.\(novel.id)", String(decoding: d, as: UTF8.self)) }
+        glancing = true
         updateJumps()
+        jumpGlance?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.glancing = false
+            self.updateJumps()
+        }
+        jumpGlance = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
+    }
+
+    /// Chapter after chapter in a moment is a jump too: the page he was reading before the first of them is kept.
+    private var skim: (spot: ReaderTrail.Spot, at: Date, n: Int)?
+    private func skimmed() {
+        if let s = skim, Date().timeIntervalSince(s.at) < 25 {
+            skim = (s.spot, Date(), s.n + 1)
+            if s.n == 2 { trail.jump(from: s.spot, now: Date().timeIntervalSince1970); keepTrail() }
+        } else { skim = (hereSpot, Date(), 1) }
     }
 
     private func updateJumps() {
@@ -1959,45 +2164,46 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 p.button.addTarget(self, action: sel, for: .touchUpInside)
             }
         }
-        func num(_ i: Int) -> String { chapters.indices.contains(i) ? (chapters[i].numbered ? chapters[i].num : "\(i + 1)") : "" }
-        func set(_ p: GlassButton, _ w: NSLayoutConstraint?, _ place: (i: Int, p: Int, o: Double)?, _ say: String) {
+        func num(_ s: ReaderTrail.Spot) -> String {
+            guard let i = chapters.firstIndex(where: { $0.id == s.ch }) else { return "" }
+            return chapters[i].numbered ? chapters[i].num : "\(i + 1)"
+        }
+        func set(_ p: GlassButton, _ w: NSLayoutConstraint?, _ place: ReaderTrail.Spot?, _ say: String) {
             p.isHidden = place == nil
             guard let x = place else { return }
-            p.button.setTitle(" " + num(x.i), for: .normal)
-            p.button.accessibilityLabel = say + " " + num(x.i)
+            p.button.setTitle(" " + num(x), for: .normal)
+            p.button.accessibilityLabel = say + " " + num(x)
+            p.button.menu = placesMenu()
             w?.constant = ceil(p.button.intrinsicContentSize.width) + 22
         }
         jumpLeft?.constant = guideOn ? 66 : 14
-        jumpExpiry?.cancel()
-        if hasJumps {
-            let w = DispatchWorkItem { [weak self] in
-                self?.backStack.removeAll()
-                self?.fwdStack.removeAll()
-                self?.updateJumps()
+        set(backPill, backWidth, trail.back.last, "رجوع للفصل")
+        set(fwdPill, fwdWidth, trail.fwd.last, "تقدّم للفصل")
+        UIView.animate(withDuration: 0.2) { self.jumpRow.alpha = (self.chromeShown || self.glancing) && self.hasJumps ? 1 : 0 }
+    }
+
+    /// Every place left, the newest first, as the hold on a pill shows them.
+    private func placesMenu() -> UIMenu {
+        let rows = trail.places.prefix(12).compactMap { s -> UIAction? in
+            guard let c = chapters.first(where: { $0.id == s.ch }) else { return nil }
+            return UIAction(title: c.line, subtitle: Words.ago(s.at * 1000)) { [weak self] _ in
+                guard let self = self else { return }
+                self.trail.go(to: s, from: self.hereSpot, now: Date().timeIntervalSince1970)
+                self.travel(s)
             }
-            jumpExpiry = w
-            DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: w)
         }
-        set(backPill, backWidth, backStack.last, "رجوع للفصل")
-        set(fwdPill, fwdWidth, fwdStack.last, "تقدّم للفصل")
-        UIView.animate(withDuration: 0.2) { self.jumpRow.alpha = self.chromeShown && self.hasJumps ? 1 : 0 }
+        return UIMenu(title: "الأماكن اللي قفزت منها".tr, children: rows)
     }
 
-    @objc private func goBackTo() {
-        guard let b = backStack.popLast() else { return }
-        fwdStack.append(herePlace)
-        updateJumps()
+    private func travel(_ s: ReaderTrail.Spot) {
+        guard let i = chapters.firstIndex(where: { $0.id == s.ch }) else { return }
         Haptics.play("sel")
-        show(b.i, place: ["p": b.p, "o": b.o])
+        keepTrail()
+        show(i, place: ["p": s.p, "o": s.o])
     }
 
-    @objc private func goForward() {
-        guard let f = fwdStack.popLast() else { return }
-        backStack.append(herePlace)
-        updateJumps()
-        Haptics.play("sel")
-        show(f.i, place: ["p": f.p, "o": f.o])
-    }
+    @objc private func goBackTo() { if let s = trail.goBack(from: hereSpot, now: Date().timeIntervalSince1970) { travel(s) } else { updateJumps() } }
+    @objc private func goForward() { if let s = trail.goForward(from: hereSpot, now: Date().timeIntervalSince1970) { travel(s) } else { updateJumps() } }
 
     var progressText: String {
         // as the novel's page and the library count it: this chapter is in it (the menu said 5% where they said 8%)

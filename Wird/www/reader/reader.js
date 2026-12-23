@@ -195,10 +195,13 @@
     else if (!P.hideHead) h += '<header class="ch' + (latin ? ' lt' : '') + '">' + (label ? '<div class="n">' + esc(label) + '</div>' : '') + (ch.title ? '<div class="t">' + esc(ch.title) + '</div>' : '') + '</header>';
     else h += '<div class="ch-gap"></div>';
     h += '<article class="body">';
-    var lines = linesOf(ch);
+    var lines = linesOf(ch), pics = {};
+    /* the translator's pictures, each before its paragraph (one that does not come is taken out: picGone) */
+    (ch.pics || []).forEach(function (p) { pics[p[0]] = (pics[p[0]] || '') + '<figure class="pic"><img src="' + esc(p[1]) + '" alt="" onerror="JR.picGone(this)"></figure>'; });
     for (var i = 0; i < ch.paras.length; i++) {
       var t = ch.paras[i];
       if (lines[i]) h += LINE;
+      if (pics[i]) h += pics[i];
       if (t.indexOf('￼img:') === 0) { h += '<p data-i="' + i + '" class="pic"><img src="' + esc(t.slice(5)) + '" alt="" loading="lazy"></p>'; continue; }
       if (isBlank(t)) { h += '<p data-i="' + i + '" class="void" aria-hidden="true"></p>'; continue; }
       if (isRow(t)) { h += '<p data-i="' + i + '" class="scene" aria-hidden="true"></p>'; continue; }
@@ -208,6 +211,7 @@
       var ar = /[؀-ۿ]/.test(t), lk = ch.look && ch.look.p ? ch.look.p[String(i)] : null;
       h += '<p data-i="' + i + '" class="' + [k, ar ? 'ar' : 'lt', lk ? 'bk' : ''].join(' ').trim() + '"' + (lk ? ' style="' + lookCSS(lk) + '"' : '') + '></p>';
     }
+    for (var pa in pics) if (+pa >= ch.paras.length) h += pics[pa];
     h += '</article><footer class="end"><div class="rule"></div>';
     var meta = [];
     if (ch.words) meta.push(T('عدد الكلمات {}', num(ch.words)));
@@ -243,11 +247,16 @@
       try { ch.notes = JSON.parse(lastP.slice(7)); } catch (e) { ch.notes = ch.notes || {}; }
       ch.paras = ch.paras.slice(0, -1);
     }
+    /* the chapter's pictures ride there too (sources.js); the app has turned their addresses into its own (ch.pics) */
+    if (typeof lastP === 'string' && lastP.indexOf('\uFFFCpics:') === 0) ch.paras = ch.paras.slice(0, -1);
     /* 2.5.1: an EPUB section's own look (sizes, alignment, weight as the book sets them), riding with its notes */
     if (ch.notes && typeof ch.notes._look === 'string') {
       try { ch.look = JSON.parse(ch.notes._look); } catch (e) { ch.look = null; }
       delete ch.notes._look;
     }
+    /* speech, thoughts and names marked one way (speech.js); a book keeps its own */
+    if (!ch.asWritten) ch.asWritten = ch.paras;
+    ch.paras = P.talk && !ch.look && window.Speech ? window.Speech.unify(ch.asWritten) : ch.asWritten;
     var el = document.createElement('section');
     el.className = 'chap'; el.setAttribute('data-id', ch.id); el.innerHTML = secHTML(ch);
     var sec = { id: ch.id, ch: ch, el: el, paras: Array.prototype.slice.call(el.querySelectorAll('.body p')), text: ch.paras.slice(), notes: ch.notes || {}, fnBase: [] };
@@ -327,9 +336,11 @@
     setTimeout(function () { report(true); guideRefresh(); }, 60);
   }
 
+  var held = null;   /* the last place reported */
   function report(force, still) {
     if (!secs.length) return;
     var w = where(); if (!w) return;
+    held = w;
     var m;
     if (paged()) {
       var n = pageCount(), i = curPage();
@@ -382,6 +393,8 @@
 
   var JR = window.JR = {};
   JR.lang = function (d) { TR = d || {}; };
+  /* a picture that does not come leaves no hole */
+  JR.picGone = function (im) { var f = im && im.closest('figure.pic'); if (f) keepPlace(function () { f.remove(); }); };
 
   /* p: colours, fonts and sizes (see ReaderTheme.css) plus mode, anim, kashida, hideHead, comments */
   JR.setPrefs = function (p) {
@@ -398,7 +411,7 @@
       if (p.cols != null) root.style.setProperty('--cols', String(p.cols));
       if (p.dir != null && p.dir !== P.dir) { P.dir = p.dir; applyDir(bookDir(secs.length ? secs[0].ch : null)); }
       var rebuild = false, curId = secs.length > 1 ? where().id : null;   // read before the mode changes
-      ['mode', 'anim', 'kashida', 'hideHead', 'comments'].forEach(function (k) { if (p[k] != null && p[k] !== P[k]) { P[k] = p[k]; rebuild = true; } });
+      ['mode', 'anim', 'kashida', 'hideHead', 'comments', 'talk'].forEach(function (k) { if (p[k] != null && p[k] !== P[k]) { P[k] = p[k]; rebuild = true; } });
       root.classList.toggle('paged', paged());
       root.classList.toggle('kashida', !!P.kashida);
       if (p.sysBox != null) root.classList.toggle('nosys', !p.sysBox);
@@ -915,6 +928,12 @@
     var im = e.target;
     if (im && im.tagName === 'IMG' && im.parentNode && im.parentNode.classList && im.parentNode.classList.contains('pic')) {
       if (im.naturalWidth && im.naturalWidth <= 64 && im.naturalHeight <= 64) im.parentNode.classList.add('ic');
+      /* a chapter's picture coming in above what is read pushed the text down: the page stays on the same words */
+      var f = im.parentNode;
+      if (f.tagName === 'FIGURE') {
+        var r = f.getBoundingClientRect(), grew = r.height - 40;
+        if (paged()) { if (held) goTo(held); } else if (grew > 0 && r.top + 40 < 0) window.scrollBy(0, grew);
+      }
     }
   }, true);
 
@@ -978,7 +997,7 @@
     clearFound();   // a tap anywhere: the search's marks have done their work
     var nm = e.target.closest ? e.target.closest('.nm') : null;
     if (nm && !(window.getSelection() && !window.getSelection().isCollapsed)) { var nr = nm.getBoundingClientRect(); post({ t: 'nameTap', id: nm.getAttribute('data-c'), rect: { x: nr.left, y: nr.top, w: nr.width, h: nr.height } }); return; }
-    var im = e.target.closest ? e.target.closest('p.pic img') : null;
+    var im = e.target.closest ? e.target.closest('.pic img') : null;
     if (im) { post({ t: 'img', src: im.getAttribute('src') }); return; }
     var mk = e.target.closest ? e.target.closest('mark.hl, .nt') : null;
     if (mk) {

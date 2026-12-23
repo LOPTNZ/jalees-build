@@ -124,7 +124,7 @@ final class FlowTests: XCTestCase {
     /// Every tab of both groups opens, and coming back to the library keeps it as it was.
     func test01Tabs() {
         shot("ui01-library")
-        for (t, n) in [("دفتري", "ui02-notebook"), ("إنجازاتي", "ui03-progress"), ("الإعدادات", "ui04-settings")] { tab(t); shot(n) }
+        for (t, n) in [("دفتري", "ui02-notebook"), ("المجتمع", "ui03-progress"), ("الإعدادات", "ui04-settings")] { tab(t); shot(n) }
         tab("تصفّح"); shot("ui05-browse")
         for (t, n) in [("التحديثات", "ui06-updates"), ("التحميلات", "ui07-downloads"), ("السجل", "ui08-history")] { tab(t); shot(n) }
         // the main group is now a round button showing the tab it was left at
@@ -397,7 +397,7 @@ final class FlowTests: XCTestCase {
         mark("tab-notebook")
         tab("دفتري")
         mark("tab-progress")
-        tab("إنجازاتي")
+        tab("المجتمع")
         mark("tab-library")
         tab("المكتبة")
         sleep(1)
@@ -426,7 +426,7 @@ final class FlowTests: XCTestCase {
 
     /// إنجازاتي: goals with the achievements, then stats with the charts.
     func test06Progress() {
-        tab("إنجازاتي")
+        tab("المجتمع")
         tap(button("زد"), "daily goal +")
         shot("ui26-goals")
         app.swipeUp(); app.swipeUp()

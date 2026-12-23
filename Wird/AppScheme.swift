@@ -38,6 +38,15 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
                 }
                 return
             }
+        } else if let pic = ChapterPictures.read(path) {
+            // a chapter's picture: from the phone, else from its site and kept (ChapterPictures)
+            pending.insert(ObjectIdentifier(task))
+            Task { @MainActor [weak self] in
+                let d = await ChapterPictures.data(pic.url, chapter: pic.chapter)
+                guard let self = self, self.pending.remove(ObjectIdentifier(task)) != nil else { return }
+                self.answer(task, url, d, d.map(Store.mime(of:)) ?? "image/jpeg")
+            }
+            return
         } else if path.hasPrefix("/userfonts/") {
             // fonts the owner added for reading (FontStore)
             let name = String(path.dropFirst(11)).replacingOccurrences(of: "/", with: "")

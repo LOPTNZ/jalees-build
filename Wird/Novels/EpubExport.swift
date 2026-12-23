@@ -100,10 +100,12 @@ enum EpubExport {
         // chapters
         var items: [(id: String, file: String, title: String, volume: String)] = []
         for (n, ch) in list.enumerated() {
-            guard let t = texts[ch.id] else { continue }
+            // a novel read in Jalees's translation is exported in it (its chapters that have one)
+            guard let own = texts[ch.id] else { continue }
+            let t = Translation.shown(own, ch), translated = Translation.on(novel.id) && Translation.has(ch.id)
             let file = "chap_\(n + 1).xhtml"
             let paras = Replacer.apply(t.readable, novel: novel.id)
-            let title = ch.title.isEmpty ? t.title : ch.title
+            let title = ch.title.isEmpty || (translated && !t.title.isEmpty) ? t.title : ch.title
             try z.add("OEBPS/" + file, Data(chapterPage(number: ch.numbered ? ch.label : nil, title: title.isEmpty ? ch.label : title, paras: paras, breaks: t.breaks ?? []).utf8))
             items.append(("chap_\(n + 1)", file, ch.numbered ? (title.isEmpty ? ch.label : "\(ch.label) - \(title)") : (title.isEmpty ? ch.label : title), ch.volume))
             if n % 50 == 0 { progress("أكتب الملف: \(n + 1) من \(list.count)") }
@@ -171,7 +173,7 @@ enum EpubExport {
         let lines = Set(breaks)
         for (i, p) in paras.enumerated() {
             if lines.contains(i) { h += "<hr class=\"scene\"/>\n" }
-            if p.hasPrefix("\u{FFFC}img:") { continue }
+            if p.hasPrefix("\u{FFFC}") { continue }
             let t = p.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { continue }
             words += t.split(whereSeparator: { $0.isWhitespace }).count

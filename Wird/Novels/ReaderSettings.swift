@@ -105,6 +105,8 @@ struct ReaderPrefs: Codable, Equatable {
     var comments = true
     var swipeChapters = true
     var hideHeading = false
+    /// speech in “ ”, thoughts in « », marked names in ‘ ’, whatever the site writes (2.7, his rule)
+    var oneSpeech = true
     /// characters' names lightly marked in the text; a tap shows their card
     var showNames = true
     var showRibbon = false
@@ -132,6 +134,7 @@ struct ReaderPrefs: Codable, Equatable {
         comments = try c.decodeIfPresent(Bool.self, forKey: .comments) ?? x.comments
         swipeChapters = try c.decodeIfPresent(Bool.self, forKey: .swipeChapters) ?? x.swipeChapters
         hideHeading = try c.decodeIfPresent(Bool.self, forKey: .hideHeading) ?? x.hideHeading
+        oneSpeech = try c.decodeIfPresent(Bool.self, forKey: .oneSpeech) ?? x.oneSpeech
         showNames = try c.decodeIfPresent(Bool.self, forKey: .showNames) ?? x.showNames
         showRibbon = try c.decodeIfPresent(Bool.self, forKey: .showRibbon) ?? x.showRibbon
         sysBox = try c.decodeIfPresent(Bool.self, forKey: .sysBox) ?? x.sysBox
@@ -144,7 +147,7 @@ struct ReaderPrefs: Codable, Equatable {
     }
 
     var css: [String: Any] {
-        ["mode": mode, "anim": anim, "comments": comments, "hideHead": hideHeading, "cols": landscapeColumns, "sysBox": sysBox]
+        ["mode": mode, "anim": anim, "comments": comments, "hideHead": hideHeading, "talk": oneSpeech, "cols": landscapeColumns, "sysBox": sysBox]
     }
 }
 
@@ -308,6 +311,8 @@ enum Replacer {
         let (res, keep) = compiled(novel)
         guard !res.isEmpty else { return paras }
         return paras.map { p in
+            // (pictures and an EPUB's notes are not words)
+            if p.hasPrefix("\u{FFFC}") && !p.hasPrefix(EpubStore.notesPrefix) { return p }
             var s = p
             for (re, t) in res { s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: t) }
             if !keep.isEmpty, s.contains("\u{E0B0}") {

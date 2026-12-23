@@ -184,6 +184,7 @@ private struct PadSidebar: View {
     @Binding var sheet: PadSheet?
     let hide: () -> Void
     @ObservedObject private var router = Router.shared
+    @ObservedObject private var social = SocialStore.shared
     @ObservedObject private var lib = Library.shared
     @ObservedObject private var downloads = Downloads.shared
     @Environment(\.look) private var L
@@ -235,7 +236,7 @@ private struct PadSidebar: View {
                 group("جليس") {
                     tabRow(.library, selected: router.tab == .library && !filtered)
                     tabRow(.notebook)
-                    tabRow(.progress)
+                    tabRow(.progress, badge: social.waiting > 0 ? "\(social.waiting)" : nil)
                 }
                 group("الروايات") {
                     tabRow(.browse)

@@ -120,6 +120,10 @@ extension DB {
               paras=excluded.paras
             """, [chapter, t.title, Self.json(t.paras), t.removed, Date().timeIntervalSince1970, t.breaks.map(Self.json)])
         run("UPDATE chapters SET words=? WHERE id=?", [t.words, chapter])
+        // its pictures come down with it
+        if t.paras.last?.hasPrefix(ChapterPictures.prefix) == true {
+            ChapterPictures.save(t.paras, chapter: query("SELECT url FROM chapters WHERE id=?", [chapter]).first?.str("url") ?? "")
+        }
     }
 
     func keepBreaks(_ chapter: Int, _ breaks: [Int]) {

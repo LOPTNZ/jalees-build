@@ -610,5 +610,18 @@ struct WirdWidgets: WidgetBundle {
         NovelsWidget()
         QuoteWidget()
         SessionLiveActivity()
+        if #available(iOS 18.0, *) { ContinueControl() }
+    }
+}
+
+/// «كمّل قراءتي» in the Control Centre and on the Lock Screen (iOS 18)
+@available(iOS 18.0, *)
+struct ContinueControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "wird.continue") {
+            ControlWidgetButton(action: ContinueReading()) { Label("كمّل قراءتي", systemImage: "book") }
+        }
+        .displayName("كمّل قراءتي")
+        .description("يفتح آخر شي كنت تقرأه على مكانك.")
     }
 }
