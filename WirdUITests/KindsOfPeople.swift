@@ -78,13 +78,22 @@ extension FlowTests {
         guard tap(button("إنهاء"), "end") else { return }
         sleep(1)
         tap(app.buttons["session-minutes"].firstMatch, "correct the time")
-        let minutes = app.textFields.matching(NSPredicate(format: "label == %@ OR placeholderValue == %@", "دقائق", "0")).allElementsBoundByIndex.last
-        if let f = minutes, f.exists {
-            f.tap()
-            f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "25")
+        func write(_ field: String, _ n: String) {
+            let f = app.textFields[field].firstMatch
+            guard tap(f, field) else { return }
+            f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + n)
             sleep(1)
-        } else { XCTFail("no field for the minutes") }
-        XCTAssertTrue(says("25"), "the sheet says the corrected time")
+        }
+        // (25 went into the hours, a session of a day and an hour was kept, and this walk said all was well)
+        write("ساعات", "25")
+        tap(button("حفظ الجلسة"), "save a session of 25 hours")
+        XCTAssertTrue(says("أطول من يوم"), "it is not kept")
+        write("ساعات", "0")
+        write("دقائق", "90")
+        XCTAssertTrue(says("· 1 س 30 د"), "90 minutes are an hour and a half")
+        write("ساعات", "0")
+        write("دقائق", "25")
+        XCTAssertTrue(says("· 25 د"), "the sheet says the corrected time")
         shot("ui52-session-corrected")
         tap(button("حفظ الجلسة"), "save")
         sleep(2)

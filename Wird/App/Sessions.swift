@@ -231,6 +231,8 @@ final class SessionModel: ObservableObject {
         if b.volumes.indices.contains(v), let tot = b.volumes[v].total, p > tot {
             return b.unit.time ? "الوقت أكبر من مدة الكتاب (\(Words.hm(tot)))." : "الرقم أكبر من عدد \(b.unit.plu) (\(Int(tot)))."
         }
+        // (25 written as hours for 25 minutes)
+        if let m = minutes, m > 1440 { return "الجلسة أطول من يوم. راجع الساعات والدقائق." }
         let ms = minutes.map { $0 * 60_000 } ?? elapsed
         let start = t.optNum("sessionStart") ?? (Millis.now - ms)
         let s = Session(["id": .string(uid()), "bookId": .string(b.id), "start": .number(start), "minutes": .number((ms / 6000).rounded() / 10),
@@ -460,6 +462,7 @@ struct EndSessionSheet: View {
                 Button("لا تحفظها", role: .destructive) { s.discard() }
                 Button("إلغاء", role: .cancel) {}
             }
+            .onChange(of: minutes) { _ in err = "" }
             .onAppear { if !loaded { loaded = true; let x = s.suggestedEnd(); vi = x.vi; pos = x.pos } }
         }
     }

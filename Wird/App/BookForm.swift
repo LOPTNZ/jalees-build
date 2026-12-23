@@ -699,9 +699,11 @@ struct DurationField: View {
     @Environment(\.look) private var L
 
     var body: some View {
-        HStack(spacing: 8) {
-            box(Binding(get: { Double(safeInt(minutes) / 60) }, set: { minutes = min(max(0, $0), 1e7) * 60 + Double(safeInt(minutes) % 60) }), "س")
-            box(Binding(get: { Double(safeInt(minutes) % 60) }, set: { minutes = Double(safeInt(minutes) / 60) * 60 + min(59, max(0, $0)) }), "د")
+        HoursMinutes(minutes: $minutes) { h, m in
+            HStack(spacing: 8) {
+                box(h, "س")
+                box(m, "د")
+            }
         }
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -709,12 +711,12 @@ struct DurationField: View {
     private func box(_ v: Binding<Double>, _ unit: String) -> some View {
         HStack(spacing: 6) {
             TextField("0", value: v, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))).keyboardType(.asciiCapableNumberPad).multilineTextAlignment(.center).font(JFont.body(17)).monospacedDigit()
-            Text(unit).font(JFont.body(14)).foregroundStyle(Color(L.ink2))
+                .accessibilityLabel(unit == "س" ? "ساعات" : "دقائق")
+            Text(unit).font(JFont.body(14)).foregroundStyle(Color(L.ink2)).accessibilityHidden(true)
         }
         .padding(.horizontal, 10).frame(height: 48)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(L.bg)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(L.line), lineWidth: 1))
-        .accessibilityLabel(unit == "س" ? "ساعات" : "دقائق")
     }
 }
 

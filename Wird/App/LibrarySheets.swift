@@ -289,10 +289,12 @@ struct PositionField: View {
 
     var body: some View {
         if unitTime {
-            HStack(spacing: 10) {
-                numberBox(Binding(get: { Double(iv(value) / 60) }, set: { value = min(1e6, max(0, $0)) * 60 + Double(iv(value) % 60) }), label: "ساعات")
-                Text(":").font(JFont.body(20, .medium))
-                numberBox(Binding(get: { Double(iv(value) % 60) }, set: { value = Double(iv(value) / 60) * 60 + min(59, max(0, $0)) }), label: "دقائق")
+            HoursMinutes(minutes: $value) { h, m in
+                HStack(spacing: 10) {
+                    numberBox(h, label: "ساعات")
+                    Text(":").font(JFont.body(20, .medium))
+                    numberBox(m, label: "دقائق")
+                }
             }
             .environment(\.layoutDirection, .leftToRight)
         } else {
@@ -303,9 +305,6 @@ struct PositionField: View {
             }
         }
     }
-
-    /// a whole number of minutes that can't crash Int() (a very long typed number, or a negative one)
-    private func iv(_ v: Double) -> Int { v.isFinite ? Int(min(max(v, 0), 1e9)) : 0 }
 
     private func numberBox(_ v: Binding<Double>, label: String) -> some View {
         TextField(label, value: v, format: .number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))

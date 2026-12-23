@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Wird
 
@@ -69,5 +70,17 @@ final class HistoryDayTests: XCTestCase {
         XCTAssertEqual(novel("أ", [("747", "الفصل 747"), ("760", "الفصل 760")]).what, "الفصول 747 إلى 760")
         XCTAssertEqual(novel("أ", [("", "مقدمة"), ("1", "الفصل 1")]).what, "مقدمة … الفصل 1")
         XCTAssertEqual(HistoryDay(day: day, items: []).name, "اليوم")
+    }
+
+    /// 90 written in the minutes' box is an hour and a half, not 59 minutes.
+    func testHoursAndMinutes() {
+        typealias T = HoursMinutes<EmptyView>
+        XCTAssertEqual(T.total(0, 90), 90)
+        XCTAssertEqual(T.total(1, 90), 150)
+        XCTAssertEqual(T.total(-2, -5), 0)
+        XCTAssertTrue(T.parts(90) == (1, 30))
+        XCTAssertTrue(T.parts(25) == (0, 25))
+        XCTAssertTrue(T.parts(.nan) == (0, 0))
+        XCTAssertLessThanOrEqual(T.total(1e12, 1e12), 1e9)
     }
 }

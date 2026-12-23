@@ -546,6 +546,35 @@ struct SplashView: View {
 
 /// Ends typing first (a number field hands over its value only when editing ends), then runs the action: so tapping
 /// «حفظ» right after typing a page count saves that count.
+/// Two boxes for a length of time, hours and minutes. Each keeps what is typed in it: 90 minutes is an hour and a half
+/// (it became 59 without a word), and the two are set right once he leaves the box.
+struct HoursMinutes<Boxes: View>: View {
+    @Binding var minutes: Double
+    @ViewBuilder let boxes: (Binding<Double>, Binding<Double>) -> Boxes
+    @State private var h = 0.0
+    @State private var m = 0.0
+
+    var body: some View {
+        boxes(Binding(get: { h }, set: { h = $0; write($0, m) }), Binding(get: { m }, set: { m = $0; write(h, $0) }))
+            .onAppear(perform: split)
+            .onChange(of: minutes) { v in if Self.total(h, m) != Self.whole(v) { split() } }
+            // (after the box has given its last number)
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification)) { _ in DispatchQueue.main.async { split() } }
+    }
+
+    private func write(_ h: Double, _ m: Double) {
+        let t = Self.total(h, m)
+        if t != Self.whole(minutes) { minutes = t }
+    }
+
+    private func split() { (h, m) = Self.parts(minutes) }
+
+    /// (a very long number typed can't crash Int(), nor a negative one)
+    static func whole(_ v: Double) -> Double { Double(max(0, safeInt(v))) }
+    static func total(_ h: Double, _ m: Double) -> Double { whole(min(max(0, h), 1e6) * 60 + min(max(0, m), 1e6)) }
+    static func parts(_ minutes: Double) -> (Double, Double) { let t = Int(whole(minutes)); return (Double(t / 60), Double(t % 60)) }
+}
+
 @MainActor func afterEditing(_ f: @escaping () -> Void) {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { f() }
