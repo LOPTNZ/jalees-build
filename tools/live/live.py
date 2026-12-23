@@ -1,6 +1,6 @@
 """The live session from this computer (see server.py). The key is made on the first `start` and stays in ~/.ssh.
 
-  python tools/live/live.py start            push the app to the build repo's `live` branch and open a Mac (about 10 min)
+  python tools/live/live.py start            push the app to the build repo and open a Mac (about 10 min)
   python tools/live/live.py up               wait for it; prints when the app is built and the simulator is on
   python tools/live/live.py sync             send the files changed since the last sync
   python tools/live/live.py run '<bash>'     run something there and print its output (follows long ones)
@@ -121,11 +121,11 @@ def main():
             subprocess.run([KEYGEN, '-q', '-t', 'ed25519', '-N', '', '-C', 'jalees-live', '-f', KEY], check=True)
         pub = open(KEY + '.pub').read()
         open(os.path.join(ROOT, 'tools/live/signer.pub'), 'w', newline='\n').write(' '.join(pub.split()[:2]) + '\n')
-        env = dict(os.environ, BRANCH='live')
+        env = dict(os.environ, SKIP='1')   # main gets the files without starting a check
         r = subprocess.run(['bash', 'tools/push_build.sh'], cwd=ROOT, env=env, capture_output=True, text=True)
         print(r.stdout.strip()[-200:])
         time.sleep(3)
-        print(sh('gh', 'workflow', 'run', 'live.yml', '-R', REPO, '--ref', 'live').stderr)
+        print(sh('gh', 'workflow', 'run', 'live.yml', '-R', REPO, '--ref', 'main').stderr)
         time.sleep(8)
         i = json.loads(sh('gh', 'run', 'list', '-R', REPO, '--workflow', 'live.yml', '-L', '1', '--json', 'databaseId').stdout)[0]['databaseId']
         keep(run=i, url='', files=changed())
