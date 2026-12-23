@@ -19,7 +19,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: The door (signed requests only)
         run: |
-          brew install cloudflared xcodegen > /tmp/brew.log 2>&1 || tail -5 /tmp/brew.log
+          # (their own builds: brew makes both from source on an Intel Mac, half an hour)
+          mkdir -p /tmp/bin && cd /tmp/bin
+          A=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo amd64)
+          (curl -fsSL --retry 3 "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-$A.tgz" | tar xz) &
+          (curl -fsSL --retry 3 -o x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q x.zip) &
+          wait; cd - > /dev/null
+          export PATH="/tmp/bin:/tmp/bin/xcodegen/bin:$PATH"
+          echo /tmp/bin >> "$GITHUB_PATH"; echo /tmp/bin/xcodegen/bin >> "$GITHUB_PATH"
+          command -v cloudflared xcodegen || brew install cloudflared xcodegen > /tmp/brew.log 2>&1 || tail -5 /tmp/brew.log
           nohup python3 tools/live/server.py 7777 > /tmp/server.log 2>&1 &
           nohup cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:7777 > /tmp/tunnel.log 2>&1 &
           for i in $(seq 1 60); do U=$(grep -oE "https://[a-z0-9-]+\.trycloudflare\.com" /tmp/tunnel.log | head -1); [ -n "$U" ] && break; sleep 1; done

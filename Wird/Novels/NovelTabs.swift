@@ -104,7 +104,7 @@ struct BrowseTab: View {
         .preferredColorScheme(look.dark ? .dark : .light)
         .overlay { if let b = busy { BusyCard(look: look, text: b) } }
         .alert(note ?? "", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button("تمام", role: .cancel) {} }
-        .task { await loadSources(); await SiteRepo.updateIfDue() }
+        .task { await loadSources(); takeSearch(); await SiteRepo.updateIfDue() }
         .sheet(isPresented: $ordering, onDismiss: { orderVersion += 1 }) {
             SiteOrderSheet(look: look, sources: sources, name: shortName)
         }
@@ -115,6 +115,7 @@ struct BrowseTab: View {
             run(asked, english: en)
         })
         .onReceive(NotificationCenter.default.publisher(for: .browseSite)) { n in debugSite = n.object as? String }
+        .onReceive(NotificationCenter.default.publisher(for: .browseSearch)) { _ in takeSearch() }
         .navigationDestination(isPresented: Binding(get: { debugSite != nil && debugSource != nil }, set: { if !$0 { debugSite = nil } })) {
             if let s = debugSource {
                 SourceBrowse(look: look, site: debugSite ?? "", name: shortName(s), english: (s["lang"] as? String) == "en")
@@ -237,6 +238,15 @@ struct BrowseTab: View {
         }
         .animation(.easeOut(duration: 0.2), value: siteState)
     }
+
+    /// a name asked for from elsewhere: looked for once the sites are known
+    private func takeSearch() {
+        guard let q = Self.asked, !sources.isEmpty else { return }
+        Self.asked = nil
+        query = q
+        search()
+    }
+    static var asked: String?
 
     private func search() {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -1048,6 +1058,8 @@ private struct NearEnd: ViewModifier {
 extension Notification.Name {
     /// for the simulator check: a site's list, opened from تصفّح
     static let browseSite = Notification.Name("jalees.browseSite")
+    /// a name looked for in every site (typed in «رواية من موقع»)
+    static let browseSearch = Notification.Name("jalees.browseSearch")
 }
 
 /// A novels tab's title in its list (التحديثات، التحميلات، السجل), as every tab has it: 28pt Reem Kufi and the session

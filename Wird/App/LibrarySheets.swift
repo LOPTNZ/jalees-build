@@ -91,22 +91,35 @@ struct NovelAddSheet: View {
                                                   "realmnovel.com": "realmnovel", "wtr-lab.com": "wtrlab", "wetriedtls.com": "wetriedtls",
                                                   "ranobes.top": "ranobes", "ranobes.net": "ranobes"]
 
+    /// The link in what was pasted or typed: a link alone, one inside a message somebody sent, or one without its https.
+    nonisolated static func link(in text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = t.range(of: #"https?://[^\s<>"“”«»]+"#, options: [.regularExpression, .caseInsensitive]) {
+            let l = String(t[r]).trimmingCharacters(in: CharacterSet(charactersIn: ".,،؛)]"))
+            return URL(string: l)?.host != nil || URL(string: l.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "%#").union(.urlFragmentAllowed)) ?? "")?.host != nil ? l : nil
+        }
+        guard t.range(of: #"^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(/\S*)?$"#, options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
+        return "https://" + t
+    }
+
     /// the site of a link, when Jalees reads it itself
-    static func site(of link: String) -> (id: String, name: String, home: String, lang: String, comments: Bool)? {
-        guard let h = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines))?.host?.lowercased() else { return nil }
+    static func site(of text: String) -> (id: String, name: String, home: String, lang: String, comments: Bool)? {
+        guard let l = link(in: text), let h = URL(string: l.components(separatedBy: "/").prefix(3).joined(separator: "/"))?.host?.lowercased() else { return nil }
         let host = h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
         guard let id = hosts[host] else { return nil }
         return sites.first { $0.id == id }
     }
 
-    private var looksLikeLink: Bool {
+    private var looksLikeLink: Bool { Self.link(in: url) != nil }
+    /// a novel's name typed where its link goes: looked for in the sites
+    private var name: String? {
         let t = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.contains(".") && URL(string: t)?.host != nil
+        return !looksLikeLink && t.count >= 2 && !t.lowercased().hasPrefix("http") ? t : nil
     }
 
     var body: some View {
         JSheet(title: "رواية من موقع") {
-            Text("الصق رابط صفحة الرواية أو رابط أي فصل منها، وتصير الرواية كتاب في مكتبتك بفصولها.").font(JFont.body(14.5)).foregroundStyle(Color(L.ink2))
+            Text("الصق رابط صفحة الرواية أو رابط أي فصل منها، وتصير الرواية كتاب في مكتبتك بفصولها. أو اكتب اسمها وأدوّر عليها لك.").font(JFont.body(14.5)).foregroundStyle(Color(L.ink2))
             HStack(spacing: 8) {
                 Image(systemName: "link").foregroundStyle(Color(L.ink2))
                 TextField("https://…", text: $url).font(JFont.body(16)).keyboardType(.URL).textInputAutocapitalization(.never)
@@ -147,6 +160,9 @@ struct NovelAddSheet: View {
             }
             if busy {
                 HStack(spacing: 10) { ProgressView(); Text(msg.isEmpty ? "أتصل بالموقع" : msg).font(JFont.body(14)).foregroundStyle(Color(L.ink2)) }
+            } else if let n = name {
+                Button { find(n) } label: { Label("دوّر على «{}» في المواقع".with(n), systemImage: "magnifyingglass").lineLimit(1).frame(maxWidth: .infinity) }
+                    .buttonStyle(JButtonStyle(look: L, primary: true))
             } else {
                 Button { add() } label: { Label("أضف الرواية", systemImage: "plus").frame(maxWidth: .infinity) }
                     .buttonStyle(JButtonStyle(look: L, primary: true))
@@ -194,9 +210,18 @@ struct NovelAddSheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NotificationCenter.default.post(name: .browseSite, object: id) }
     }
 
+    /// a name, not a link: «تصفّح» looks for it in every site
+    private func find(_ n: String) {
+        BrowseTab.asked = n
+        dismiss()
+        done()
+        Router.shared.select(.browse)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NotificationCenter.default.post(name: .browseSearch, object: nil) }
+    }
+
     private func add() {
-        let u = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard u.contains(".") else { err = "الصق رابط الرواية أو رابط فصل منها."; return }
+        if let n = name { find(n); return }
+        guard let u = Self.link(in: url) else { err = "الصق رابط الرواية أو رابط فصل منها."; return }
         busy = true; err = ""; msg = "أتصل بالموقع"
         Task {
             let r = await NovelBridge.add(u) { s in msg = s }

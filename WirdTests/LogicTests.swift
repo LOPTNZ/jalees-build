@@ -25,6 +25,19 @@ final class LogicTests: XCTestCase {
 
     // MARK: undo (2.6.1: a walk tapped «تراجع» as the message faded: nothing came back, and it said «تم التراجع»)
 
+    /// What is pasted in «رواية من موقع»: a link, a message with one in it, an address without https, or a name.
+    func testLinkInWhatWasPasted() {
+        XCTAssertEqual(NovelAddSheet.link(in: " https://kolnovel.com/series/a/ "), "https://kolnovel.com/series/a/")
+        XCTAssertEqual(NovelAddSheet.link(in: "شوف هذي: https://cenele.com/novel/ظل-العبد/ مرة حلوة"), "https://cenele.com/novel/ظل-العبد/")
+        XCTAssertEqual(NovelAddSheet.link(in: "(https://wtr-lab.com/en/novel/1/a)."), "https://wtr-lab.com/en/novel/1/a")
+        XCTAssertEqual(NovelAddSheet.link(in: "kolnovel.com/series/a"), "https://kolnovel.com/series/a")
+        XCTAssertEqual(NovelAddSheet.link(in: "www.rewayat.club"), "https://www.rewayat.club")
+        XCTAssertNil(NovelAddSheet.link(in: "ظل العبد"))
+        XCTAssertNil(NovelAddSheet.link(in: "Lord of the Mysteries 2.0"))
+        XCTAssertEqual(NovelAddSheet.site(of: "شوف https://cenele.com/novel/ظل-العبد/")?.id, "cenele")
+        XCTAssertEqual(NovelAddSheet.site(of: "kolnovel.com/series/a")?.id, "kolnovel")
+    }
+
     /// Counts as Arabic says them, the hundreds too («100 فصل», not «100 فصلًا»).
     func testCounts() {
         let f = ["فصل واحد", "فصلان", "فصول", "فصلًا"]

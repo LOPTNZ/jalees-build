@@ -2905,5 +2905,7 @@
 "انضافت «{}»: {} ": "“{}” added: {} ",
 " أو ": " or ",
 "وصل {} فصل جديد": "{} new chapters arrived",
-" · آخرها الفصل {}": " · the last is chapter {}"
+" · آخرها الفصل {}": " · the last is chapter {}",
+"الصق رابط صفحة الرواية أو رابط أي فصل منها، وتصير الرواية كتاب في مكتبتك بفصولها. أو اكتب اسمها وأدوّر عليها لك.": "Paste the link of the novel's page or of any of its chapters, and it becomes a book in your library with its chapters. Or type its name and I'll look for it.",
+"دوّر على «{}» في المواقع": "Look for “{}” in the sites"
 }
