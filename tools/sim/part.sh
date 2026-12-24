@@ -55,8 +55,11 @@ fi
 ( while true; do sleep 30; for pid in $(pgrep -f "Wird.app/Wird"); do sample "$pid" 1 -file "$OUT/samples/$(date +%H%M%S)-$pid.txt" > /dev/null 2>&1; done; done ) &
 SAMPLER=$!
 RUN=$(ls build/Build/Products/*.xctestrun | head -1)
+# (a walk stuck for good is ended at 40 minutes and the next goes on: the simulator's graphics bridge, MTLSimDriver, once never
+# answered, and one walk took the 80 minutes of all the others)
 for try in 1 2 3; do
-  TEST_RUNNER_SHOTS="$PWD/$OUT" xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$DEV" "${ONLY[@]}" 2>&1 \
+  TEST_RUNNER_SHOTS="$PWD/$OUT" xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$DEV" "${ONLY[@]}" \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2700 2>&1 \
     | tee "out-sim/test-$PART.log" | grep -E "error:|Test Case .*(passed|failed)|: error|XCTAssert|not found|TEST (EXECUTE )?(SUCCEEDED|FAILED)" || true
   # (a machine too busy to begin: «Timed out while loading Accessibility», and not one test was started. Asked again; a test
   # that began and failed is never run again)
