@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One part of the full check, on a Mac of its own, with the app already built (sim.yml's «build» job made it):
-#   bash tools/sim/part.sh pictures | unit | walk-1 | walk-2 | walk-3 | walk-4 | ipad | only-<test>+<test>
+#   bash tools/sim/part.sh pictures | unit | walk-1 | walk-2 | walk-3 | walk-4 | ipad | only-<number>+<number>
 # The parts ran one after another on one Mac for two hours; beside each other they take a third of that.
 set -uo pipefail
 PART=$1
@@ -16,8 +16,10 @@ case "$PART" in
   # (what is in no list above, so a new walk is never forgotten)
   walk-4) T="WirdUITests";;
   ipad) T="$W/test01Tabs $W/test03BookPage $W/test05NotebookQuote $W/test10ReaderChapters $W/test14BrowseSites $W/test19ReaderNotebook $W/test20EnglishDevice $W/test23RulesBack $W/test24PadShell $W/test40JourneyBrowsingTheLibrary";;
-  # some walks alone: only-test08aPageOpensReader+test21ReaderMenuEditor
-  only-*) T=""; for t in $(echo "${PART#only-}" | tr + ' '); do T="$T $W/$t"; done;;
+  # some walks alone, by their numbers: only-08a+21 (whole names made the run's name longer than GitHub takes)
+  only-*) T=""; for t in $(echo "${PART#only-}" | tr + ' '); do
+    n=$(grep -rhoE "func test$t[A-Z][A-Za-z0-9]*\(" WirdUITests | sed -E 's/func (.*)\(/\1/' | head -1)
+    [ -n "$n" ] || { echo "no walk numbered $t"; exit 1; }; T="$T $W/$n"; done;;
   *) echo "no part called $PART"; exit 1;;
 esac
 ONLY=(); for t in $T; do ONLY+=("-only-testing:$t"); done
