@@ -20,8 +20,8 @@ final class FlowTests: XCTestCase {
         // the app writes down its own late frames next to the marks (StallWatch)
         if let d = Self.dir { app.launchEnvironment["JALEES_STALLS"] = d.appendingPathComponent("stalls.txt").path }
         // (what is offered for a few seconds is offered for longer on a machine that takes several to find a button)
-        // (twice as long again: a tap on «تراجع» came 35 s after the removal once, with 32 s given)
-        if Self.slow > 1 { app.launchEnvironment["JALEES_SLOW"] = String(Int(Self.slow * 2)) }
+        // (much longer: a tap on «تراجع» came 65 s after the removal, with a look at the carousel and two swipes in between)
+        if Self.slow > 1 { app.launchEnvironment["JALEES_SLOW"] = String(Int(Self.slow * 6)) }
         app.launch()
         _ = app.buttons["المكتبة"].waitForExistence(timeout: 15)
         sleep(3) // the splash
