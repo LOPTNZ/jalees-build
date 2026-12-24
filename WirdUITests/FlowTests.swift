@@ -1390,7 +1390,9 @@ final class FlowTests: XCTestCase {
         }
         // (the book that was in the middle stays there: on a simulator just made the novel stands beside it)
         for _ in 0..<4 where !cont.waitForExistence(timeout: 3) {
-            app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "مكتبتك")).firstMatch.swipeLeft()
+            // (one book at a time: a swipe flew past it)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.42))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.42)), withVelocity: .slow, thenHoldForDuration: 0.3)
             sleep(2)
         }
         guard cont.waitForExistence(timeout: 6) else { XCTFail("no «تابع · …» in the library"); shot("ui126-no-continue"); return }
