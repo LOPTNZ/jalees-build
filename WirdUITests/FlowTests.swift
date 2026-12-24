@@ -525,6 +525,8 @@ final class FlowTests: XCTestCase {
         sleep(6)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 20 * Self.slow), "the reader's page is not there")
+        // (the first page of a simulator just made takes a minute to draw, and taps before it are lost)
+        _ = web.staticTexts.firstMatch.waitForExistence(timeout: 30 * Self.slow)
         return web
     }
 

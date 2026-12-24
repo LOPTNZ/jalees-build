@@ -22,6 +22,12 @@ final class SessionModel: ObservableObject {
     var book: Book? { timer.flatMap { Library.shared.state.book($0.str("bookId")) } }
     var running: Bool { timer?.optNum("startedAt") != nil }
 
+    /// the session just ended, for its screens while they go down (they went empty at once: a white sheet sliding away)
+    private(set) var ended: (book: Book, timer: JSONObject, ms: Double)?
+    var shownBook: Book? { timer == nil ? ended?.book : book }
+    var shownTimer: JSONObject? { timer ?? ended?.timer }
+    var shownMs: Double { timer == nil ? ended?.ms ?? 0 : elapsed }
+
     /// milliseconds read so far
     var elapsed: Double {
         guard let t = timer else { return 0 }
@@ -234,6 +240,7 @@ final class SessionModel: ObservableObject {
         // (25 written as hours for 25 minutes)
         if let m = minutes, m > 1440 { return "الجلسة أطول من يوم. راجع الساعات والدقائق." }
         let ms = minutes.map { $0 * 60_000 } ?? elapsed
+        ended = (b, t, elapsed)
         let start = t.optNum("sessionStart") ?? (Millis.now - ms)
         let s = Session(["id": .string(uid()), "bookId": .string(b.id), "start": .number(start), "minutes": .number((ms / 6000).rounded() / 10),
                          "units": .number(Self.unitsBetween(b, t.int("vi"), t.num("pos"), v, p)), "unit": .string(b.unit.rawValue),
@@ -255,6 +262,7 @@ final class SessionModel: ObservableObject {
     }
 
     func discard() {
+        if let b = book, let t = timer { ended = (b, t, elapsed) }
         Library.shared.change { $0.timer = nil }
         stopAll()
         ToastCenter.shared.show("ما انحفظت الجلسة")
@@ -289,7 +297,7 @@ struct SessionScreen: View {
     var body: some View {
         ZStack {
             Color(L.stage).ignoresSafeArea()
-            if let b = s.book {
+            if let b = s.shownBook {
                 if lib.state.settings.raw.bool("sessCover"), let img = lib.softBackdrop(b.cover) {
                     Image(uiImage: img).resizable().interpolation(.medium).scaledToFill().overlay(Color.black.opacity(0.62)).ignoresSafeArea()
                 }
@@ -320,7 +328,7 @@ struct SessionScreen: View {
             .frame(maxWidth: .infinity).padding(16)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.06)))
             VStack(spacing: 4) {
-                Text(clock(s.elapsed)).font(.system(size: 64, weight: .medium, design: .rounded)).monospacedDigit().environment(\.layoutDirection, .leftToRight)
+                Text(clock(s.shownMs)).font(.system(size: 64, weight: .medium, design: .rounded)).monospacedDigit().environment(\.layoutDirection, .leftToRight)
                 Text(s.running ? "جارية" : "متوقفة مؤقتًا").font(JFont.body(14, .medium)).foregroundStyle(s.running ? Color(L.accent) : Color(L.stageInk).opacity(0.7))
                 if let left = s.countdownLeft {
                     Text(left > 0 ? "متبقي " + mmss(left) : "انتهى العد التنازلي").font(JFont.body(13)).opacity(0.8)
@@ -425,8 +433,8 @@ struct EndSessionSheet: View {
     static let long = 180.0
 
     var body: some View {
-        if let b = s.book, let t = s.timer {
-            let read = minutes ?? s.elapsed / 60_000
+        if let b = s.shownBook, let t = s.shownTimer {
+            let read = minutes ?? s.shownMs / 60_000
             JSheet(title: "إنهاء الجلسة".tr, subtitle: b.title + " · " + Words.fmtMin(read), fit: true) {
                 if b.series {
                     Picker("المجلد", selection: $vi) {
@@ -469,7 +477,7 @@ struct EndSessionSheet: View {
 
     private func preview(_ b: Book, _ t: JSONObject) -> String {
         let n = SessionModel.unitsBetween(b, t.int("vi"), t.num("pos"), vi, pos)
-        let ms = minutes.map { $0 * 60_000 } ?? s.elapsed
+        let ms = minutes.map { $0 * 60_000 } ?? s.shownMs
         if b.unit.time { return "استمعت إلى " + Words.fmtMin(n) + " من الكتاب" }
         let sp = ms >= 60_000 && n > 0 ? n / (ms / 3_600_000) : nil
         return (b.isAudio ? "استمعت إلى " : "قرأت ") + Words.cnt(n, b.unit.forms) + (sp.map { " · " + Words.n0($0) + " " + b.unit.pl + " في الساعة" } ?? "")

@@ -547,19 +547,31 @@ struct SplashView: View {
 /// Ends typing first (a number field hands over its value only when editing ends), then runs the action: so tapping
 /// «حفظ» right after typing a page count saves that count.
 /// Two boxes for a length of time, hours and minutes. Each keeps what is typed in it: 90 minutes is an hour and a half
-/// (it became 59 without a word), and the two are set right once he leaves the box.
+/// (it became 59 without a word), and the two are set right once he has left both. A box touched is taken whole, so what
+/// he types replaces its number (90 beside a «0» could come out as 900).
 struct HoursMinutes<Boxes: View>: View {
     @Binding var minutes: Double
     @ViewBuilder let boxes: (Binding<Double>, Binding<Double>) -> Boxes
     @State private var h = 0.0
     @State private var m = 0.0
+    /// the field being typed in, here or anywhere on the page
+    @State private var typing: ObjectIdentifier?
 
     var body: some View {
         boxes(Binding(get: { h }, set: { h = $0; write($0, m) }), Binding(get: { m }, set: { m = $0; write(h, $0) }))
             .onAppear(perform: split)
             .onChange(of: minutes) { v in if Self.total(h, m) != Self.whole(v) { split() } }
-            // (after the box has given its last number)
-            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification)) { _ in DispatchQueue.main.async { split() } }
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in
+                guard let f = n.object as? UITextField else { return }
+                typing = ObjectIdentifier(f)
+                guard f.keyboardType == .asciiCapableNumberPad else { return }
+                DispatchQueue.main.async { if f.isFirstResponder { f.selectedTextRange = f.textRange(from: f.beginningOfDocument, to: f.endOfDocument) } }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification)) { n in
+                if let f = n.object as? UITextField, typing == ObjectIdentifier(f) { typing = nil }
+                // (after the box has given its last number; from one box to the other nothing moves under his finger)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { if typing == nil { split() } }
+            }
     }
 
     private func write(_ h: Double, _ m: Double) {
