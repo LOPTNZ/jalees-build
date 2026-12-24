@@ -320,12 +320,17 @@ final class FlowTests: XCTestCase {
         sleep(5)
         // the visible one: the library tab underneath has the same book's button
         let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "ابدأ القراءة", "تابع القراءة"))
-        _ = all.firstMatch.waitForExistence(timeout: 10)
-        guard let go = all.allElementsBoundByIndex.first(where: { $0.isHittable }) else { XCTFail("no visible read button"); shot("ui40-no-reader"); return }
+        // (the page first: on a slow machine the library's own button, by the same name, was picked before the page came over
+        // it, and the tap fell on nothing)
+        let rules = button("قواعد الاستبدال")
+        XCTAssertTrue(rules.waitForExistence(timeout: 20 * Self.slow), "the novel's page is not there")
+        sleep(1)
+        let below = rules.frame.minY
+        guard let go = all.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.maxY < below }) else { XCTFail("no visible read button"); shot("ui40-no-reader"); return }
         go.tap()
         sleep(4)
         shot("ui40-reader-open")
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 6), "the reader's page is not there")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 6 * Self.slow), "the reader's page is not there")
         // with its buttons showing, the page pulled down closes the reader (as Apple Books), back on the novel's page
         if !button("القائمة").waitForExistence(timeout: 2) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
