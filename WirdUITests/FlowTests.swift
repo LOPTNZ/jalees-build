@@ -1388,6 +1388,11 @@ final class FlowTests: XCTestCase {
             tap(buttonStarting("دائري"), "the carousel")
             sleep(2)
         }
+        // (the book that was in the middle stays there: on a simulator just made the novel stands beside it)
+        for _ in 0..<4 where !cont.waitForExistence(timeout: 3) {
+            app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "مكتبتك")).firstMatch.swipeLeft()
+            sleep(2)
+        }
         guard cont.waitForExistence(timeout: 6) else { XCTFail("no «تابع · …» in the library"); shot("ui126-no-continue"); return }
         shot("ui126-carousel-chapter")
         XCTAssertEqual(Int(cont.label.split(separator: " ").last ?? ""), now, "the library's «\(cont.label)» is the reader's chapter \(now)")
