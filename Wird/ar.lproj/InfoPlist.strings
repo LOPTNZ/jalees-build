@@ -1,2 +1,5 @@
-/* Home screen name. The Info.plist name stays ASCII ("Jalees") because signing tools register it as the Apple App ID name, which must be English letters. */
-"CFBundleDisplayName" = "جليس";
+NSCameraUsageDescription = "لتصوير أغلفة الكتب، ومسح الباركود، وقراءة النص من الصفحات";
+NSPhotoLibraryUsageDescription = "لاختيار صور الأغلفة والشخصيات";
+NSPhotoLibraryAddUsageDescription = "لحفظ بطاقات الكتب والاقتباسات في صورك";
+NSFaceIDUsageDescription = "لقفل جليس وفتحه بوجهك";
+NSLocalNetworkUsageDescription = "للوصول إلى سيرفرك على شبكتك أو على Tailscale";

@@ -1,0 +1,6 @@
+/* what the phone says when it asks him for a permission, in an English Jalees */
+NSCameraUsageDescription = "To photograph book covers, scan barcodes and read text from pages";
+NSPhotoLibraryUsageDescription = "To choose pictures for covers and characters";
+NSPhotoLibraryAddUsageDescription = "To save cards of books and quotes to your photos";
+NSFaceIDUsageDescription = "To lock Jalees and open it with your face";
+NSLocalNetworkUsageDescription = "To reach your server on your network or over Tailscale";

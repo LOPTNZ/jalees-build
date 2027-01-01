@@ -4,6 +4,17 @@ import AVFoundation
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// The process's language is settled before UIKit asks for it: Jalees's own choice, not the phone's (an Arabic
+    /// Jalees just installed on an English phone is Arabic from its first launch).
+    static func main() {
+        // simulator pictures: -JaleesLang en shows the English interface; other checks run in Arabic
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-JaleesLang"), i + 1 < args.count { Lang.set(english: args[i + 1] == "en") }
+        else if args.contains("-JaleesRoute") { Lang.set(english: false) }
+        AppDirection.language()
+        UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(AppDelegate.self))
+    }
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // the simulator's stall log first, so the launch's own steps are in it (2.5.1: «the first time it hung a little»)
         if let f = ProcessInfo.processInfo.environment["JALEES_STALLS"] { StallWatch.start(f) }
@@ -20,12 +31,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         } }
         // the phone's voices, read once in the background, so reading aloud starts without a wait
         DispatchQueue.global(qos: .utility).async { _ = AVSpeechSynthesisVoice.speechVoices() }
-        // simulator pictures: -JaleesLang en shows the English interface; other checks run in Arabic
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-JaleesLang"), i + 1 < args.count { Lang.set(english: args[i + 1] == "en") }
-        else if args.contains("-JaleesRoute") { Lang.set(english: false) }
         AppDirection.apply()
         LangState.onChange = { DispatchQueue.main.async { AppDirection.apply() } }
+        if ProcessInfo.processInfo.arguments.contains("-JaleesFields") { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { AppDirection.fields() } }
         // the system's search bars keep their clear button while there are words, not only while typing
         UITextField.appearance(whenContainedInInstancesOf: [UISearchBar.self]).clearButtonMode = .always
         return true
@@ -133,11 +141,30 @@ enum AppDirection {
             }
         }
         for w in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows) { apply(to: w) }
-        // from the next launch the whole process runs in the app's language (dates, the keyboard's first choice)
+        language()
+    }
+
+    /// The whole process runs in the app's language (dates, the keyboard's first choice, the system's own words),
+    /// from the next launch when it is changed while Jalees is open.
+    static func language() {
         let want = Lang.english ? "en" : "ar"
         if (UserDefaults.standard.stringArray(forKey: "AppleLanguages") ?? []).first?.hasPrefix(want) != true {
             UserDefaults.standard.set([want], forKey: "AppleLanguages")
         }
+    }
+
+    /// The pictures' check only (-JaleesFields): which side each text field on the screen puts its words, in the log.
+    static func fields() {
+        let app = UIApplication.shared
+        NSLog("jalees fields: app dir %d, language %@", app.userInterfaceLayoutDirection.rawValue, Bundle.main.preferredLocalizations.first ?? "-")
+        func walk(_ v: UIView) {
+            if let f = v as? UITextField {
+                NSLog("jalees field: align %d, dir %d, rect %@, words %@", f.textAlignment.rawValue, f.effectiveUserInterfaceLayoutDirection.rawValue,
+                      NSCoder.string(for: f.bounds), NSCoder.string(for: f.placeholderRect(forBounds: f.bounds)))
+            }
+            v.subviews.forEach(walk)
+        }
+        for w in app.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows) { walk(w) }
     }
 
     static func apply(to w: UIWindow) {

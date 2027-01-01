@@ -43,6 +43,9 @@ targets:
           - INAlternativeAppName: جَليس
         WirdEdition: demo
         CFBundleDevelopmentRegion: ar
+        # both languages of Jalees, so the system's own pieces (paste, copy, pickers, a field's empty words) speak the one
+        # chosen in Jalees: with Arabic alone they stayed Arabic, and a field's words stood on the right, in an English one
+        CFBundleLocalizations: [ar, en]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true

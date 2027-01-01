@@ -52,7 +52,9 @@ settings 8 -JaleesRoute settings
 en-library 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-library
 en-notebook 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-notebook
 en-progress 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-progress
-en-settings 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-settings
+en-settings 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-settings -JaleesFields
+# English just chosen, the process still Arabic (until the next launch); and an Arabic Jalees on an English phone
+en-live-settings 8 -JaleesLang en -AppleLanguages (ar) -JaleesRoute tab-settings -JaleesFields
 en-page 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute page
 en-browse 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-browse
 en-updates 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-updates
@@ -69,12 +71,12 @@ live-generic 30 -JaleesRoute live https://novelfull.com/shadow-slave.html 1
 site-wtrlab 25 -JaleesRoute site-wtrlab
 site-kolnovel 20 -JaleesRoute site-kolnovel
 # an English phone with an Arabic Jalees (the owner's iPad): nothing may be mirrored
-enphone-library 8 -AppleLanguages (en) -AppleLocale en_US -JaleesRoute tab-library
-enphone-settings 8 -AppleLanguages (en) -AppleLocale en_US -JaleesRoute settings
-enphone-form 8 -AppleLanguages (en) -AppleLocale en_US -JaleesRoute form
-enphone-reader-themes 10 -AppleLanguages (en) -AppleLocale en_US -JaleesRoute reader-themes
-enphone-reader-reading 10 -AppleLanguages (en) -AppleLocale en_US -JaleesRoute reader-reading
-enphone-reader-marks 10 -AppleLanguages (en) -AppleLocale en_US -JaleesRoute reader-marks
+enphone-library 8 -AppleLocale en_US -JaleesRoute tab-library
+enphone-settings 8 -AppleLocale en_US -JaleesRoute settings -JaleesFields
+enphone-form 8 -AppleLocale en_US -JaleesRoute form
+enphone-reader-themes 10 -AppleLocale en_US -JaleesRoute reader-themes
+enphone-reader-reading 10 -AppleLocale en_US -JaleesRoute reader-reading
+enphone-reader-marks 10 -AppleLocale en_US -JaleesRoute reader-marks
 # an English book in the reader (left to right), and the line guide (one column, or its own column of two)
 reader-guide 10 -JaleesRoute reader-guide
 readeren 10 -JaleesRoute readeren

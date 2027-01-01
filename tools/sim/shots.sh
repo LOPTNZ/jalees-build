@@ -44,9 +44,10 @@ while read -r name wait args; do
   if [ -n "${SHOTS_DEVICE:-}" ]; then case "$name" in pad-*) ;; *) continue;; esac; else case "$name" in pad-*) continue;; esac; fi
   xcrun simctl terminate "$DEV" "$BID" > /dev/null 2>&1 || true
   # shellcheck disable=SC2086
-  # the phone's language is Arabic, unless the line names another (an English phone with an Arabic Jalees)
+  # the phone's language is Arabic, unless the line names a language or a place (the simulator itself is
+  # English: with the place alone it is an English phone with an Arabic Jalees)
   case " $args " in
-    *" -AppleLanguages "*) xcrun simctl launch "$DEV" "$BID" $args > /dev/null || echo "launch failed: $name";;
+    *" -AppleLanguages "*|*" -AppleLocale "*) xcrun simctl launch "$DEV" "$BID" $args > /dev/null || echo "launch failed: $name";;
     *) xcrun simctl launch "$DEV" "$BID" -AppleLanguages "(ar)" -AppleLocale ar_SA $args > /dev/null || echo "launch failed: $name";;
   esac
   sleep "$wait"
