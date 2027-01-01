@@ -90,6 +90,7 @@ final class OpenNotebook: ObservableObject {
 
     private var link: CADisplayLink?
     private var step: ((Double) -> Void)?
+    private var stopped = false
     private var began: CFTimeInterval = 0
 
     static var rtl: Bool { !Lang.english }
@@ -99,7 +100,11 @@ final class OpenNotebook: ObservableObject {
     @Published private(set) var wide = false
     @Published private(set) var low = false
     static var shape: String { RealBook.style == "cover" && shared.low ? "index" : RealBook.style }
+    /// the real notebook is what is on the screen (the bar under it lets its page go on behind it)
+    @Published var showing = false
     func fits(_ size: CGSize) {
+        // (not laid out yet: taken for a phone on its side, the shut notebook was found open on the day's page)
+        guard min(size.width, size.height) > 200 else { return }
         let w = size.width >= 900, l = size.height < 540
         if w != wide { wide = w }
         if l != low { low = l }
@@ -108,7 +113,11 @@ final class OpenNotebook: ObservableObject {
     /// what lies open is a page this screen has, and lies flat (never in the middle of a turn: it is asked again after it)
     private func settle() {
         guard !busy, let x = at else { return }
-        if x != .search, !Self.order.contains(x) { at = Self.first ?? .today }
+        if x != .search, !Self.order.contains(x) {
+            // its index, which only a phone on its side shows: upright again, it is shut
+            at = Self.first
+            if at == nil { motion.flight = nil; motion.p = 0; return }
+        }
         if motion.p < 1 { motion.p = 1 }
     }
 
@@ -133,6 +142,7 @@ final class OpenNotebook: ObservableObject {
     /// `each` is told the milliseconds gone since now, on every frame, until `ms` have.
     private func run(_ ms: Double, _ each: @escaping (Double) -> Void, done: @escaping () -> Void) {
         link?.invalidate()
+        if stopped { return }
         if UIAccessibility.isReduceMotionEnabled { each(ms); step = nil; done(); return }
         began = CACurrentMediaTime()
         step = { [weak self] t in
@@ -209,6 +219,8 @@ final class OpenNotebook: ObservableObject {
 
     /// (pictures) opening or turning to a page, stopped at a moment of it
     func still(_ to: Leaf, _ t: CGFloat, turning: Bool) {
+        link?.invalidate(); link = nil; step = nil
+        stopped = true
         let leaving = turning ? Strips(picture?(), rtl: Self.rtl) : nil
         busy = true
         at = to
@@ -336,14 +348,15 @@ struct RealNotebook<Page: View>: View {
         }
         .ignoresSafeArea()
         // the index and the dividers: it opens by itself, the first time it is seen
-        .onAppear(perform: begin)
+        .onAppear { book.showing = true; begin() }
+        .onDisappear { book.showing = false }
         .onChange(of: style) { _ in begin() }
         .onChange(of: book.low) { _ in begin() }
     }
 
     private func begin() {
         if book.at == nil, let f = OpenNotebook.first {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { if book.at == nil { book.go(f) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { if book.at == nil, OpenNotebook.first == f { book.go(f) } }
         }
     }
 }

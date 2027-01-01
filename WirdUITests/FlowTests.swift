@@ -1228,6 +1228,38 @@ final class FlowTests: XCTestCase {
         tap(app.buttons["nb-search"], "search, from its dividers")
         sleep(3)
         shot("ui118-nb-tabs-search")
+        // the iPad on its side: shut in the middle, then both its pages, its index beside the one he reads
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            tap(app.buttons["nb-tab-today"], "the day's page, before it is turned")
+            sleep(2)
+            tap(app.buttons["nb-look"], "the look, for its cover")
+            sleep(1)
+            tap(app.buttons["nb-style-cover"], "on its cover again")
+            sleep(1)
+            tap(button("تم"), "done")
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+            shot("ui119-nb-wide-cover")
+            tap(app.buttons["nb-cover-char"], "the characters, on a wide cover")
+            usleep(500_000)
+            shot("ui120-nb-wide-opening")
+            sleep(3)
+            shot("ui121-nb-wide-open")
+            tap(app.buttons["nb-index-word"], "the words, from the index beside")
+            sleep(3)
+            shot("ui122-nb-wide-words")
+            tap(app.buttons["nb-shut"], "shut it")
+            XCUIDevice.shared.orientation = .portrait
+            sleep(3)
+            XCTAssertTrue(app.buttons["nb-cover-quote"].waitForExistence(timeout: 6), "its cover, upright")
+            guard tap(app.buttons["nb-look"], "the look, to put the lists back") else { return }
+            sleep(1)
+            tap(app.buttons["nb-style-list"], "lists")
+            sleep(1)
+            tap(button("تم"), "done")
+            XCTAssertTrue(app.buttons["nb-kind-quote"].waitForExistence(timeout: 4), "the lists are back")
+            return
+        }
         // and the lists again, as the other walks know them
         tap(app.buttons["nb-tab-today"], "the day's page")
         sleep(3)

@@ -26,6 +26,15 @@ final class LogicTests: XCTestCase {
     // MARK: undo (2.6.1: a walk tapped «تراجع» as the message faded: nothing came back, and it said «تم التراجع»)
 
     /// What is pasted in «رواية من موقع»: a link, a message with one in it, an address without https, or a name.
+    /// WTR-LAB's marks where names go: a chapter kept with them is asked for again (the site's second sign, end of 2026).
+    func testNamesMissingFromAKeptChapter() {
+        func t(_ p: String...) -> ChapterText { ChapterText(title: "", paras: p, removed: 0) }
+        XCTAssertTrue(Novels.namesMissing(t("Are you a ※6〓 too?", "x")))
+        XCTAssertTrue(Novels.namesMissing(t("At ※4⛬, in")))
+        XCTAssertFalse(Novels.namesMissing(t("※ a note", "※5.", "١٢")))
+        XCTAssertFalse(Novels.namesMissing(t()))
+    }
+
     func testLinkInWhatWasPasted() {
         XCTAssertEqual(NovelAddSheet.link(in: " https://kolnovel.com/series/a/ "), "https://kolnovel.com/series/a/")
         XCTAssertEqual(NovelAddSheet.link(in: "شوف هذي: https://cenele.com/novel/ظل-العبد/ مرة حلوة"), "https://cenele.com/novel/ظل-العبد/")

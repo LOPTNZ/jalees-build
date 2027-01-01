@@ -520,6 +520,8 @@ final class SourceEngine: NSObject, WKNavigationDelegate {
         let v = try await call("return SourceRun(site, fn, html, url, state)", ["site": site, "fn": fn, "html": html, "url": url, "state": state ?? NSNull()])
         if let d = v as? [String: Any], let e = d["error"] as? String {
             if e == "blocked" { throw NovelError.blocked }
+            // (the site's own rule, said in whole words by its definition)
+            if e == "login" || e == "encrypted", let s = d["detail"] as? String { throw NovelError.message(s.tr) }
             throw NovelError.parse((d["detail"] as? String) ?? e)
         }
         guard let out = v else { throw NovelError.parse("empty") }
@@ -535,6 +537,8 @@ final class Novels: ObservableObject {
 
     @Published private(set) var list: [Novel] = []
     private var loading: [Int: Task<ChapterText, Error>] = [:]
+    /// chapters asked for again this run because names were missing from them
+    private var retried: Set<Int> = []
     private var ahead: Task<Void, Never>?
     private let db = DB.shared
 
@@ -1012,7 +1016,10 @@ final class Novels: ObservableObject {
     func text(_ ch: ChapterRow, source: String, refresh: Bool = false) async throws -> ChapterText {
         // (the built-in sample is made fresh each time: its English copy for the simulator's English-book checks)
         // (an EPUB section kept before 2.7 is read once more from its book, for the book's own look and its lines)
-        if !refresh, source != "sample", let t = stored(ch.id), source != "epub" || (EpubStore.hasLook(t) && t.breaks != nil) { return t }
+        // (a WTR-LAB chapter kept with the site's marks where names belong, «※6〓», is asked for again, once a run)
+        let marked = source == "wtrlab" && !refresh && !retried.contains(ch.id) && (stored(ch.id).map(Self.namesMissing) ?? false)
+        if marked { retried.insert(ch.id) }
+        if !refresh, !marked, source != "sample", let t = stored(ch.id), source != "epub" || (EpubStore.hasLook(t) && t.breaks != nil) { return t }
         if let running = loading[ch.id] { return try await running.value }
         let task = Task<ChapterText, Error> { [db] in
             let t: ChapterText
@@ -1023,7 +1030,7 @@ final class Novels: ObservableObject {
             } else if source == "archive" {
                 throw NovelError.message("هذا الفصل مو في الأرشيف المستورد")
             } else if !refresh, SiteTranslation.address(ch.url, source: source, novel: ch.novel) == ch.url,
-                      let s = await ServerFirst.text(ch) {
+                      let s = await ServerFirst.text(ch), !Self.namesMissing(s) {
                 // the server first: its archive's copy (with the chapter's comments); the site is asked only when it has none.
                 // Not for a fresh copy asked for (a chapter saved wrong: the server may hold the same), and not when the
                 // owner chose the site's own translation for this novel (the server keeps the site's default text)
@@ -1042,7 +1049,7 @@ final class Novels: ObservableObject {
             // a fresh copy was asked for and the site did not give it: the saved one stays as it is
             if refresh, stored(ch.id) != nil { throw error }
             // a book's file moved or still in iCloud with no connection: the section as it was kept is read, without its newer look
-            if source == "epub", let t = stored(ch.id) { return t }
+            if source == "epub" || marked, let t = stored(ch.id) { return t }
             // missing or broken on the main site: the same chapter from a backup source, when there is one (س63)
             if source != "epub", source != "archive", source != "sample", !mirrors(ch.novel).isEmpty,
                let t = try? await textFromMirror(ch, novel: ch.novel) { return t }
@@ -1053,6 +1060,12 @@ final class Novels: ObservableObject {
             }
             throw error
         }
+    }
+
+    /// WTR-LAB writes a number between two signs where a name goes («※4⛬», since the end of 2026 «※6〓» too); a chapter kept
+    /// while Jalees did not know the newer one has them in its text.
+    nonisolated static func namesMissing(_ t: ChapterText) -> Bool {
+        t.paras.contains { $0.contains("※") && $0.range(of: #"※\d+[^\x00-\x7F]"#, options: .regularExpression) != nil }
     }
 
     /// Saves a chapter's text got some other way (the server's archive).

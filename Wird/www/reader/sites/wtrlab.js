@@ -7,8 +7,12 @@
      text needs  POST https://wtr-lab.com/api/reader/get  with JSON {translate:"ai",language:"en",raw_id,chapter_no}
      -> {content_url:"/api/v2/reader/content/…signed…"}, then a GET of that signed URL (valid for days), which is JSON
      {data:{data:{title, body:[paragraphs], glossary_data:{terms:[[english, chinese], …]}}}}. chapter() reads that JSON
-     when it is handed it (names are written ※N⛬ in the text and are replaced by terms[N][0]). Given the chapter page
-     it answers { fetch: the POST }, given the POST's answer { fetch: the content URL } (the app's fetch steps).
+     when it is handed it (names are written ※N⛬ in the text, and since the end of 2026 some of them ※N〓, and are
+     replaced by terms[N][0]: whatever sign ends them). Given the chapter page it answers { fetch: the POST }, given the
+     POST's answer { fetch: the content URL } (the app's fetch steps).
+   - Without an account the site gives a novel's first ten chapters; the rest answer {error:'You are not logged in!',
+     code:1401}: he signs in on the site's own page (a hold on its card in «تصفّح»). Its «web» (Google) translation now
+     comes encrypted, for its own reader alone: that is the site's choice and is left so; the chapter says it.
    - Search is the novel finder, /en/novel-finder?text=…&orderBy=view&order=desc&page=N: the same __NEXT_DATA__ series
      as the list pages, 10 a page, most read first. (The quick POST /api/search {text} gives only the 10 newest
      matches, so «deep sea» never reached Deep Sea Embers; its answers are still read, for an old repository copy.) */
@@ -42,7 +46,7 @@
 
     /* the day this definition last changed: a site repository's copy replaces it only when its own day is later */
 
-    updated: '2026-12-05',
+    updated: '2027-01-02',
     id: 'wtrlab', name: 'WTR-LAB', home: HOME, lang: 'en',
     hosts: ['wtr-lab.com', 'www.wtr-lab.com'],
     isSeries: function (url) { return /wtr-lab\.com\/(?:[a-z]{2}\/)?novel\/\d+\/[^\/?#]+\/?(?:[?#].*)?$/.test(url || ''); },
@@ -90,7 +94,11 @@
         /* step 2: the answer to the POST names the signed content address; the app fetches it and comes back */
         var cu = j && (j.content_url || (j.data && (j.data.content_url || (j.data.data && j.data.data.content_url))));
         if (cu) return { fetch: { url: abs(cu, ORIGIN) } };
+        if (j && (j.code === 1401 || /not logged in/i.test(j.error || ''))) return { error: 'login',
+          detail: 'WTR-LAB يبي حساب من الفصل 11 وبعده: اضغط مطوّلًا على الموقع في «تصفّح» وسجّل دخولك فيه' };
         if (j && j.error) return { error: String(j.error) };
+        if (typeof body === 'string' && /^arr:/.test(body)) return { error: 'encrypted',
+          detail: 'WTR-LAB صار يشفّر ترجمة قوقل لقارئه هو. اختر ترجمته بالذكاء الاصطناعي من صفحة الرواية' };
         /* step 1: from the chapter page (or its address), ask for the text the way the site's reader does */
         var m = /\/novel\/(\d+)\/[^\/]+\/chapter-(\d+)/.exec(url || '');
         /* the site gives each chapter in two translations: its AI one, and the web (Google) one; the app says which
@@ -102,7 +110,7 @@
       }
       var terms = (j.data.data.glossary_data && j.data.data.glossary_data.terms) || [];
       var fix = function (s) {
-        return String(s).replace(/※(\d+)⛬/g, function (all, n) { var t = terms[Number(n)]; return t && t[0] ? t[0] : all; });
+        return String(s).replace(/※(\d+)[^\x00-\x7F‘’“”…–—]?/g, function (all, n) { var t = terms[Number(n)]; return t && t[0] ? t[0] : all; });
       };
       var paras = [];
       body.forEach(function (b) {

@@ -214,6 +214,30 @@ final class NotebookTests: XCTestCase {
         XCTAssertEqual(b.motion.p, 0, accuracy: 1e-4)
     }
 
+    /// On its cover it is shut when it is first seen, whatever size the screen says before it is laid out; a phone on its
+    /// side opens it on its index, and upright again it is shut.
+    @MainActor func testShutUntilHeChooses() {
+        let old = Library.shared.state.settings.raw["nb"], b = OpenNotebook.shared, upright = CGSize(width: 390, height: 844)
+        defer { b.fits(upright); b.clear(); Library.shared.change { $0.settings.raw["nb"] = old } }
+        RealBook.set("style", "cover")
+        b.clear(); b.fits(upright)
+        b.fits(.zero)
+        b.fits(CGSize(width: 390, height: 90))
+        XCTAssertFalse(b.low, "not laid out yet is not a phone on its side")
+        XCTAssertNil(OpenNotebook.first)
+        b.fits(CGSize(width: 844, height: 390))
+        XCTAssertEqual(OpenNotebook.first, .index)
+        b.set(.index); b.motion.p = 1
+        b.fits(upright)
+        XCTAssertNil(b.at, "shut again")
+        XCTAssertEqual(b.motion.p, 0, accuracy: 1e-4)
+        // a page he was reading stays open
+        b.fits(CGSize(width: 844, height: 390)); b.set(.word); b.motion.p = 1
+        b.fits(upright)
+        XCTAssertEqual(b.at, .word)
+        XCTAssertEqual(b.motion.p, 1, accuracy: 1e-4)
+    }
+
     /// «ملخص الكتاب»: a relation says its word, for a man or a woman; in English the page reads from the left, in English
     /// but for what he wrote himself.
     @MainActor func testTheSummarysRelationsAndLanguage() {

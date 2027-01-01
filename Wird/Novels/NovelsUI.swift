@@ -43,6 +43,7 @@ enum DebugRoute {
                     if let n = Novels.shared.list.first(where: { $0.source == "epub" }) { NovelBridge.showPage(novel: n.id, book: n.book, openIndex: nil) }
                 }
                 if route == "epub-read" {
+                    for _ in 0..<20 where !Novels.shared.list.contains(where: { $0.source == "epub" }) { try? await Task.sleep(nanoseconds: 500_000_000) }
                     try? await Task.sleep(nanoseconds: 2_500_000_000)
                     if let n = Novels.shared.list.first(where: { $0.source == "epub" }) {
                         NovelBridge.openReader(novel: n.id, book: n.book, index: 0, chapter: nil, paragraph: nil)
@@ -50,6 +51,8 @@ enum DebugRoute {
                 }
                 return
             }
+            // (the real notebook only where a route asks for it)
+            if !route.hasPrefix("nb-"), RealBook.style != "list" { RealBook.set("style", "list") }
             // every check starts with the iPad's sidebar out (pad-nosidebar folds it), and the default way of reading
             UserDefaults.standard.set(route != "pad-nosidebar", forKey: "pad.sidebar")
             if !route.contains("paged") && !route.contains("curl") { ReaderSettings.shared.prefs.mode = route.contains("swipe") ? "continuous" : "chapter" }

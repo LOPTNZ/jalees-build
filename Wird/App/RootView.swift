@@ -248,6 +248,7 @@ private struct TabRoot: View {
 struct TabBar: View {
     @ObservedObject private var router = Router.shared
     @ObservedObject private var social = SocialStore.shared
+    @ObservedObject private var notebook = OpenNotebook.shared
     @Environment(\.look) private var L
     @Namespace private var pill
 
@@ -267,7 +268,8 @@ struct TabBar: View {
         .frame(height: 58)
         .padding(.top, 8)
         .padding(.bottom, 4)
-        .background(Color(L.bg).ignoresSafeArea(edges: .bottom))
+        // (the real notebook's page goes on behind the bar: cut off above it, the paper ended in the air)
+        .background(Color(L.bg).opacity(router.tab == .notebook && notebook.showing ? 0 : 1).ignoresSafeArea(edges: .bottom))
         .animation(.spring(response: 0.46, dampingFraction: 0.86), value: router.group)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: router.tab)
     }

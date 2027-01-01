@@ -7,7 +7,11 @@ PART=$1
 mkdir -p out-sim
 [ "$PART" = pictures ] && exec bash tools/sim/shots.sh
 # some pictures alone, by how their names begin: pics-page+nb
-case "$PART" in pics-*) SHOTS_ONLY=$(echo "${PART#pics-}" | tr + ' ') exec bash tools/sim/shots.sh;; esac
+case "$PART" in
+  pics-*) SHOTS_ONLY=$(echo "${PART#pics-}" | tr + ' ') exec bash tools/sim/shots.sh;;
+  # the lines that begin with pad-, on an iPad
+  padpics) SHOTS_DEVICE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;t=[x for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith('iPad Pro 11') or x['name'].startswith('iPad Air 11')];print(t[-1]['identifier'])") SHOTS_NAME=JaleesPad exec bash tools/sim/shots.sh;;
+esac
 
 W=WirdUITests/FlowTests
 case "$PART" in
@@ -17,7 +21,9 @@ case "$PART" in
   walk-3) T="$W/test40JourneyBrowsingTheLibrary $W/test41JourneyRemovingAndUndoing $W/test42JourneyKeepingAQuote $W/test43RandomUse $W/test44JourneySelectingWords $W/test45JourneyFaceCircle $W/test46JourneyPictureFromTheWeb";;
   # (what is in no list above, so a new walk is never forgotten)
   walk-4) T="WirdUITests";;
-  ipad) T="$W/test01Tabs $W/test03BookPage $W/test05NotebookQuote $W/test10ReaderChapters $W/test14BrowseSites $W/test19ReaderNotebook $W/test20EnglishDevice $W/test23RulesBack $W/test24PadShell $W/test40JourneyBrowsingTheLibrary";;
+  # the real notebook alone, on an iPad
+  ipad-nb) T="$W/test22bRealNotebook";;
+  ipad) T="$W/test22bRealNotebook $W/test01Tabs $W/test03BookPage $W/test05NotebookQuote $W/test10ReaderChapters $W/test14BrowseSites $W/test19ReaderNotebook $W/test20EnglishDevice $W/test23RulesBack $W/test24PadShell $W/test40JourneyBrowsingTheLibrary";;
   # some walks alone, by their numbers: only-08a+21 (whole names made the run's name longer than GitHub takes)
   only-*) T=""; for t in $(echo "${PART#only-}" | tr + ' '); do
     n=$(grep -rhoE "func test$t[A-Z][A-Za-z0-9]*\(" WirdUITests | sed -E 's/func (.*)\(/\1/' | head -1)
@@ -32,7 +38,7 @@ fi
 
 RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and x['platform']=='iOS'];r.sort(key=lambda x:[int(p) for p in x['version'].split('.')]);print(r[-1]['identifier'])")
 KIND="iPhone 13" OUT=out-sim/ui
-if [ "$PART" = ipad ]; then
+if [ "${PART#ipad}" != "$PART" ]; then
   KIND=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;t=[x for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith('iPad Pro 11') or x['name'].startswith('iPad Air 11')];print(t[-1]['identifier'])")
   OUT=out-sim/ipad
 fi
