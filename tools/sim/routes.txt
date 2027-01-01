@@ -7,7 +7,7 @@ reader-menu 10 -JaleesRoute reader-menu
 # the menu is his (reader 2.4): «خصّص القائمة», and every kind of item at once (quick rows, pairs, the scrubber)
 reader-menuedit 10 -JaleesRoute reader-menuedit
 reader-menucustom 10 -JaleesRoute reader-menucustom
-en-reader-menuedit 10 -JaleesLang en -JaleesRoute reader-menuedit
+en-reader-menuedit 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute reader-menuedit
 # the book's notebook in the reader (a highlight with a note made first), the regrouped reading settings, a word's rule
 reader-notes 12 -JaleesRoute reader-notes
 reader-reading 10 -JaleesRoute reader-reading
@@ -24,18 +24,18 @@ chars-clan 12 -JaleesRoute chars-clan
 chars-clan-son 12 -JaleesRoute chars-clan-son
 chars-edit 12 -JaleesRoute chars-edit
 chars-list 12 -JaleesRoute chars-list
-en-chars-fang 12 -JaleesLang en -JaleesRoute chars-fang
+en-chars-fang 12 -JaleesLang en -AppleLanguages (en) -JaleesRoute chars-fang
 pad-chars-map 12 -JaleesRoute chars-map
 pad-chars-daughter 12 -JaleesRoute chars-daughter
 reader-select2 12 -JaleesRoute reader-select2
 reader-select3 12 -JaleesRoute reader-select3
 reader-selectkinds 12 -JaleesRoute reader-selectkinds
-en-reader-select 12 -JaleesLang en -JaleesRoute reader-select
+en-reader-select 12 -JaleesLang en -AppleLanguages (en) -JaleesRoute reader-select
 readeren-select 12 -JaleesRoute readeren-select
 facecrop 10 -JaleesRoute facecrop
 webpic-local 12 -JaleesRoute webpic-local
 page-nu 12 -JaleesRoute page-nu
-en-page-nu 12 -JaleesLang en -JaleesRoute page-nu
+en-page-nu 12 -JaleesLang en -AppleLanguages (en) -JaleesRoute page-nu
 pad-reader-select 12 -JaleesRoute reader-select
 pad-facecrop 10 -JaleesRoute facecrop
 pad-page-nu 12 -JaleesRoute page-nu
@@ -47,17 +47,17 @@ notebook-chars 10 -JaleesRoute notebook-chars
 notebook-words 10 -JaleesRoute notebook-words
 notebook-time 10 -JaleesRoute notebook-time
 reader-marks 12 -JaleesRoute reader-marks
-en-notebook-book 10 -JaleesLang en -JaleesRoute notebook-book
+en-notebook-book 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute notebook-book
 settings 8 -JaleesRoute settings
-en-library 8 -JaleesLang en -JaleesRoute tab-library
-en-notebook 8 -JaleesLang en -JaleesRoute tab-notebook
-en-progress 8 -JaleesLang en -JaleesRoute tab-progress
-en-settings 8 -JaleesLang en -JaleesRoute tab-settings
-en-page 10 -JaleesLang en -JaleesRoute page
-en-browse 10 -JaleesLang en -JaleesRoute tab-browse
-en-updates 8 -JaleesLang en -JaleesRoute tab-updates
-en-reader-menu 10 -JaleesLang en -JaleesRoute reader-menu
-en-form 8 -JaleesLang en -JaleesRoute form
+en-library 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-library
+en-notebook 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-notebook
+en-progress 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-progress
+en-settings 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-settings
+en-page 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute page
+en-browse 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-browse
+en-updates 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-updates
+en-reader-menu 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute reader-menu
+en-form 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute form
 live-cenele 30 -JaleesRoute live https://cenele.com/cont/my-longe-simulati/ 500
 live-rewayat 30 -JaleesRoute live https://rewayat.club/novel/omniscient-reader-viewpoint 300
 live-realmnovel 30 -JaleesRoute live https://realmnovel.com/novel/68db5e531871e67f86edf60f 5
@@ -81,13 +81,13 @@ readeren 10 -JaleesRoute readeren
 readeren-guide 10 -JaleesRoute readeren-guide
 readeren-paged 10 -JaleesRoute readeren-paged
 readeren-curl 10 -JaleesRoute readeren-curl
-en-readeren-guide 10 -JaleesLang en -JaleesRoute readeren-guide
+en-readeren-guide 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute readeren-guide
 # novels in the library (2.5): the downloaded mark on a cover, the library's «المحمّلة», a novel's «على جوالك» and its «حذف من المكتبة»
 downloaded 10 -JaleesRoute downloaded
 downloaded-filter 10 -JaleesRoute downloaded-filter
 # 2.5.1: the Downloads tab rebuilt (what is on the phone, each novel's card), and an EPUB section with its book's own look
 downloads-tab 10 -JaleesRoute downloads-tab
-en-downloads-tab 10 -JaleesLang en -JaleesRoute downloads-tab
+en-downloads-tab 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute downloads-tab
 epub-read 16 -JaleesRoute epub-read
 # 2.5.1, his second batch: the add sheets, the shelf, the folded achievements, the one book summary, an EPUB's page
 addmenu 8 -JaleesRoute addmenu
@@ -96,10 +96,10 @@ lib-shelf 8 -JaleesRoute lib-shelf
 prog-ach 10 -JaleesRoute prog-goals:ach
 pdf 10 -JaleesRoute pdf
 epub-page 14 -JaleesRoute epub-page
-en-addnovel 10 -JaleesLang en -JaleesRoute addnovel
+en-addnovel 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute addnovel
 page-dl 10 -JaleesRoute page-dl
 page-remove 12 -JaleesRoute page-remove
-en-page-remove 12 -JaleesLang en -JaleesRoute page-remove
+en-page-remove 12 -JaleesLang en -AppleLanguages (en) -JaleesRoute page-remove
 # design 2.5: settings as topics with a search (phone), and the iPad's own layout (the iPad pass takes the pad- lines):
 # the sidebar, a book's and a novel's page beside the library, the sidebar folded to a rail, settings in two columns,
 # the reader's side panel
@@ -115,7 +115,7 @@ pad-settings 8 -JaleesRoute settings-library
 pad-settings-search 8 -JaleesRoute settings-search
 pad-notebook 8 -JaleesRoute tab-notebook
 pad-reader-panel 12 -JaleesRoute reader-panel
-pad-en-library 8 -JaleesLang en -JaleesRoute tab-library
+pad-en-library 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-library
 # 2.6.3, his notes: the site's line between scenes (a row of tatweel, and a rule in the page) shows as a short line;
 # a reply to a reply shows under its comment and says whom it answers
 reader-scene 14 -JaleesRoute readerscene
@@ -131,15 +131,15 @@ chars-clan-son 8 -JaleesRoute chars-clan-son
 chars-clan-light 8 -JaleesTheme light -JaleesRoute chars-clan
 chars-map 8 -JaleesRoute chars-map
 chars-edit 8 -JaleesRoute chars-edit
-en-chars-clan 8 -JaleesLang en -JaleesRoute chars-clan
+en-chars-clan 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute chars-clan
 says 8 -JaleesRoute says
 says-light 8 -JaleesTheme light -JaleesRoute says
-en-says 8 -JaleesLang en -JaleesRoute says
+en-says 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute says
 export 8 -JaleesRoute export
-en-export 8 -JaleesLang en -JaleesRoute export
+en-export 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute export
 settings-novels 8 -JaleesRoute settings-novels
 settings-data 8 -JaleesRoute settings-data
-en-recap 10 -JaleesLang en -JaleesRoute recap
+en-recap 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute recap
 recap-light 10 -JaleesTheme light -JaleesRoute recap
 page-light 10 -JaleesTheme light -JaleesRoute page
 reader-search 12 -JaleesRoute reader-search

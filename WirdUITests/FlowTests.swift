@@ -1459,7 +1459,8 @@ final class FlowTests: XCTestCase {
     /// Last (it leaves the app in English): the English interface reads left to right and its tabs say so.
     func test99English() {
         app.terminate()
-        app.launchArguments += ["-JaleesLang", "en"]
+        // (the app tells the system its language, so from the next launch on the process is English too)
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-JaleesLang", "en"]
         app.launch()
         sleep(5)
         shot("ui90-en-library")

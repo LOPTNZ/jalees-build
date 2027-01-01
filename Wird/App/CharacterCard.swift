@@ -191,14 +191,15 @@ struct CharacterCard: View {
         if b.chars.count > 1 {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 14) {
-                    Text("العلاقات").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink))
-                    Spacer()
+                    // (one line, a little smaller in English if it must be: «Relationship / s»)
+                    Text("العلاقات").font(JFont.display(17, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
                     Button { showMap = true } label: {
                         Label("كل الرواية", systemImage: "point.3.connected.trianglepath.dotted").font(JFont.body(13.5, .medium)).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(Color(L.primary))
                     .accessibilityIdentifier("char-novel-map")
-                    Button { relate = RelPick(id: "") } label: { Label("علاقة", systemImage: "plus").font(JFont.body(13.5, .medium)) }
+                    Button { relate = RelPick(id: "") } label: { Label("علاقة", systemImage: "plus").font(JFont.body(13.5, .medium)).lineLimit(1).fixedSize() }
                         .foregroundStyle(Color(L.primary))
                         .accessibilityIdentifier("char-relate")
                 }
