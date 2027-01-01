@@ -2321,6 +2321,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         NSLog("jalees debug: %@ (in window: %@)", what, view.window == nil ? "no" : "yes")
         switch what {
         case "chrome": setChrome(true)
+        case "toast": for i in 0..<8 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 2.6) { [weak self] in self?.toast("تم النسخ") } }
         case "menu": setChrome(true); openMenu()
         case "menuedit": openMenuEditor()
         case "menucustom":

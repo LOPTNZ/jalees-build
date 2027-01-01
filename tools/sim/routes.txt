@@ -161,3 +161,14 @@ reader-search 12 -JaleesRoute reader-search
 progress-light 8 -JaleesTheme light -JaleesRoute tab-progress
 history-light 8 -JaleesTheme light -JaleesRoute tab-history
 en-history 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-history
+# the reader's own pieces (always white on dark glass) on a light page, and on a black page in a light Jalees
+page-light-menu 10 -JaleesTheme light -JaleesPage light -JaleesRoute reader-menu
+page-paper-menucustom 10 -JaleesPage paper -JaleesRoute reader-menucustom
+page-light-select 12 -JaleesTheme light -JaleesPage light -JaleesRoute reader-select
+page-light-marks 12 -JaleesTheme light -JaleesPage light -JaleesRoute reader-marks
+page-light-tts 14 -JaleesTheme light -JaleesPage light -JaleesRoute reader-tts -JaleesSilent
+page-light-toast 8 -JaleesTheme light -JaleesPage light -JaleesRoute reader-toast
+page-black-toast 8 -JaleesTheme light -JaleesRoute reader-toast
+page-black-menu 10 -JaleesTheme light -JaleesRoute reader-menu
+page-paper-themes 10 -JaleesTheme light -JaleesPage paper -JaleesRoute reader-themes
+page-light-read 10 -JaleesPage light -JaleesRoute reader

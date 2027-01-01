@@ -46,7 +46,7 @@ final class SelectionBar: UIVisualEffectView, UIScrollViewDelegate {
         self.rtl = rtl
         self.act = act
         super.init(effect: Glass.effect(interactive: false))
-        overrideUserInterfaceStyle = .dark
+        darkGlass()
         clipsToBounds = true
         layer.cornerRadius = 22
         accessibilityIdentifier = "jalees-selbar"

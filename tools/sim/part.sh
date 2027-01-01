@@ -6,6 +6,8 @@ set -uo pipefail
 PART=$1
 mkdir -p out-sim
 [ "$PART" = pictures ] && exec bash tools/sim/shots.sh
+# some pictures alone, by how their names begin: pics-page+nb
+case "$PART" in pics-*) SHOTS_ONLY=$(echo "${PART#pics-}" | tr + ' ') exec bash tools/sim/shots.sh;; esac
 
 W=WirdUITests/FlowTests
 case "$PART" in

@@ -26,7 +26,7 @@ DATA=$(xcrun simctl get_app_container "$DEV" "$BID" data 2>/dev/null) && mkdir -
 # the first launch after an install, and the next one, with nothing driving the app: the walk's own queries run on the
 # app's main thread, so its stall log mixes them in (2.5.1: «the first time it hung a little»). Every frame the app was
 # late for, with the launch's steps and the tabs built quietly.
-if [ -z "${SHOTS_DEVICE:-}" ]; then
+if [ -z "${SHOTS_DEVICE:-}${SHOTS_ONLY:-}" ]; then
   for run in first second; do
     SIMCTL_CHILD_JALEES_STALLS="$PWD/$OUT/launch-$run-stalls.txt" xcrun simctl launch "$DEV" "$BID" -AppleLanguages "(ar)" -AppleLocale ar_SA > /dev/null || echo "launch failed: $run"
     sleep 25
@@ -39,6 +39,7 @@ fi
 while read -r name wait args; do
   [ -z "${name:-}" ] && continue
   case "$name" in \#*) continue;; esac
+  if [ -n "${SHOTS_ONLY:-}" ]; then ok=; for p in $SHOTS_ONLY; do case "$name" in "$p"*) ok=1;; esac; done; [ -n "$ok" ] || continue; fi
   # (an Intel Mac draws a cold launch at half the speed: pictures came of the splash, or of the page before)
   [ "$(uname -m)" = x86_64 ] && wait=$((wait * 9 / 5))
   if [ -n "${SHOTS_DEVICE:-}" ]; then case "$name" in pad-*) ;; *) continue;; esac; else case "$name" in pad-*) continue;; esac; fi

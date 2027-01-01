@@ -693,6 +693,7 @@ final class ReadAloudBar: UIVisualEffectView {
 
     init() {
         super.init(effect: Glass.effect())
+        darkGlass()
         clipsToBounds = true
         layer.cornerRadius = 28
         func button(_ symbol: String, _ label: String, _ size: CGFloat = 18, _ action: @escaping () -> Void) -> UIButton {

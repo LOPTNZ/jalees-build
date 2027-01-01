@@ -14,6 +14,12 @@ enum Glass {
     }
 }
 
+extension UIVisualEffectView {
+    /// What stands on the reader's glass is white, so its glass is the dark one always: on a phone in the light look it
+    /// began as the light one, and «تم النسخ» was white on white.
+    func darkGlass() { overrideUserInterfaceStyle = .dark }
+}
+
 /// The page colour, solid at the very top and gone a few points lower.
 final class FadeView: UIView {
     override class var layerClass: AnyClass { CAGradientLayer.self }
@@ -39,6 +45,7 @@ final class GlassButton: UIVisualEffectView {
 
     init(symbol: String, size: CGFloat = 17) {
         super.init(effect: Glass.effect())
+        darkGlass()
         clipsToBounds = true
         setSymbol(symbol, size: size)
         button.tintColor = .white
@@ -85,6 +92,7 @@ final class GlassLabel: UIVisualEffectView {
 
     init(size: CGFloat = 13) {
         super.init(effect: Glass.effect(interactive: false))
+        darkGlass()
         clipsToBounds = true
         isUserInteractionEnabled = false
         label.font = .systemFont(ofSize: size, weight: .medium)
@@ -180,6 +188,7 @@ final class ReaderMenuView: UIView {
 
     private func glassRow() -> UIVisualEffectView {
         let v = UIVisualEffectView(effect: Glass.effect())
+        v.darkGlass()
         v.clipsToBounds = true
         v.layer.cornerRadius = ReaderMenuView.rowHeight / 2
         v.translatesAutoresizingMaskIntoConstraints = false
@@ -279,6 +288,7 @@ final class ReaderMenuView: UIView {
     private func pair(_ symbols: (String, String), _ labels: (String, String), enabled: (Bool, Bool) = (true, true), direction: UISemanticContentAttribute,
                       _ first: @escaping () -> Void, _ second: @escaping () -> Void) -> UIView {
         let v = UIVisualEffectView(effect: Glass.effect())
+        v.darkGlass()
         v.clipsToBounds = true
         v.layer.cornerRadius = 20
         func half(_ symbol: String, _ label: String, _ on: Bool, _ action: @escaping () -> Void) -> UIButton {
@@ -524,6 +534,7 @@ final class ReaderMenuView: UIView {
         panel.alignment = .trailing
         panel.semanticContentAttribute = .forceLeftToRight
         panel.translatesAutoresizingMaskIntoConstraints = false
+        scrub.darkGlass()
         scrub.clipsToBounds = true
         scrub.translatesAutoresizingMaskIntoConstraints = false
 
@@ -698,6 +709,7 @@ final class MarkBar: UIVisualEffectView {
         self.labels = labels
         self.entry = entry
         super.init(effect: Glass.effect(interactive: false))
+        darkGlass()
         clipsToBounds = true
         layer.cornerRadius = 22
         build()
@@ -888,6 +900,7 @@ final class AutoScrollPill: UIVisualEffectView {
         self.change = change
         self.close = close
         super.init(effect: Glass.effect())
+        darkGlass()
         clipsToBounds = true
         layer.cornerRadius = 24
         func b(_ s: String, _ name: String, _ a: @escaping () -> Void) -> UIButton {

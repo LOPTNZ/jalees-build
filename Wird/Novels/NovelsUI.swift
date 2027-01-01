@@ -18,6 +18,8 @@ enum DebugRoute {
             // -JaleesTheme light: the screen in the light look (each picture says its own; without it, as the phone is)
             let theme = args.firstIndex(of: "-JaleesTheme").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "system"
             if Library.shared.state.settings.raw.str("theme", "system") != theme { Library.shared.change { $0.settings.raw.set("theme", theme) } }
+            // -JaleesPage light: the reading page in one of its themes (day, night, grey, warm, paper, light)
+            ReaderSettings.shared.select(args.firstIndex(of: "-JaleesPage").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "day")
             if route == "live", i + 2 < args.count {
                 do {
                     let r = try await Novels.shared.add(url: args[i + 2]) { s in NSLog("jalees live: %@", s) }
