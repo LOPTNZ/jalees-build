@@ -113,6 +113,14 @@ final class NotebookTests: XCTestCase {
         XCTAssertEqual(c.chars.first?.rel.first?.str("to"), "b")
         XCTAssertEqual(c.quotes.first?.raw.str("speakerId"), "b")
 
+        // two with one id (an old import): the one taken comes back beside its twin
+        var t = book(["id": .string("t"), "title": .string("ت"), "quotes": .array([.object(["id": .string("x"), "text": .string("أول")]), .object(["id": .string("x"), "text": .string("ثاني")])])])
+        var rt = NoteItems.Removal(book: "t")
+        NoteItems.take(.quote, "x", from: &t, into: &rt)
+        XCTAssertEqual(t.quotes.map(\.text), ["ثاني"])
+        NoteItems.put(rt, into: &t)
+        XCTAssertEqual(t.quotes.map(\.text), ["أول", "ثاني"])
+
         // an empty id takes nothing
         var e = NoteItems.Removal(book: "bk")
         var d = sample()
@@ -144,5 +152,85 @@ final class NotebookTests: XCTestCase {
         XCTAssertEqual(list.first?.tags, [])
         XCTAssertEqual(list.first?.num, 12)
         XCTAssertEqual(list.first?.ch, 0)
+    }
+
+    // MARK: the real notebook (2.8)
+
+    /// How a sheet lies as it turns: flat, standing, turned over; always as long as it was, never through the page under it.
+    func testASheetOfTheNotebook() {
+        let flat = Bend(0), over = Bend(1)
+        XCTAssertEqual(flat.x.last!, 1, accuracy: 1e-6)
+        XCTAssertEqual(flat.z.max()!, 0, accuracy: 1e-6)
+        XCTAssertEqual(over.x.last!, -1, accuracy: 1e-6)
+        XCTAssertEqual(over.z.last!, 0, accuracy: 1e-6)
+        var was: CGFloat = 1.1
+        for i in 0...50 {
+            let b = Bend(CGFloat(i) / 50)
+            let long = (0..<Bend.n).reduce(CGFloat(0)) { $0 + hypot(b.x[$1 + 1] - b.x[$1], b.z[$1 + 1] - b.z[$1]) }
+            XCTAssertEqual(long, 1, accuracy: 1e-6)
+            XCTAssertLessThanOrEqual(b.x.last!, was + 1e-6, "its free edge only goes one way")
+            XCTAssertGreaterThanOrEqual(b.z.min()!, -1e-6)
+            was = b.x.last!
+        }
+    }
+
+    /// A page's picture is cut in strips, the first at the spine: at the right in Arabic, at the left in English.
+    func testThePagesPictureIsCutFromTheSpine() {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 101, height: 10), format: f).image { c in UIColor.red.setFill(); c.fill(CGRect(x: 0, y: 0, width: 101, height: 10)) }
+        XCTAssertEqual(Strips(img, rtl: true)?.images.count, Bend.n)
+        XCTAssertEqual(Strips(img, rtl: false)?.images.count, Bend.n)
+        XCTAssertNil(Strips(nil, rtl: true))
+    }
+
+    /// Where he goes in it: shut, opened at a page, the next by hand, back when let go too early, shut again.
+    @MainActor func testGoingThroughTheNotebook() {
+        let old = Library.shared.state.settings.raw["nb"]
+        defer { OpenBook.shared.clear(); Library.shared.change { $0.settings.raw["nb"] = old } }
+        RealBook.set("style", "index"); RealBook.set("pace", "quick")
+        let b = OpenBook.shared
+        b.clear()
+        XCTAssertEqual(OpenBook.first, .index)
+        XCTAssertEqual(OpenBook.order.first, .index)
+        func settle() { let e = Date().addingTimeInterval(4); while b.busy && Date() < e { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }; XCTAssertFalse(b.busy, "it never stays held") }
+        b.go(.index); settle()
+        XCTAssertEqual(b.at, .index)
+        XCTAssertEqual(b.motion.p, 1, accuracy: 1e-4)
+        XCTAssertFalse(b.hold(forward: false), "nothing before the first")
+        XCTAssertTrue(b.hold(forward: true)); b.move(0.6); b.letGo(part: 0.6, speed: 0); settle()
+        XCTAssertEqual(b.at, .today)
+        XCTAssertTrue(b.hold(forward: true)); b.move(0.2); b.letGo(part: 0.2, speed: 0); settle()
+        XCTAssertEqual(b.at, .today, "let go too early it falls back")
+        XCTAssertTrue(b.hold(forward: true)); b.move(0.2); b.letGo(part: 0.2, speed: 900); settle()
+        XCTAssertEqual(b.at, .quote, "a flick is enough")
+        XCTAssertTrue(b.hold(forward: false)); b.move(0.7); b.letGo(part: 0.7, speed: 0); settle()
+        XCTAssertEqual(b.at, .today)
+        b.go(.books); settle()
+        XCTAssertEqual(b.at, .books)
+        XCTAssertNil(b.motion.flight)
+        b.go(nil); settle()
+        XCTAssertNil(b.at)
+        XCTAssertEqual(b.motion.p, 0, accuracy: 1e-4)
+    }
+
+    /// «ملخص الكتاب»: a relation says its word, for a man or a woman; in English the page reads from the left, in English
+    /// but for what he wrote himself.
+    @MainActor func testTheSummarysRelationsAndLanguage() {
+        let b = book(["id": .string("s"), "title": .string("المعلومات"), "author": .string("مؤلف"), "status": .string("reading"),
+                      "quotes": .array([.object(["id": .string("q"), "text": .string("الصفات")])]),
+                      "chars": .array([.object(["id": .string("a"), "name": .string("هوا"), "gender": .string("m"), "rel": .array([.object(["to": .string("b"), "type": .string("parent")])])]),
+                                       .object(["id": .string("b"), "name": .string("تشينغ"), "gender": .string("f")])])])
+        let ar = PDFSummary.html(b, ["quotes", "chars"], [:])
+        XCTAssertTrue(ar.contains("أم تشينغ"), "the mother's word")
+        XCTAssertTrue(ar.contains("dir=\"rtl\""))
+        let was = Lang.english
+        LangState.shared.set(english: true)
+        defer { LangState.shared.set(english: was) }
+        let en = PDFSummary.html(b, ["quotes", "chars"], [:])
+        XCTAssertTrue(en.contains("dir=\"ltr\""))
+        XCTAssertTrue(en.contains("Characters"), "Jalees's words in English")
+        XCTAssertTrue(en.contains("«الصفات»") && en.contains("<h1>المعلومات</h1>"), "his own words as he wrote them")
+        XCTAssertFalse(en.contains("\u{2063}"))
     }
 }

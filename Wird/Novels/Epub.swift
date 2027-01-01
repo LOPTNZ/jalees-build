@@ -100,11 +100,22 @@ enum EpubStore {
         let sig = ZipFile.signature(url)
         let sameKey = "epubsame." + url.lastPathComponent + "|" + String(sig.size)
         if let s = DB.shared.get(sameKey), let old = Int(s), let novel = Novels.shared.novel(old) {
+            // (its file had moved: this is where it is now)
+            if (try? zip(id(of: novel))) == nil, let m = try? url.bookmarkData() { DB.shared.set(key(id(of: novel)), m.base64EncodedString()) }
             upgrade(old)   // a book added by an older version gets the sections of its table of contents now
             return Added(novel: Novels.shared.novel(old) ?? novel, cover: nil)
         }
         let p = try await Task.detached(priority: .userInitiated) { try prepare(url) }.value
         let planned = p.planned
+        // a book here whose file was lost (moved, or this library came from another phone): it is found again
+        for n in Novels.shared.list where n.source == "epub" && n.title == p.title && n.total == planned.count {
+            let lost = id(of: n)
+            if await Task.detached(operation: { (try? zip(lost)) == nil }).value {
+                DB.shared.set(key(lost), p.mark)
+                DB.shared.set(sameKey, String(n.id))
+                return Added(novel: n, cover: nil)
+            }
+        }
         let id = UUID().uuidString
         DB.shared.set(key(id), p.mark)
         let db = DB.shared

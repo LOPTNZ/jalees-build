@@ -87,7 +87,7 @@ enum PDFSummary {
         for c in b.title {
             if bad.contains(c) { if !lastBad { t.append(" ") }; lastBad = true } else { t.append(c); lastBad = false }
         }
-        return "ملخص " + t.trimmingCharacters(in: .whitespacesAndNewlines) + ".pdf"
+        return "ملخص ".tr + t.trimmingCharacters(in: .whitespacesAndNewlines) + ".pdf"
     }
 
     // MARK: small helpers of pdfHTML
@@ -104,7 +104,31 @@ enum PDFSummary {
             default: o.append(c)
             }
         }
-        return o
+        // (in English: his own words are marked, so only Jalees's are put into English)
+        return Lang.english ? own + o : o
+    }
+    private static let own = "\u{2063}"
+
+    /// The page in English: every piece of text that is Jalees's own is looked up, as everywhere in the app.
+    private static func english(_ h: String) -> String {
+        var out = "", i = h.startIndex
+        while i < h.endIndex {
+            guard let open = h[i...].firstIndex(of: "<") else { out += say(String(h[i...])); break }
+            out += say(String(h[i..<open]))
+            let close = h[open...].firstIndex(of: ">") ?? h.index(before: h.endIndex)
+            out += h[open...close]
+            i = h.index(after: close)
+        }
+        return out
+    }
+    private static func say(_ t: String) -> String {
+        if t.contains(own) { return t.replacingOccurrences(of: own, with: "") }
+        let core = t.trimmingCharacters(in: .whitespaces)
+        guard !core.isEmpty else { return t }
+        let colon = core.hasSuffix(":"), word = colon ? String(core.dropLast()) : core
+        // several facts on one line, each of its own
+        let said = word.components(separatedBy: " · ").map { Lang.tr($0) }.joined(separator: " · ")
+        return t.replacingOccurrences(of: core, with: said + (colon ? ":" : ""))
     }
 
     /// hueOf (01-core.js), over UTF-16 units like the web's charCodeAt
@@ -181,12 +205,12 @@ enum PDFSummary {
             ".moods{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.moods span{padding:1px 10px;border-radius:99px;border:1px solid \(P.line2);font-size:10.5px;color:rgba(239,233,223,.8)}",
             ##".rv{margin:0;font:400 15px/1.95 "Amiri",serif;white-space:pre-wrap}.blk{break-inside:avoid;page-break-inside:avoid;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:\##(P.card)}.blk .rv{font-size:14px}"##,
             ".qi{display:block;max-width:100%;max-height:300px;margin:2px 0 8px;border-radius:8px}",
-            ##".q{break-inside:avoid;page-break-inside:avoid;margin:0 0 13px;padding:2px 14px 2px 0;border-right:3px solid \##(P.bar)}.q p{margin:0;font:400 15px/1.9 "Amiri",serif;color:#f6f1e8}"##,
-            ##".th{break-inside:avoid;page-break-inside:avoid;margin:0 0 10px;padding:10px 14px;border-radius:12px;background:\##(P.card)}.th p{margin:0;white-space:pre-wrap}.th .ps{margin-top:6px;padding-right:10px;border-right:2px solid \##(P.line2);font:400 13px/1.85 "Amiri",serif;color:rgba(239,233,223,.72)}"##,
+            ##".q{break-inside:avoid;page-break-inside:avoid;margin:0 0 13px;padding:2px 0;padding-inline-start:14px;border-inline-start:3px solid \##(P.bar)}.q p{margin:0;font:400 15px/1.9 "Amiri",serif;color:#f6f1e8}"##,
+            ##".th{break-inside:avoid;page-break-inside:avoid;margin:0 0 10px;padding:10px 14px;border-radius:12px;background:\##(P.card)}.th p{margin:0;white-space:pre-wrap}.th .ps{margin-top:6px;padding-inline-start:10px;border-inline-start:2px solid \##(P.line2);font:400 13px/1.85 "Amiri",serif;color:rgba(239,233,223,.72)}"##,
             ".chars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ch{break-inside:avoid;page-break-inside:avoid;display:flex;gap:10px;padding:10px 12px;border-radius:12px;background:\(P.card);border:1px solid \(P.line)}",
             ##".av{flex:none;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;font:600 16px "Reem Kufi",sans-serif}.av img{width:100%;height:100%;object-fit:cover}"##,
             ##".ch>div{min-width:0}.ch b{font:600 13.5px/1.5 "Reem Kufi",sans-serif;color:#fff}.ch p{margin:3px 0 0;font-size:11.5px;line-height:1.7}.ch p i{font-style:normal;color:\##(P.mute)}"##,
-            "table{width:100%;border-collapse:collapse;font-size:11.5px}th{text-align:right;font-weight:600;color:\(acc);padding:6px 8px;border-bottom:1px solid \(P.line2)}",
+            "table{width:100%;border-collapse:collapse;font-size:11.5px}th{text-align:start;font-weight:600;color:\(acc);padding:6px 8px;border-bottom:1px solid \(P.line2)}",
             ##"td{padding:6px 8px;border-bottom:1px solid \##(P.line);vertical-align:top}tr{break-inside:avoid;page-break-inside:avoid}.w{font-weight:600;color:#fff}.ex{display:block;margin-top:2px;font:400 12.5px/1.7 "Amiri",serif;color:rgba(239,233,223,.7)}.num{font-variant-numeric:tabular-nums}"##,
             "footer{margin-top:32px;padding-top:12px;border-top:1px solid \(P.line);display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:10.5px;color:\(P.mute);break-inside:avoid}",
             ##"footer b{font:700 14px "Reem Kufi",sans-serif;color:\##(acc)}footer i{font:400 12.5px "Amiri",serif;font-style:normal;color:rgba(239,233,223,.75)}"##
@@ -195,12 +219,12 @@ enum PDFSummary {
 
         // hero
         var by = [b.author]
-        if b.translated && !b.translator.isEmpty { by.append("ترجمة " + b.translator) }
-        if b.format == .audio && !b.narrator.isEmpty { by.append("بصوت " + b.narrator) }
+        if b.translated && !b.translator.isEmpty { by.append("ترجمة ".tr + b.translator) }
+        if b.format == .audio && !b.narrator.isEmpty { by.append("بصوت ".tr + b.narrator) }
         by = by.filter { !$0.isEmpty }
-        var chips = [b.status.label, b.format.label + (b.series ? " · " + Words.cnt(Double(b.volumes.count), Words.vols) : "")]
+        var chips = [b.status.label.tr, b.format.label.tr + (b.series ? " · " + Words.cnt(Double(b.volumes.count), Words.vols).tr : "")]
         chips += b.genres.prefix(4)
-        if multi { chips.append("قرأته " + Words.cnt(Double(hist.count + (b.status == .done ? 1 : 0)), Words.times)) }
+        if multi { chips.append("قرأته {}".with(Words.cnt(Double(hist.count + (b.status == .done ? 1 : 0)), Words.times).tr)) }
         let cover = img(b.cover)
         let cov = cover.isEmpty ? "<div class=\"cov ph\">" + esc(b.title) + "</div>" : "<div class=\"cov\"><img src=\"" + cover + "\" alt=\"\"></div>"
         var out = "<header class=\"hero\">" + cov + "<div class=\"ht\"><p class=\"kick\">ملخص قراءة</p><h1>" + esc(b.title) + "</h1>"
@@ -224,7 +248,7 @@ enum PDFSummary {
         if let sp = sp, sp != 0, !u.time { fa.append((Words.n0(sp), u.pl + " في الساعة")) }
         if !b.quotes.isEmpty { fa.append((Words.n0(Double(b.quotes.count)), "اقتباسات")) }
         if !fa.isEmpty {
-            out += "<div class=\"facts\">" + fa.prefix(8).map { "<div class=\"fact\"><b class=\"num\">" + esc($0.0) + "</b><span>" + esc($0.1) + "</span></div>" }.joined() + "</div>"
+            out += "<div class=\"facts\">" + fa.prefix(8).map { "<div class=\"fact\"><b class=\"num\">" + esc($0.0.tr) + "</b><span>" + esc($0.1.tr) + "</span></div>" }.joined() + "</div>"
         }
 
         // review
@@ -232,7 +256,7 @@ enum PDFSummary {
             let pace = Words.paces[b.pace]
             out += "<h2>المراجعة" + (multi ? "<small>القراءة " + ord(b.readNo) + "</small>" : "") + "</h2>"
             if !b.moods.isEmpty || pace != nil {
-                out += "<div class=\"moods\">" + b.moods.map { "<span>" + esc($0) + "</span>" }.joined() + (pace.map { "<span>الإيقاع: " + $0 + "</span>" } ?? "") + "</div>"
+                out += "<div class=\"moods\">" + b.moods.map { "<span>" + esc($0) + "</span>" }.joined() + (pace.map { "<span>" + "الإيقاع: {}".with($0.tr) + "</span>" } ?? "") + "</div>"
             }
             if !b.review.isEmpty { out += "<p class=\"rv\">" + esc(b.review) + "</p>" }
             else if b.rating != 0 { out += "<p class=\"mt\">" + stars(b.rating) + "</p>" }
@@ -264,7 +288,7 @@ enum PDFSummary {
                 let qi = img(x.img), hasImg = !(x.img ?? "").isEmpty
                 out += "<div class=\"q\">" + (qi.isEmpty ? "" : "<img class=\"qi\" src=\"" + qi + "\" alt=\"\">")
                     + (x.text.isEmpty ? "" : "<p>" + (hasImg ? esc(x.text) : "«" + esc(x.text) + "»") + "</p>")
-                    + meta([x.fav ? "<span class=\"st\">★</span>" : "", spk.isEmpty ? "" : "— " + esc(spk), esc(locLabel(b, x)),
+                    + meta([x.fav ? "<span class=\"st\">★</span>" : "", spk.isEmpty ? "" : "— " + esc(spk), esc(locLabel(b, x).tr),
                             multi ? "القراءة " + ord(x.read) : ""]) + "</div>"
             }
         }
@@ -274,7 +298,7 @@ enum PDFSummary {
             out += head2("أفكاري", b.thoughts.count)
             for x in byLoc(b.thoughts) {
                 out += "<div class=\"th\"><p>" + esc(x.text) + "</p>" + (x.passage.isEmpty ? "" : "<p class=\"ps\">" + esc(x.passage) + "</p>")
-                    + meta([esc(locLabel(b, x)), Words.date(x.at, year: true)]) + "</div>"
+                    + meta([esc(locLabel(b, x).tr), Words.date(x.at, year: true)]) + "</div>"
             }
         }
 
@@ -284,7 +308,7 @@ enum PDFSummary {
             for x in byLoc(b.infos) {
                 let type = (InfoType(rawValue: x.raw.str("type")) ?? .general).name
                 out += "<div class=\"th\">" + (x.text.isEmpty ? "" : "<p>" + esc(x.text) + "</p>") + (x.passage.isEmpty ? "" : "<p class=\"ps\">" + esc(x.passage) + "</p>")
-                    + meta([esc(type), esc(locLabel(b, x))]) + "</div>"
+                    + meta([esc(type.tr), esc(locLabel(b, x).tr)]) + "</div>"
             }
         }
 
@@ -303,13 +327,15 @@ enum PDFSummary {
                 let name = ch.name.isEmpty ? "?" : ch.name
                 let hu = hueOf(name)
                 let age = ch.raw.str("age")
-                let sub = [ch.alias, ch.role == "main" ? "رئيسية" : ch.role == "secondary" ? "ثانوية" : "", age.isEmpty ? "" : "العمر: " + age].filter { !$0.isEmpty }
+                let sub = [ch.alias, ch.role == "main" ? "رئيسية".tr : ch.role == "secondary" ? "ثانوية".tr : "", age.isEmpty ? "" : "العمر: {}".with(age)].filter { !$0.isEmpty }
                 func ln(_ l: String, _ t: String) -> String { t.isEmpty ? "" : "<p>" + (l.isEmpty ? "" : "<i>" + l + ": </i>") + esc(t) + "</p>" }
-                let rel = ch.rel.compactMap { r -> String? in
-                    guard let o = all.first(where: { $0.id == r.str("to") }) else { return nil }
-                    let lab = r.str("label")
-                    return (lab.isEmpty ? "" : esc(lab) + " ") + esc(o.name)
-                }.joined(separator: "، ")
+                // what each is to him, in the word it has for a man or a woman (since 2.6.2 a relation keeps its kind, and the
+                // word it was written with only when it is of no kind in the list)
+                let rel = Relations.of(ch, among: all).compactMap { r -> String? in
+                    guard let o = all.first(where: { $0.id == r.to }) else { return nil }
+                    let w = r.kind == .other ? r.label : r.kind.word(female: Relations.female(o, hint: r.female)).tr
+                    return [w, o.name].filter { !$0.isEmpty }.map(esc).joined(separator: Lang.english ? ": " : " ")
+                }.joined(separator: Lang.english ? ", " : "، ")
                 let initial = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1))
                 let photo = img(ch.photo)
                 var custom = ""
@@ -331,9 +357,9 @@ enum PDFSummary {
                 let mean = [w.raw.str("tr"), w.meaning].filter { !$0.isEmpty }.joined(separator: " — ")
                 let ex = w.raw.str("ex")
                 out += "<tr><td><span class=\"w\" dir=\"auto\">" + esc(w.word) + "</span>"
-                    + (!lg.isEmpty && lg != "ar" && !lname.isEmpty ? "<div class=\"mt\">" + esc(lname) + "</div>" : "")
+                    + (!lg.isEmpty && lg != "ar" && !lname.isEmpty ? "<div class=\"mt\">" + esc(lname.tr) + "</div>" : "")
                     + "</td><td>" + esc(mean) + (ex.isEmpty ? "" : "<span class=\"ex\">" + esc(ex) + "</span>")
-                    + "</td><td class=\"num\">" + esc(locLabel(b, w)) + "</td></tr>"
+                    + "</td><td class=\"num\">" + esc(locLabel(b, w).tr) + "</td></tr>"
             }
             out += "</tbody></table>"
         }
@@ -349,8 +375,9 @@ enum PDFSummary {
         }
 
         out += "<footer><span><b>جَليس</b> · <i>وخيرُ جليسٍ في الزمانِ كتابُ</i></span><span>" + Words.date(Millis.now, year: true) + "</span></footer>"
-        return "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=595\"><title>"
-            + esc(b.title) + "</title>" + font + "<style>" + css + "</style></head><body>" + out + "</body></html>"
+        if Lang.english { out = english(out) }
+        return "<!doctype html><html lang=\"\(Lang.english ? "en\" dir=\"ltr" : "ar\" dir=\"rtl")\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=595\"><title>"
+            + esc(b.title).replacingOccurrences(of: own, with: "") + "</title>" + font + "<style>" + css + "</style></head><body>" + out + "</body></html>"
     }
 }
 

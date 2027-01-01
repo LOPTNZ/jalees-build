@@ -243,9 +243,10 @@ enum SocialDiff {
             let o = old[id]
             if o == n { continue }
             // the title or author changed: the old one goes, the new one comes
-            if let o = o, SocialEvent.key(o.title, o.author) != SocialEvent.key(n.title, n.author) { leave(o) }
+            if let o = o, !o.priv, SocialEvent.key(o.title, o.author) != SocialEvent.key(n.title, n.author) { leave(o) }
             // a private book is never uploaded: the server is told to forget it, nothing else
-            if n.priv { leave(n); continue }
+            // (one private from its first day is never named to it at all)
+            if n.priv { if baseline || (o.map { !$0.priv } ?? false) { leave(n) }; continue }
             var kinds: [String] = []
             if !baseline {
                 if n.status == "reading" && o?.status != "reading" { kinds.append("started") }

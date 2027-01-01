@@ -162,6 +162,13 @@ final class SocialTests: XCTestCase {
         XCTAssertEqual(e[0].title, "A")
     }
 
+    /// A book private from its first day is never named to the server, not even to be forgotten.
+    func testABookPrivateFromTheStartIsNeverNamed() {
+        XCTAssertTrue(diff([:], ["1": snap("سر", priv: true)]).isEmpty)
+        XCTAssertTrue(diff(["1": snap("سر", priv: true)], ["1": snap("سر آخر", priv: true)]).isEmpty)
+        XCTAssertEqual(diff([:], ["1": snap("سر", priv: true)], baseline: true).map(\.type), ["forget"], "but one sent by an older version is taken back")
+    }
+
     func testTwinBookKeepsTheKeyWhenOneIsDeleted() {
         let e = diff(["1": snap("A"), "2": snap("A")], ["2": snap("A")])
         XCTAssertEqual(e.map(\.type), ["book"])

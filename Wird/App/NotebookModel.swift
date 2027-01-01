@@ -572,6 +572,8 @@ extension NoteItems {
         var speakers: [(quote: String, char: String)] = []
         /// entries a deleted highlight was the place of: (their list, the entry, the highlight)
         var links: [(key: String, item: String, mark: String)] = []
+        /// one whose twin stays (two with one id, from an old import): it is put back beside it
+        var twins: Set<String> = []
     }
 
     /// Takes one thing kept out of a book, with what goes with it, and notes all it took: an entry's highlights go with
@@ -584,6 +586,7 @@ extension NoteItems {
             var l = bb.raw.objs(key)
             guard let i = l.firstIndex(where: { $0.str("id") == id }) else { return nil }
             let o = l.remove(at: i)
+            if l.contains(where: { $0.str("id") == id }) { r.twins.insert(id) }
             bb.raw.set(key, objects: l)
             r.objects.append((key: key, index: i, obj: o))
             return o
@@ -650,7 +653,7 @@ extension NoteItems {
         for o in r.objects.sorted(by: { $0.index < $1.index }) {
             var l = bb.raw.objs(o.key)
             let oid = o.obj.str("id")
-            if l.contains(where: { $0.str("id") == oid }) { continue }
+            if l.contains(where: { $0.str("id") == oid }) && !r.twins.contains(oid) { continue }
             l.insert(o.obj, at: min(max(0, o.index), l.count))
             bb.raw.set(o.key, objects: l)
         }

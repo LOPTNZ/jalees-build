@@ -1156,6 +1156,69 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// 2.8, the real notebook: its look chosen in the tab, opened from its cover, its page turned by hand, and shut.
+    func test22bRealNotebook() {
+        tab("دفتري")
+        sleep(1)
+        guard tap(app.buttons["nb-look"], "the notebook's look") else { return }
+        sleep(1)
+        shot("ui110-nb-look")
+        guard tap(app.buttons["nb-style-cover"], "on its cover") else { return }
+        sleep(1)
+        tap(button("تم"), "done with the look")
+        sleep(2)
+        shot("ui111-nb-cover")
+        guard tap(app.buttons["nb-cover-char"], "the characters, on its cover") else { return }
+        usleep(350_000)
+        shot("ui112-nb-opening")
+        sleep(3)
+        shot("ui113-nb-open")
+        XCTAssertTrue(app.buttons["nb-shut"].waitForExistence(timeout: 4), "the open page has its way back to the cover")
+        // the next page by hand, towards the spine at the right; the one before it back again
+        let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)), z = app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        a.press(forDuration: 0.05, thenDragTo: z)
+        sleep(2)
+        shot("ui114-nb-next")
+        XCTAssertTrue(app.staticTexts["دفاتر كتبك"].waitForExistence(timeout: 4), "the page after the characters: the books' notebooks")
+        z.press(forDuration: 0.05, thenDragTo: a)
+        sleep(2)
+        XCTAssertTrue(app.staticTexts["شخصيات"].waitForExistence(timeout: 4), "and back to the characters")
+        // a list on the page still scrolls, and still opens a card
+        app.swipeUp()
+        sleep(1)
+        shot("ui115-nb-scrolled")
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        sleep(1)
+        tap(app.buttons["nb-shut"], "shut it")
+        sleep(2)
+        shot("ui116-nb-shut")
+        XCTAssertTrue(app.buttons["nb-cover-quote"].waitForExistence(timeout: 4), "its cover again")
+        // on its index, and its dividers
+        for (style, id) in [("index", "nb-index-quote"), ("tabs", "nb-tab-quote")] {
+            guard tap(app.buttons["nb-look"], "the look again") else { return }
+            sleep(1)
+            tap(app.buttons["nb-style-" + style], style)
+            sleep(1)
+            tap(button("تم"), "done")
+            sleep(3)
+            tap(app.buttons[id], "the quotes")
+            sleep(3)
+            shot("ui117-nb-" + style)
+            XCTAssertTrue(app.staticTexts["اقتباسات"].waitForExistence(timeout: 4), "the quotes' page from " + style)
+            if style == "index" { tap(app.buttons["nb-shut"], "back to the index"); sleep(2) }
+        }
+        // and the lists again, as the other walks know them
+        tap(app.buttons["nb-tab-today"], "the day's page")
+        sleep(3)
+        guard tap(app.buttons["nb-look"], "the look once more") else { return }
+        sleep(1)
+        tap(app.buttons["nb-style-list"], "lists")
+        sleep(1)
+        tap(button("تم"), "done")
+        XCTAssertTrue(app.buttons["nb-kind-quote"].waitForExistence(timeout: 4), "the lists are back")
+    }
+
     /// The owner: going back from «قواعد الاستبدال» throws him out of the app, every time. Every way back from the
     /// rules, with a rule being typed and with an empty one, and the app must still be there.
     func test23RulesBack() {

@@ -546,7 +546,7 @@ private struct DailyChart: View {
     let state: AppState
     let days: Int
     @Environment(\.look) private var L
-    private static let letters = ["ح", "ن", "ث", "ر", "خ", "ج", "س"]
+    private static var letters: [String] { Lang.english ? ["S", "M", "T", "W", "T", "F", "S"] : ["ح", "ن", "ث", "ر", "خ", "ج", "س"] }
 
     var body: some View {
         let goal = Double(state.goals.daily)
@@ -578,7 +578,9 @@ private struct DailyChart: View {
     }
 
     private func draw(_ ctx: GraphicsContext, _ size: CGSize, _ goal: Double) {
-        let W = size.width, H: CGFloat = 200, padR: CGFloat = 30, padL: CGFloat = 6, padT: CGFloat = 10, padB: CGFloat = 24
+        // the newest day is where a line of his language ends: at the left in Arabic, at the right in English
+        let en = Lang.english
+        let W = size.width, H: CGFloat = 200, padR: CGFloat = en ? 6 : 30, padL: CGFloat = en ? 30 : 6, padT: CGFloat = 10, padB: CGFloat = 24
         let m = state.minutesByDay(), n = days
         struct Day { let v: Double; let dow: Int; let dom: Int; let k: Int }
         var vals: [Day] = []
@@ -591,14 +593,14 @@ private struct DailyChart: View {
         let step = [10.0, 15, 20, 30, 60, 90, 120, 180, 240].first { raw / $0 <= 4 } ?? 300
         let mx = (raw / step).rounded(.up) * step
         let pw = W - padR - padL, ph = H - padT - padB, bw = pw / CGFloat(n), barW = min(28, bw * 0.62)
-        func X(_ i: Int) -> CGFloat { W - padR - (CGFloat(i) + 0.5) * bw }
+        func X(_ i: Int) -> CGFloat { let d = (CGFloat(i) + 0.5) * bw; return en ? padL + d : W - padR - d }
         func Y(_ v: Double) -> CGFloat { padT + ph - CGFloat(v / mx) * ph }
         let txt = Color(L.ink2)
         var t = 0.0
         while t <= mx {
             var p = Path(); p.move(to: .init(x: padL, y: Y(t))); p.addLine(to: .init(x: W - padR, y: Y(t)))
             ctx.stroke(p, with: .color(Color(L.line)), lineWidth: 1)
-            ctx.draw(Text("\(Int(t))").font(JFont.body(11)).foregroundColor(txt), at: .init(x: W - padR + 6, y: Y(t)), anchor: .leading)
+            ctx.draw(Text("\(Int(t))").font(JFont.body(11)).foregroundColor(txt), at: .init(x: en ? padL - 6 : W - padR + 6, y: Y(t)), anchor: en ? .trailing : .leading)
             t += step
         }
         for (i, o) in vals.enumerated() {
@@ -701,7 +703,9 @@ private struct Heatmap: View {
             }
             let first = day(-w * 7 - 6)
             let mo = cal.component(.month, from: first) - 1
-            out.append(Week(id: w, month: mo != lastM ? Words.months[mo] : "", cells: cells))
+            // a month that ends within two columns leaves its place to the next one's name
+            let short = w == 17 && cal.component(.month, from: day(-15 * 7 - 6)) - 1 != mo
+            out.append(Week(id: w, month: mo != lastM && !short ? Words.months[mo] : "", cells: cells))
             lastM = mo
         }
         return out

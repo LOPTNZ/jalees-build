@@ -7,6 +7,10 @@ import UIKit
 // a search and picking several to copy, share or delete. A book's own notebook is a page of its own (BookNotebook.swift).
 
 struct NotebookView: View {
+    /// what is written on one page of the real notebook (RealNotebook.swift); nil: the tab itself
+    var leaf: Leaf? = nil
+    @ObservedObject private var lib1 = Library.shared
+    @ObservedObject private var opened = OpenBook.shared
     @ObservedObject private var store = NotebookStore.shared
     @ObservedObject private var nav = NotebookNav.shared
     @Environment(\.look) private var L
@@ -30,6 +34,7 @@ struct NotebookView: View {
     /// the home's search field is open (2.5.1: it was always there, one more row in a crowded page)
     @State private var searching = false
     @State private var fabDim = false
+    @State private var lookOpen = false
 
     /// the home, then one list for each kind (the highlights next to the quotes: both are passages kept from books)
     private static let searchHints = ["quote": "ابحث في الاقتباسات", "mark": "ابحث في التظليلات", "thought": "ابحث في الأفكار", "info": "ابحث في المعلومات",
@@ -38,6 +43,57 @@ struct NotebookView: View {
                                                   ("word", "كلمات"), ("char", "شخصيات")]
 
     var body: some View {
+        if let x = leaf { page(x) } else { tabBody }
+    }
+
+    /// the tab, in the shape he chose for it (2.8): lists, or a real notebook
+    private var real: Bool { RealBook.style != "list" }
+
+    private var tabBody: some View {
+        Group {
+            if real {
+                RealNotebook(ix: store.ix, style: RealBook.style, review: { sheet = .review(nil) }, openLook: { lookOpen = true }) { x in NotebookView(leaf: x) }
+            } else {
+                lists.statusBarBackdrop(Color(L.bg))
+            }
+        }
+        .overlay { if fabOpen { Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
+        // the + at the bottom right on every page of the notebook, the home too (his note, 2.6.2: it had moved to the
+        // home's header in 2.5.1)
+        .overlay(alignment: .bottomLeading) {
+            if picked == nil && !(real && opened.picking) {
+                NBFabGate { NotebookFab(open: $fabOpen, dim: fabDim && !real, current: fabKind) { k in fabPick(k) } }
+            }
+        }
+        .overlay(alignment: .bottom) { if let p = picked { selectBar(p) } }
+        .background(Color(L.bg).ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear(perform: follow)
+        // the + fan folds when you go to another tab
+        .onReceive(Router.shared.$mainTab) { _ in if fabOpen { fabToggle(false) } }
+        .onReceive(Router.shared.$group) { _ in if fabOpen { fabToggle(false) } }
+        .onChange(of: nav.book) { _ in follow() }
+        .onChange(of: nav.kind) { _ in follow() }
+        .onChange(of: nav.character) { _ in follow() }
+        .onReceive(NotificationCenter.default.publisher(for: .tabRetap)) { n in
+            // a second tap on the tab shuts it, or turns back to its index
+            if real, (n.object as? String) == "notebook", opened.at != OpenBook.first { Router.retapTaken = true; opened.go(OpenBook.first) }
+        }
+        .nbSheets($sheet)
+        .sheet(isPresented: $lookOpen) { NotebookLookSheet().environment(\.look, L).environment(\.layoutDirection, Lang.direction).presentationDetents([.medium, .large]) }
+        .modifier(PickGuard(ask: $askDeleteMany, count: pickedEntries.count, delete: deletePicked))
+        // another filter, book, order or search: what was picked and is no longer shown is let go
+        .onChange(of: filters) { _ in if picked != nil { picked = [] } }
+    }
+
+    private var filters: String { "\(bookFilter)|\(query)|\(favOnly)|\(markColor)|\(tagFilter)|\(infoType)|\(sort)" }
+    /// the kind a hold on the + adds
+    private var fabKind: String {
+        if real { return opened.at?.kind.map { $0 == .mark ? "quote" : $0.rawValue } ?? "quote" }
+        return tab == "home" || tab == "mark" ? "quote" : tab
+    }
+
+    private var lists: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
@@ -55,34 +111,88 @@ struct NotebookView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .modifier(FabFade(dim: $fabDim, held: fabOpen))
-        .overlay { if fabOpen { Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.45)).ignoresSafeArea().onTapGesture { fabToggle(false) }.transition(.opacity) } }
-        // the + at the bottom right on every page of the notebook, the home too (his note, 2.6.2: it had moved to the
-        // home's header in 2.5.1)
-        .overlay(alignment: .bottomLeading) {
-            if picked == nil {
-                NBFabGate { NotebookFab(open: $fabOpen, dim: fabDim, current: tab == "home" || tab == "mark" ? "quote" : tab) { k in fabPick(k) } }
+    }
+
+    // MARK: one page of the real notebook
+
+    private func page(_ x: Leaf) -> some View {
+        Group {
+            if x == .index {
+                IndexPage(ix: store.ix, openLook: { lookOpen = true }, review: { sheet = .review(nil) })
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        pageHead(x)
+                        if x.kind != nil {
+                            searchField
+                            kindList
+                        } else if x == .search {
+                            searchField
+                            if !tokens.isEmpty { results }
+                        } else if store.ix.all.isEmpty {
+                            welcome
+                        } else if x == .today {
+                            today
+                            if store.ix.n(.word) > 0 { NBReviewRow(stats: store.ix.words(), review: { sheet = .review(nil) }) }
+                            recent
+                        } else {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 14, alignment: .top)], alignment: .leading, spacing: 20) {
+                                ForEach(store.ix.books) { info in
+                                    if let b = lib(info.id) {
+                                        Button { Router.shared.push(.notebook(info.id, ""), in: .notebook) } label: { BookNotebookCard(book: b, info: info) }
+                                            .buttonStyle(NBPress())
+                                            .accessibilityIdentifier("nb-book-" + info.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 200)
+                    .readableColumn(760)
+                }
+                .scrollDismissesKeyboard(.interactively)
             }
         }
-        .overlay(alignment: .bottom) { if let p = picked { selectBar(p) } }
-        .statusBarBackdrop(Color(L.bg))
-        .background(Color(L.bg).ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-        .onAppear(perform: follow)
-        // the + fan folds when you go to another tab
-        .onReceive(Router.shared.$mainTab) { _ in if fabOpen { fabToggle(false) } }
-        .onReceive(Router.shared.$group) { _ in if fabOpen { fabToggle(false) } }
-        .onChange(of: nav.book) { _ in follow() }
-        .onChange(of: nav.kind) { _ in follow() }
-        .onChange(of: nav.character) { _ in follow() }
+        .overlay(alignment: .bottom) { if let p = picked { selectBar(p).padding(.bottom, 110) } }
+        .onAppear { tab = x.kind != nil ? x.rawValue : "home"; opened.filter = "" }
+        .onChange(of: bookFilter) { b in opened.filter = b }
+        .onChange(of: picked == nil) { free in opened.picking = !free }
+        .onDisappear { opened.picking = false }
         .nbSheets($sheet)
-        .confirmationDialog("حذف المحدد؟", isPresented: $askDeleteMany, titleVisibility: .visible) {
-            Button("حذف", role: .destructive) { deletePicked() }
-            Button("إلغاء", role: .cancel) {}
-        } message: {
-            Text("تنحذف \(pickedEntries.count) من دفترك، وتقدر تتراجع خلال ثواني.")
+        .sheet(isPresented: $lookOpen) { NotebookLookSheet().environment(\.look, Theme.look(Library.shared.state.settings, systemDark: L.dark)).environment(\.layoutDirection, Lang.direction).presentationDetents([.medium, .large]) }
+        .modifier(PickGuard(ask: $askDeleteMany, count: pickedEntries.count, delete: deletePicked))
+        .onChange(of: filters) { _ in if picked != nil { picked = [] } }
+    }
+
+    private func pageHead(_ x: Leaf) -> some View {
+        let back = OpenBook.first
+        return ZStack {
+            Text(x.title).font(JFont.display(23, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1).accessibilityAddTraits(.isHeader)
+            HStack {
+                if RealBook.style != "tabs" {
+                    Button { Haptics.play("sel"); opened.go(back) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: back == nil ? "book.closed" : "list.bullet").font(.system(size: 16, weight: .semibold))
+                            Text(back == nil ? "الغلاف" : "الفهرس").font(JFont.body(14, .medium)).lineLimit(1)
+                        }
+                        .foregroundStyle(Color(L.primary)).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("nb-shut")
+                }
+                Spacer()
+                if let k = x.kind {
+                    if picked == nil && store.ix.n(k) > 0 {
+                        Button { withAnimation(.easeOut(duration: 0.2)) { picked = [] } } label: { Text("تحديد").font(JFont.body(15, .medium)).foregroundStyle(Color(L.primary)).frame(minHeight: 44) }.buttonStyle(.plain)
+                    }
+                } else if x != .search {
+                    Button { lookOpen = true } label: { Image(systemName: "paintbrush").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(L.primary)).frame(width: 44, height: 44) }
+                        .buttonStyle(.plain).accessibilityLabel("شكل الدفتر").accessibilityIdentifier("nb-look")
+                }
+            }
         }
-        // another filter, book, order or search: what was picked and is no longer shown is let go
-        .onChange(of: "\(bookFilter)|\(query)|\(favOnly)|\(markColor)|\(tagFilter)|\(infoType)|\(sort)") { _ in if picked != nil { picked = [] } }
+        .frame(minHeight: 44)
+        .padding(.bottom, -6)
     }
 
     private var act: NBDo {
@@ -118,6 +228,9 @@ struct NotebookView: View {
             }
             HeaderSessionChip()
             Spacer()
+            if tab == "home" {
+                JCircle(look: L, symbol: "paintbrush", label: "شكل الدفتر") { lookOpen = true }.accessibilityIdentifier("nb-look")
+            }
             if tab == "home" && !store.ix.all.isEmpty {
                 JCircle(look: L, symbol: "magnifyingglass", on: searching || !query.isEmpty, label: "ابحث في دفترك") {
                     withAnimation(.easeOut(duration: 0.2)) { searching.toggle() }
@@ -601,7 +714,7 @@ struct NotebookView: View {
         let wasOpen = fabOpen
         fabToggle(false)
         // the book shown in the list, or none: the form asks (it does not guess the last book read)
-        let b = bookFilter
+        let b = real && leaf == nil ? opened.filter : bookFilter
         let run = {
             if k == "photo" {
                 sheet = .form(ItemRef(book: b, kind: "quote", item: nil, pick: true, photo: true, fromNotebook: true))
@@ -618,7 +731,9 @@ struct NotebookView: View {
         if let k = nav.kind {
             let map = ["quotes": "quote", "thoughts": "thought", "infos": "info", "words": "word", "chars": "char", "marks": "mark"]
             let t = map[k] ?? k
-            if Self.tabs.contains(where: { $0.0 == t }) { pickTab(t) }
+            if real {
+                if let x = Leaf(rawValue: t) { opened.go(x) } else if t == "home" { opened.go(OpenBook.first) }
+            } else if Self.tabs.contains(where: { $0.0 == t }) { pickTab(t) }
         }
         if let b = nav.book, !b.isEmpty {
             if let c = nav.character {
@@ -631,6 +746,21 @@ struct NotebookView: View {
             nav.book = nil
             nav.kind = nil
             nav.character = nil
+        }
+    }
+}
+
+/// The question before several are deleted.
+private struct PickGuard: ViewModifier {
+    @Binding var ask: Bool
+    let count: Int
+    let delete: () -> Void
+    func body(content: Content) -> some View {
+        content.confirmationDialog("حذف المحدد؟", isPresented: $ask, titleVisibility: .visible) {
+            Button("حذف", role: .destructive, action: delete)
+            Button("إلغاء", role: .cancel) {}
+        } message: {
+            Text("تنحذف \(count) من دفترك، وتقدر تتراجع خلال ثواني.")
         }
     }
 }

@@ -65,6 +65,23 @@ enum DebugRoute {
                     DB.shared.set("updates.checked", String(Date().timeIntervalSince1970))
                 }
                 Router.shared.select(t)
+            } else if route.hasPrefix("nb-") {
+                // the real notebook (2.8): nb-cover, nb-index, nb-tabs; nb-cover:quote (open there); nb-cover:word@0.45 (held half way
+                // as it opens), nb-index:info~0.4 (a page held half way as it turns); nb-look (its sheet); +indigo+frame… its make
+                fillNotebook(sample, book: book)
+                var parts = route.dropFirst(3).split(separator: "+").map(String.init)
+                let what = parts.removeFirst()
+                for x in parts {
+                    if Binding1.all.contains(where: { $0.id == x }) { RealBook.set("cover", x) } else if ["star", "frame", "plain"].contains(x) { RealBook.set("ornament", x) }
+                    else if ["lines", "dots"].contains(x) { RealBook.set("paper", x) } else if ["white", "night"].contains(x) { RealBook.set("tone", x) }
+                }
+                let bits = what.split(whereSeparator: { ":@~".contains($0) }).map(String.init)
+                RealBook.set("style", bits[0] == "look" ? "cover" : bits[0])
+                Router.shared.select(.notebook)
+                if bits.count > 1, let x = Leaf(rawValue: bits[1]) {
+                    try? await Task.sleep(nanoseconds: 2_200_000_000)
+                    if bits.count > 2, let t = Double(bits[2]) { OpenBook.shared.still(x, CGFloat(t), turning: what.contains("~")) } else { OpenBook.shared.go(x) }
+                }
             } else if route.hasPrefix("notebook") {
                 // دفتري (2.4): notebook-home, notebook-marks (every book's highlights), and the sample novel's own notebook
                 // (a few things kept from it first): notebook-book, notebook-chars, notebook-words, notebook-time

@@ -114,6 +114,7 @@ enum SettingsIndex {
         SettingsEntry(id: "sessCover", title: "غلاف الكتاب خلفية للجلسة", topic: .reading, section: "الجلسة", words: "خلفيه جلسه غلاف session cover"),
         SettingsEntry(id: "wake", title: "إبقاء الشاشة مضاءة أثناء الجلسة", topic: .reading, section: "الجلسة", words: "شاشه مضاءه قفل نوم screen awake"),
         SettingsEntry(id: "remind", title: "ذكّرني بالقراءة", topic: .reading, section: "التذكير اليومي", words: "تذكير اشعار تنبيه وقت يومي reminder notification"),
+        SettingsEntry(id: "nb", title: "شكل الدفتر", topic: .reading, section: "الدفتر", words: "دفتر حقيقي غلاف ورق فهرس فواصل تقليب صفحات لون notebook cover paper"),
         SettingsEntry(id: "spoilers", title: "إخفاء الحرق", topic: .reading, section: "الدفتر", words: "حرق مراجعه اقتباس spoiler"),
         SettingsEntry(id: "review", title: "طريقة مراجعة الكلمات", topic: .reading, section: "الدفتر", words: "مراجعه كلمات تكرار متباعد words review srs"),
         SettingsEntry(id: "marks", title: "أسماء ألوان التظليل", topic: .reading, section: "الدفتر", words: "تظليل الوان اسماء معلومه مضحك highlight colors names"),
@@ -400,6 +401,7 @@ struct SettingsLibraryPage: View {
 
 struct SettingsReadingPage: View {
     var focus: String? = nil
+    @State private var nbLook = false
     @ObservedObject private var lib = Library.shared
     @Environment(\.look) private var L
 
@@ -427,6 +429,9 @@ struct SettingsReadingPage: View {
             }
 
             JFormSection(title: "الدفتر") {
+                // (2.8) lists, or a real notebook with its cover, paper and pages that turn
+                JButtonRow(title: "شكل الدفتر", value: NotebookLookSheet.name, chevron: true) { nbLook = true }
+                    .settingsAnchor("nb")
                 JToggleRow(title: "إخفاء الحرق", sub: "موت الشخصية، والاقتباسات والأفكار والمراجعات اللي علّمتها «فيها حرق»، تظهر مغطّاة حتى تضغط عليها", on: SettingsBind.flag("spoilers", true))
                     .settingsAnchor("spoilers")
                 JChoiceRow(title: "طريقة مراجعة الكلمات",
@@ -442,6 +447,7 @@ struct SettingsReadingPage: View {
                     .settingsAnchor("infoColors")
             }
         }
+        .sheet(isPresented: $nbLook) { NotebookLookSheet().environment(\.look, L).environment(\.layoutDirection, Lang.direction).presentationDetents([.medium, .large]) }
     }
 
     /// the colours that have a name, as «معلومة · مضحك · تلميح»

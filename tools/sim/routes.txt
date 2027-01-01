@@ -46,6 +46,16 @@ notebook-book 10 -JaleesRoute notebook-book
 notebook-chars 10 -JaleesRoute notebook-chars
 notebook-words 10 -JaleesRoute notebook-words
 notebook-time 10 -JaleesRoute notebook-time
+# the real notebook (2.8): shut, its index, its dividers, a page of it, half way as it opens and as a page turns, its look
+nb-cover 10 -JaleesRoute nb-cover
+nb-cover-light 10 -JaleesTheme light -JaleesRoute nb-cover+indigo+frame
+nb-open 11 -JaleesRoute nb-cover:quote
+nb-opening 11 -JaleesRoute nb-cover:word@0.3
+nb-index 11 -JaleesTheme light -JaleesRoute nb-index
+nb-turning 11 -JaleesTheme light -JaleesRoute nb-index:info~0.45
+nb-tabs 11 -JaleesRoute nb-tabs
+nb-tabs-light 11 -JaleesTheme light -JaleesRoute nb-tabs:char+lines
+en-nb-cover 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute nb-cover+cream
 reader-marks 12 -JaleesRoute reader-marks
 en-notebook-book 10 -JaleesLang en -AppleLanguages (en) -JaleesRoute notebook-book
 settings 8 -JaleesRoute settings
@@ -116,6 +126,9 @@ pad-nosidebar 10 -JaleesRoute pad-nosidebar
 pad-settings 8 -JaleesRoute settings-library
 pad-settings-search 8 -JaleesRoute settings-search
 pad-notebook 8 -JaleesRoute tab-notebook
+pad-nb-cover 11 -JaleesRoute nb-cover
+pad-nb-open 12 -JaleesTheme light -JaleesRoute nb-cover:quote
+pad-nb-turning 12 -JaleesTheme light -JaleesRoute nb-index:info~0.45
 pad-reader-panel 12 -JaleesRoute reader-panel
 pad-en-library 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-library
 # 2.6.3, his notes: the site's line between scenes (a row of tatweel, and a rule in the page) shows as a short line;
