@@ -94,10 +94,28 @@ final class OpenNotebook: ObservableObject {
 
     static var rtl: Bool { !Lang.english }
 
+    /// A wide screen shows its index beside every page; a low one (a phone on its side) has no room for a shut notebook:
+    /// it lies open.
+    @Published private(set) var wide = false
+    @Published private(set) var low = false
+    static var shape: String { RealBook.style == "cover" && shared.low ? "index" : RealBook.style }
+    func fits(_ size: CGSize) {
+        let w = size.width >= 900, l = size.height < 540
+        if w != wide { wide = w }
+        if l != low { low = l }
+        settle()
+    }
+    /// what lies open is a page this screen has, and lies flat (never in the middle of a turn: it is asked again after it)
+    private func settle() {
+        guard !busy, let x = at else { return }
+        if x != .search, !Self.order.contains(x) { at = Self.first ?? .today }
+        if motion.p < 1 { motion.p = 1 }
+    }
+
     /// the pages in their order
-    static var order: [Leaf] { (RealBook.style == "index" ? [.index] : []) + [.today, .quote, .mark, .thought, .info, .word, .char, .books] }
+    static var order: [Leaf] { (shape == "index" && !shared.wide ? [.index] : []) + [.today, .quote, .mark, .thought, .info, .word, .char, .books] }
     /// where it lies when it is first seen: shut, on its index, or on the day's page
-    static var first: Leaf? { ["index": Leaf.index, "tabs": .today][RealBook.style] }
+    static var first: Leaf? { ["index": shared.wide ? Leaf.today : .index, "tabs": .today][shape] }
 
     func clear() {
         link?.invalidate(); link = nil; step = nil
@@ -131,7 +149,12 @@ final class OpenNotebook: ObservableObject {
 
     private static func smooth(_ v: Double) -> CGFloat { let x = min(1, max(0, v)); return CGFloat(x * x * (3 - 2 * x)) }
     /// quick to start, slow to settle
-    private static func settle(_ v: Double) -> CGFloat { let x = min(1, max(0, v)); return CGFloat(x < 0.35 ? 2.2 * x * x : 1 - pow(1 - x, 3.0) * (1 - 2.2 * 0.1225) / pow(0.65, 3.0)) }
+    private static func ease(_ v: Double) -> CGFloat {
+        let x = min(1, max(0, v))
+        if x < 0.35 { return CGFloat(2.2 * x * x) }
+        let left = 1 - x, rest = 0.7305 / 0.274625     // (what is left at 0.35, over what its cube is there)
+        return CGFloat(1 - left * left * left * rest)
+    }
 
     // MARK: going
 
@@ -140,10 +163,10 @@ final class OpenNotebook: ObservableObject {
         let from = at, slow = RealBook.slow
         if to == from && (to == nil) == (motion.p < 0.5) { return }
         busy = true
-        let end = { [self] in motion.flight = nil; busy = false; Haptics.play("sel") }
+        let end = { [self] in motion.flight = nil; busy = false; settle(); Haptics.play("sel") }
         guard let to = to else {
             let whole = 760 * slow
-            run(whole, { [self] t in motion.p = 1 - Self.settle(t / whole) }, done: { [self] in at = nil; end() })
+            run(whole, { [self] t in motion.p = 1 - Self.ease(t / whole) }, done: { [self] in at = nil; end() })
             return
         }
         if from == nil {
@@ -154,8 +177,9 @@ final class OpenNotebook: ObservableObject {
             afterDrawn { [self] in
                 run(whole * slow, { [self] ms in
                     let t = ms / slow
-                    motion.p = Self.settle(t / 980)
-                    motion.flight = Flight(sheets: (0..<n).map { Self.smooth((t - late - Double($0) * gap) / one) })
+                    motion.p = Self.ease(t / 980)
+                    let sheets: [CGFloat] = (0..<n).map { (j: Int) -> CGFloat in Self.smooth((t - late - Double(j) * gap) / one) }
+                    motion.flight = Flight(sheets: sheets)
                 }, done: end)
             }
             return
@@ -167,7 +191,12 @@ final class OpenNotebook: ObservableObject {
     /// `n` sheets go over, the first with the page he leaves on it; or come back, the last with the page he comes to.
     private func turn(_ to: Leaf, forward: Bool, n: Int, slow: Double, end: @escaping () -> Void) {
         let leaving = picture?(), one = 560.0, gap = 78.0, whole = one + gap * Double(n - 1)
-        let sheets: (Double) -> [CGFloat] = { ms in (0..<n).map { j in let v = Self.smooth((ms - Double(j) * gap) / one); return forward ? v : 1 - v } }
+        let sheets: (Double) -> [CGFloat] = { ms in
+            (0..<n).map { (j: Int) -> CGFloat in
+                let v: CGFloat = Self.smooth((ms - Double(j) * gap) / one)
+                return forward ? v : 1 - v
+            }
+        }
         let gone = forward ? Strips(leaving, rtl: Self.rtl) : nil
         motion.flight = Flight(sheets: forward ? sheets(0) : Array(repeating: 1, count: n), face: gone, faced: forward ? 0 : n - 1, under: forward ? nil : leaving)
         at = to
@@ -223,10 +252,10 @@ final class OpenNotebook: ObservableObject {
         guard let h = held else { return }
         let over = abs(speed) > 500 ? speed > 0 : part > 0.38, goal: CGFloat = over == h.forward ? 1 : 0, from = heldT
         let ms = 90 + 420 * Double(abs(goal - from))
-        run(ms, { [self] t in heldT = from + (goal - from) * (1 - pow(1 - CGFloat(min(1, t / ms)), 2.2)); show() }, done: { [self] in
+        run(ms, { [self] t in let left: Double = 1 - min(1, t / ms); heldT = from + (goal - from) * CGFloat(1 - pow(left, 2.2)); show() }, done: { [self] in
             if !over { at = h.from }
             held = nil
-            let finish = { [self] in motion.flight = nil; busy = false; Haptics.play("sel") }
+            let finish = { [self] in motion.flight = nil; busy = false; settle(); Haptics.play("sel") }
             // fallen back: the page he had is there again before what covers it goes
             if over { finish() } else { afterDrawn(finish) }
         })
@@ -245,11 +274,12 @@ private struct Stage {
         self.size = size; self.top = top; self.rtl = rtl; self.style = style
         let w = size.width, h = size.height
         spread = w >= 900 && style != "tabs"
-        let edge: CGFloat = style == "tabs" ? 38 : 10, head = top + 56, room = h - head - 150
-        let sw = min(w - 72, min(room, 620) / 1.46, 400), sh = min(room, 620, sw * 1.56)
+        let edge: CGFloat = style == "tabs" ? 38 : 10, head = top + 56, room = max(120, h - head - 150)
+        let tall: CGFloat = min(room, 620), sw: CGFloat = min(w - 72, tall / 1.46, 400), sh: CGFloat = min(tall, sw * 1.56)
         shut = CGRect(x: (w - sw) / 2, y: head + (room - sh) / 2, width: sw, height: sh)
-        let pw = spread ? min(w / 2 - 24, 720) : min(w - edge, 760)
-        let spine: CGFloat = spread ? w / 2 : w > 800 ? w / 2 + pw / 2 * (rtl ? 1 : -1) : rtl ? w : 0
+        let pw: CGFloat = spread ? min(w / 2 - 24, 720) : min(w - edge, 760)
+        let spine: CGFloat
+        if spread { spine = w / 2 } else if w > 800 { spine = rtl ? (w + pw) / 2 : (w - pw) / 2 } else { spine = rtl ? w : 0 }
         page = CGRect(x: rtl ? spine - pw : spine, y: top + 6, width: pw, height: h - top + 30)
     }
 
@@ -300,11 +330,14 @@ struct RealNotebook<Page: View>: View {
             .environment(\.layoutDirection, .leftToRight)
             .frame(width: g.size.width, height: g.size.height)
             .clipped()
+            .onAppear { book.fits(g.size) }
+            .onChange(of: g.size) { s in book.fits(s) }
         }
         .ignoresSafeArea()
         // the index and the dividers: it opens by itself, the first time it is seen
         .onAppear(perform: begin)
         .onChange(of: style) { _ in begin() }
+        .onChange(of: book.low) { _ in begin() }
     }
 
     private func begin() {
@@ -408,7 +441,7 @@ private struct Cover: View {
             ZStack {
                 if angle < 90 {
                     Canvas { c, size in Binder.cover(c, CGRect(origin: .zero, size: size), binding, ornament: ornament, rtl: rtl, u: 1) }
-                    Group { if st.style == "cover" { OnCover(ix: ix, b: binding) } else { CoverName(b: binding) } }
+                    Group { if st.style == "cover" { OnCover(ix: ix, b: binding) } else { CoverName(b: binding, k: min(1, s.width / 330)) } }
                         .environment(\.layoutDirection, Lang.direction)
                         .allowsHitTesting(p < 0.02)
                     if RealBook.band { Canvas { c, size in Binder.elastic(c, CGRect(origin: .zero, size: size), binding, rtl: rtl, u: 1, away: min(1, p * 6)) }.allowsHitTesting(false) }
@@ -468,8 +501,8 @@ struct GiltMark: View {
     }
 }
 private struct CoverName: View {
-    let b: Binding1
-    var body: some View { VStack(spacing: 10) { Gilt(b: b, size: 46); GiltMark(b: b) }.padding(.leading, 24).padding(.bottom, 50) }
+    let b: Binding1, k: CGFloat
+    var body: some View { VStack(spacing: 10 * k) { Gilt(b: b, size: 46 * k); if k > 0.6 { GiltMark(b: b) } }.padding(.leading, 24).padding(.bottom, 50 * k) }
 }
 
 /// What it holds, stamped on its cover: each opens it there.
@@ -580,7 +613,7 @@ private struct Dividers: View {
     let st: Stage, at: Leaf?, paper: JLook
 
     var body: some View {
-        let l = OpenNotebook.order, h = min(66, (st.page.height - 230) / CGFloat(l.count)), rtl = st.rtl
+        let l = OpenNotebook.order, low = st.size.height < 540, h = min(66, (st.page.height - (low ? 150 : 230)) / CGFloat(l.count)), from: CGFloat = low ? 34 : 62, rtl = st.rtl
         if motion.p > 0.3 {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(l.enumerated()), id: \.element) { i, x in
@@ -596,7 +629,7 @@ private struct Dividers: View {
                     .accessibilityLabel(Text(x.title))
                     .accessibilityAddTraits(on ? .isSelected : [])
                     .accessibilityIdentifier("nb-tab-" + x.rawValue)
-                    .offset(x: rtl ? st.page.minX - out : st.page.maxX - 6, y: st.page.minY + 62 + h * CGFloat(i))
+                    .offset(x: rtl ? st.page.minX - out : st.page.maxX - 6, y: st.page.minY + from + h * CGFloat(i))
                     .animation(.spring(response: 0.3, dampingFraction: 0.72), value: on)
                 }
             }

@@ -81,7 +81,8 @@ enum Binder {
         func r(_ m: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 33) % UInt64(m)) }
         let img = UIGraphicsImageRenderer(size: CGSize(width: n, height: n), format: f).image { c in
             for y in 0..<n { for x in 0..<n {
-                let v = ((x / 2 + y / 2) % 2 == 0 ? 11 : 0) + r(9) + (y % 4 == 0 ? 5 : 0)
+                let square: Int = (x / 2 + y / 2) % 2 == 0 ? 11 : 0, row: Int = y % 4 == 0 ? 5 : 0
+                let v: Int = square + row + r(9)
                 UIColor.black.withAlphaComponent(CGFloat(v) / 255).setFill()
                 c.fill(CGRect(x: x, y: y, width: 1, height: 1))
             } }
@@ -246,7 +247,9 @@ struct Bend {
     init(_ t: CGFloat) {
         self.t = t
         for i in 0..<Bend.n {
-            let s = (CGFloat(i) + 0.5) / CGFloat(Bend.n), v = min(1, max(0, 1.6 * t - 0.6 * (1 - s))), a = CGFloat.pi * v * v * (3 - 2 * v)
+            let s: CGFloat = (CGFloat(i) + 0.5) / CGFloat(Bend.n)
+            let raw: CGFloat = 1.6 * t - 0.6 * (1 - s), v: CGFloat = min(1, max(0, raw))
+            let a: CGFloat = CGFloat.pi * v * v * (3 - 2 * v)
             turn[i] = a
             x[i + 1] = x[i] + cos(a) / CGFloat(Bend.n)
             z[i + 1] = z[i] + sin(a) / CGFloat(Bend.n)
@@ -261,8 +264,10 @@ struct Strips {
         guard let cg = img?.cgImage, let scale = img?.scale else { return nil }
         let one = CGFloat(cg.width) / CGFloat(Bend.n)
         images = (0..<Bend.n).compactMap { m in
-            let x = (rtl ? CGFloat(cg.width) - one * CGFloat(m + 1) : one * CGFloat(m)).rounded(.down)
-            return cg.cropping(to: CGRect(x: max(0, x), y: 0, width: min(one.rounded(.up), CGFloat(cg.width) - max(0, x)), height: CGFloat(cg.height))).map { Image(decorative: $0, scale: scale) }
+            let wide = CGFloat(cg.width), high = CGFloat(cg.height)
+            let at: CGFloat = rtl ? wide - one * CGFloat(m + 1) : one * CGFloat(m), x: CGFloat = max(0, at.rounded(.down))
+            let cut = CGRect(x: x, y: 0, width: min(one.rounded(.up), wide - x), height: high)
+            return cg.cropping(to: cut).map { Image(decorative: $0, scale: scale) }
         }
         guard images.count == Bend.n else { return nil }
     }
@@ -272,8 +277,11 @@ extension Binder {
     /// Drawn over `page` (its spine at `page`'s right when `rtl`); `front`: what is on its face, or only paper.
     static func sheet(_ ctx: GraphicsContext, _ b: Bend, page: CGRect, rtl: Bool, look l: JLook, paper: String, front: Strips?) {
         let far: CGFloat = 3.3, cx = page.midX, cy = page.midY, dir: CGFloat = rtl ? -1 : 1, spine = rtl ? page.maxX : page.minX, w = page.width, n = Bend.n
-        let k = b.z.map { far / (far - $0) }
-        let px = (0...n).map { cx + (spine + dir * b.x[$0] * w - cx) * k[$0] }
+        let k: [CGFloat] = b.z.map { (z: CGFloat) -> CGFloat in far / (far - z) }
+        let px: [CGFloat] = (0...n).map { (i: Int) -> CGFloat in
+            let flat: CGFloat = spine + dir * b.x[i] * w
+            return cx + (flat - cx) * k[i]
+        }
         func py(_ y: CGFloat, _ i: Int) -> CGFloat { cy + (y - cy) * k[i] }
         // the shade it throws on what lies under it, past its free edge
         let lift = sin(.pi * b.t), edge = px[n], sw = 90 * lift + 1
@@ -303,9 +311,14 @@ extension Binder {
                     }
                 }
                 // turned from the light it darkens; bent towards it, it shines a little
-                let stops: [Gradient.Stop] = (i..<j).map { m in
-                    let a = b.turn[m], dark = seen ? (l.dark ? 0.30 : 0.21) * sin(a) : 0.05 + 0.13 * sin(a), shine = seen && a < 0.95 ? (l.dark ? 0.10 : 0.05) * max(0, sin(a * 3.3)) : 0
-                    return Gradient.Stop(color: shine > dark * 0.5 ? .white.opacity(shine) : .black.opacity(dark), location: min(1, max(0, ((px[m] + px[m + 1]) / 2 - x0) / (x1 - x0))))
+                let deep: CGFloat = l.dark ? 0.30 : 0.21, gleam: CGFloat = l.dark ? 0.10 : 0.05
+                let stops: [Gradient.Stop] = (i..<j).map { (m: Int) -> Gradient.Stop in
+                    let a: CGFloat = b.turn[m], up: CGFloat = sin(a)
+                    let dark: CGFloat = seen ? deep * up : 0.05 + 0.13 * up
+                    let shine: CGFloat = seen && a < 0.95 ? gleam * max(0, sin(a * 3.3)) : 0
+                    let at: CGFloat = ((px[m] + px[m + 1]) / 2 - x0) / (x1 - x0)
+                    let c: Color = shine > dark * 0.5 ? Color.white.opacity(Double(shine)) : Color.black.opacity(Double(dark))
+                    return Gradient.Stop(color: c, location: min(1, max(0, at)))
                 }
                 ctx.fill(q, with: .linearGradient(Gradient(stops: stops), startPoint: .init(x: x0, y: 0), endPoint: .init(x: x1, y: 0)))
             }

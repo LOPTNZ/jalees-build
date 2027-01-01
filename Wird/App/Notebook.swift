@@ -52,7 +52,7 @@ struct NotebookView: View {
     private var tabBody: some View {
         Group {
             if real {
-                RealNotebook(ix: store.ix, style: RealBook.style, review: { sheet = .review(nil) }, openLook: { lookOpen = true }) { x in NotebookView(leaf: x) }
+                RealNotebook(ix: store.ix, style: OpenNotebook.shape, review: { sheet = .review(nil) }, openLook: { lookOpen = true }) { x in NotebookView(leaf: x) }
             } else {
                 lists.statusBarBackdrop(Color(L.bg))
             }
@@ -169,7 +169,7 @@ struct NotebookView: View {
         return ZStack {
             Text(x.title).font(JFont.display(23, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1).accessibilityAddTraits(.isHeader)
             HStack {
-                if RealBook.style != "tabs" {
+                if OpenNotebook.shape != "tabs" && (back == nil || !opened.wide) {
                     Button { Haptics.play("sel"); opened.go(back) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: back == nil ? "book.closed" : "list.bullet").font(.system(size: 16, weight: .semibold))
