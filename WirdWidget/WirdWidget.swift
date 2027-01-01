@@ -275,7 +275,7 @@ struct BookWidgetView: View {
                                 .rotationEffect(.degrees(-90))
                             VStack(spacing: 0) {
                                 Text("\(minutes)").font(.system(size: 16, weight: .bold))
-                                Text("من \(goal)").font(.system(size: 9)).foregroundColor(.white.opacity(0.7))
+                                Text(Lang.english ? "of \(goal)" : "من \(goal)").font(.system(size: 9)).foregroundColor(.white.opacity(0.7))
                             }
                         }
                         .frame(width: 58, height: 58)

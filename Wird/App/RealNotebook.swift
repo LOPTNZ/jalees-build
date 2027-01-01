@@ -440,7 +440,7 @@ private struct Cover: View {
             let r = st.now(p), s = st.shut, angle = min(1, p / 0.82) * 178, side: CGFloat = st.rtl ? 1 : 0, rtl = st.rtl, ornament = RealBook.ornament
             ZStack {
                 if angle < 90 {
-                    Canvas { c, size in Binder.cover(c, CGRect(origin: .zero, size: size), binding, ornament: ornament, rtl: rtl, u: 1) }
+                    if let art = CoverArt.picture(binding, ornament: ornament, rtl: rtl, size: s.size, u: 1) { Image(uiImage: art).resizable() }
                     Group { if st.style == "cover" { OnCover(ix: ix, b: binding) } else { CoverName(b: binding, k: min(1, s.width / 330)) } }
                         .environment(\.layoutDirection, Lang.direction)
                         .allowsHitTesting(p < 0.02)

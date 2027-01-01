@@ -51,7 +51,7 @@ struct NotebookLookSheet: View {
     }
 
     private func option(_ k: String, _ name: String) -> some View {
-        let on = RealBook.style == k, b = Binding1.of(RealBook.cover), p = RealBook.paperLook(L), rtl = OpenNotebook.rtl, o = RealBook.ornament, l = L
+        let on = RealBook.style == k, b = Binding1.of(RealBook.cover), p = RealBook.paperLook(L), rtl = OpenNotebook.rtl, l = L, art = k == "cover" ? CoverArt.picture(b, ornament: RealBook.ornament, rtl: rtl, size: CGSize(width: 52, height: 78), u: 0.26) : nil
         return Button {
             guard !on else { return }
             OpenNotebook.shared.clear()
@@ -59,7 +59,7 @@ struct NotebookLookSheet: View {
             Haptics.play("sel")
         } label: {
             VStack(spacing: 7) {
-                Canvas { c, s in Self.small(c, s, k, b, p, l, rtl, o) }
+                Canvas { c, s in Self.small(c, s, k, b, p, l, rtl, art) }
                     .frame(height: 118)
                     .background(Color(L.surface))
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -75,7 +75,7 @@ struct NotebookLookSheet: View {
         .accessibilityIdentifier("nb-style-" + k)
     }
 
-    private static func small(_ c: GraphicsContext, _ size: CGSize, _ k: String, _ b: Binding1, _ p: JLook, _ l: JLook, _ rtl: Bool, _ ornament: String) {
+    private static func small(_ c: GraphicsContext, _ size: CGSize, _ k: String, _ b: Binding1, _ p: JLook, _ l: JLook, _ rtl: Bool, _ art: UIImage?) {
         let w: CGFloat = 52, h: CGFloat = 78, x = (size.width - w) / 2, y = (size.height - h) / 2 - 2, u: CGFloat = 0.26, r = CGRect(x: x, y: y, width: w, height: h)
         func bar(_ at: CGFloat, _ top: CGFloat, _ wide: CGFloat, _ col: Color, _ high: CGFloat = 2.4) {
             c.fill(Path(roundedRect: CGRect(x: rtl ? x + w - at - wide : x + at, y: y + top, width: wide, height: high), cornerRadius: high / 2), with: .color(col))
@@ -89,7 +89,7 @@ struct NotebookLookSheet: View {
         }
         Binder.block(c, r, b, paper: p, rtl: rtl, u: u, ribbon: true)
         if k == "cover" {
-            Binder.cover(c, r, b, ornament: ornament, rtl: rtl, u: u)
+            if let art = art { c.draw(Image(uiImage: art), in: r) }
             bar(17, 13, 20, b.foil, 3.4)
             for i in 0..<6 { bar(11, 24 + CGFloat(i) * 8, 24, b.ink.opacity(0.72), 1.8) }
             return

@@ -335,3 +335,22 @@ extension Binder {
         }
     }
 }
+
+/// The cover drawn once and kept as a picture: as it turns, a picture is all that moves (its lattice has some thousand
+/// strokes, drawn anew on every frame before).
+@MainActor
+enum CoverArt {
+    private static var kept: [String: UIImage] = [:]
+
+    static func picture(_ b: Binding1, ornament: String, rtl: Bool, size: CGSize, u: CGFloat) -> UIImage? {
+        let key = "\(b.id)|\(ornament)|\(rtl)|\(Int(size.width * 2))x\(Int(size.height * 2))"
+        if let i = kept[key] { return i }
+        let r = ImageRenderer(content: Canvas { c, s in Binder.cover(c, CGRect(origin: .zero, size: s), b, ornament: ornament, rtl: rtl, u: u) }.frame(width: size.width, height: size.height))
+        r.scale = UIScreen.main.scale
+        r.isOpaque = false
+        guard let i = r.uiImage else { return nil }
+        if kept.count > 12 { kept.removeAll() }
+        kept[key] = i
+        return i
+    }
+}
