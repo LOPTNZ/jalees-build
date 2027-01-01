@@ -139,6 +139,22 @@ extension FlowTests {
         shot("ui54-continued")
     }
 
+    /// The way back after a jump: there while it may be wanted, then off the screen by itself (his note of 2027-01-01).
+    func test56WayBackLeaves() {
+        app.terminate()
+        app.launchEnvironment["JALEES_TRAIL"] = String(Int(30 * Self.slow))
+        app.launchArguments += ["-JaleesRoute", "reader-jumps", "-JaleesSilent"]
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20 * Self.slow), "the reader")
+        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "رجوع للفصل", "تقدّم للفصل")).firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 20 * Self.slow), "a way back after the jumps")
+        shot("ui56-way-back")
+        let gone = expectation(for: NSPredicate(format: "exists == false OR isHittable == false"), evaluatedWith: back)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 60 * Self.slow), .completed, "it stays on the screen for good")
+        shot("ui56b-way-back-gone")
+        XCTAssertTrue(button("القائمة").exists, "the page's own buttons stay")
+    }
+
     // MARK: the one who does it by habit
 
     /// The same round every night: the library, the book, its notebook, the updates, the history, the library; three times,

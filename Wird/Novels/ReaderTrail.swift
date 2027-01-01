@@ -2,7 +2,9 @@ import Foundation
 
 /// The places left by jumping (the chapter list, the slider, search, a note's place): back to where he was reading, and
 /// forward again. Two jumps in a row are one absence: back goes to the page he was reading, not to the stop between
-/// (his note of 2026-12-23), and every stop stays in the list a hold opens. Kept a day, so closing the reader forgets nothing.
+/// (his note of 2026-12-23), and every stop stays in the list a hold opens. The way back is offered three minutes after the
+/// last jump and then leaves the screen (his note of 2027-01-01: for good, it would be in the way); the places it led to
+/// stay in the list for a day, seen with the next jump.
 struct ReaderTrail: Codable, Equatable {
     struct Spot: Codable, Equatable {
         var ch: Int, p: Int, o: Double
@@ -17,6 +19,8 @@ struct ReaderTrail: Codable, Equatable {
     private var landed: Spot?
 
     static let glance = 180.0, keep = 86_400.0
+    /// (JALEES_TRAIL: the walk that waits for it to leave cannot wait three minutes)
+    static let offered = Double(ProcessInfo.processInfo.environment["JALEES_TRAIL"] ?? "") ?? 180
 
     var isEmpty: Bool { back.isEmpty && fwd.isEmpty }
     var places: [Spot] { (back + stops + fwd).sorted { $0.at > $1.at } }
@@ -53,6 +57,19 @@ struct ReaderTrail: Codable, Equatable {
         h.at = now
         back = Self.adding(h, to: back)
         landed = nil
+    }
+
+    /// when the way back stops being offered; nil when none is
+    var ends: Double? { isEmpty ? nil : places.first.map { $0.at + Self.offered } }
+
+    /// Three minutes after the last jump (or step back) he has settled: nothing to go back to any more, and the next jump
+    /// starts from there. True when something was put away.
+    @discardableResult
+    mutating func settle(now: Double) -> Bool {
+        guard let e = ends, now >= e else { return false }
+        stops = Array((stops + back + fwd).sorted { $0.at < $1.at }.suffix(20))
+        back = []; fwd = []; landed = nil
+        return true
     }
 
     /// what is a day old goes, and so does a chapter the novel no longer has

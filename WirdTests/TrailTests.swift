@@ -49,6 +49,25 @@ final class TrailTests: XCTestCase {
         XCTAssertFalse(t.places.contains(five))
     }
 
+    func testTheWayBackLeavesAfterThreeMinutes() {
+        var t = ReaderTrail()
+        t.jump(from: at(690, 40), now: 1000); t.land(5, now: 1000)
+        XCTAssertEqual(t.ends, 1180)
+        XCTAssertFalse(t.settle(now: 1179)); XCTAssertEqual(t.back.map(\.ch), [690])
+        // another jump, or a step back, and the three minutes begin again
+        t.jump(from: at(5), now: 1100); t.land(720, now: 1100)
+        XCTAssertEqual(t.ends, 1280, "counted from the last jump"); XCTAssertEqual(t.back.map(\.ch), [690])
+        _ = t.goBack(from: at(720), now: 1150)
+        XCTAssertEqual(t.ends, 1330)
+        XCTAssertTrue(t.settle(now: 1330))
+        XCTAssertTrue(t.isEmpty); XCTAssertNil(t.ends)
+        XCTAssertNil(t.goBack(from: at(690), now: 1331))
+        // the places are still in the list the next jump's pill opens, and that jump goes back to where he is now
+        XCTAssertEqual(Set(t.places.map(\.ch)), [5, 720])
+        t.jump(from: at(700), now: 2000)
+        XCTAssertEqual(t.back.map(\.ch), [700])
+    }
+
     func testADayLaterItIsForgotten() {
         var t = ReaderTrail()
         t.jump(from: at(1), now: 0); t.jump(from: at(2), now: ReaderTrail.keep)

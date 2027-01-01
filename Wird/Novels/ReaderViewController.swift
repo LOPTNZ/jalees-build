@@ -769,8 +769,9 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         chromeShown = on
         // the keys back after a menu let them go (menuOpens), with a keyboard attached
         if traitCollection.userInterfaceIdiom == .pad, !isFirstResponder, presentedViewController == nil { takeKeys() }
-        // the places kept from an earlier sitting
-        if on, hasJumps, jumpRow.superview == nil { updateJumps() }
+        // the places kept from a sitting a moment ago, or a way back whose time has passed while the phone slept
+        if on, trail.settle(now: Date().timeIntervalSince1970) { saveTrail(); updateJumps() }
+        if on, hasJumps, jumpRow.superview == nil { updateJumps(); endJumps() }
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             for v in [self.closeButton, self.menuButton, self.topPill, self.bottomPill] as [UIView] { v.alpha = on ? 1 : 0 }
             self.padButton.alpha = on && self.padWide ? 1 : 0
@@ -2091,6 +2092,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     private lazy var trail: ReaderTrail = {
         var t = (DB.shared.get("trail.\(novel.id)")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode(ReaderTrail.self, from: $0) } ?? ReaderTrail()
         t.clean(now: Date().timeIntervalSince1970) { id in chapters.isEmpty || chapters.contains { $0.id == id } }
+        t.settle(now: Date().timeIntervalSince1970)
         return t
     }()
     private let backPill = GlassButton(symbol: "arrow.uturn.backward", size: 11)
@@ -2124,6 +2126,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     /// Called before a jump, while the page is still where he was.
     func leaveMark() {
         guard chapters.indices.contains(index) else { return }
+        trail.settle(now: Date().timeIntervalSince1970)
         trail.jump(from: hereSpot, now: Date().timeIntervalSince1970)
         landing = true
         keepTrail()
@@ -2131,8 +2134,12 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     /// a jump is on its way: where it lands is told to the trail (show)
     private var landing = false
 
-    private func keepTrail() {
+    private func saveTrail() {
         if let d = try? JSONEncoder().encode(trail) { DB.shared.set("trail.\(novel.id)", String(decoding: d, as: UTF8.self)) }
+    }
+
+    private func keepTrail() {
+        saveTrail()
         glancing = true
         updateJumps()
         jumpGlance?.cancel()
@@ -2143,6 +2150,21 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
         }
         jumpGlance = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
+        endJumps()
+    }
+
+    /// The pills leave three minutes after the last jump, whether the page's buttons show or not.
+    private var jumpEnd: DispatchWorkItem?
+    private func endJumps() {
+        jumpEnd?.cancel()
+        guard let e = trail.ends else { return }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            // (the phone was asleep meanwhile, or he has jumped again: asked of the trail itself)
+            if self.trail.settle(now: Date().timeIntervalSince1970) { self.saveTrail(); self.updateJumps() } else { self.endJumps() }
+        }
+        jumpEnd = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.5, e - Date().timeIntervalSince1970 + 0.1), execute: w)
     }
 
     /// Chapter after chapter in a moment is a jump too: the page he was reading before the first of them is kept.
@@ -2150,7 +2172,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     private func skimmed() {
         if let s = skim, Date().timeIntervalSince(s.at) < 25 {
             skim = (s.spot, Date(), s.n + 1)
-            if s.n == 2 { trail.jump(from: s.spot, now: Date().timeIntervalSince1970); keepTrail() }
+            if s.n == 2 { trail.settle(now: Date().timeIntervalSince1970); trail.jump(from: s.spot, now: Date().timeIntervalSince1970); keepTrail() }
         } else { skim = (hereSpot, Date(), 1) }
     }
 
@@ -2171,6 +2193,11 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
                 p.button.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
                 p.button.addTarget(self, action: sel, for: .touchUpInside)
             }
+        }
+        // on their way out they keep their numbers: emptied first, they shrank as they faded
+        guard hasJumps else {
+            UIView.animate(withDuration: 0.35) { self.jumpRow.alpha = 0 }
+            return
         }
         func num(_ s: ReaderTrail.Spot) -> String {
             guard let i = chapters.firstIndex(where: { $0.id == s.ch }) else { return "" }
