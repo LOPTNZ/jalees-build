@@ -1156,6 +1156,20 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// How much each screen gives to who reads it aloud (and to these walks): a screen whose list grows without end would
+    /// stand still for VoiceOver. The numbers are in the log («heavy:»).
+    func test22aHowHeavy() throws {
+        func count(_ e: XCUIElementSnapshot) -> Int { 1 + e.children.reduce(0) { $0 + count($1) } }
+        for t in ["المكتبة", "دفتري", "المجتمع", "الإعدادات"] {
+            tab(t)
+            sleep(2)
+            let began = Date()
+            let n = count(try app.snapshot())
+            print("heavy: \(t) \(n) elements in \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
+            XCTAssertLessThan(n, 2500, "too much on " + t)
+        }
+    }
+
     /// 2.8, the real notebook: its look chosen in the tab, opened from its cover, its page turned by hand, and shut.
     func test22bRealNotebook() {
         tab("دفتري")
