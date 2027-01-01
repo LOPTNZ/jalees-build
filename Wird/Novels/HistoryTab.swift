@@ -26,7 +26,7 @@ struct HistoryTab: View {
                     if !days.isEmpty {
                         JSearchField(prompt: "ابحث عن رواية أو كتاب أو فصل", text: $query)
                         if days.contains(where: { $0.has(novels: true) }) && days.contains(where: { $0.has(novels: false) }) {
-                            JSeg(options: [(0, "الكل"), (1, "روايات"), (2, "كتب")], value: $kind)
+                            JSeg(options: [(0, "الكل"), (1, "روايات".label), (2, "كتب".label)], value: $kind)
                         }
                     }
                     if shown.isEmpty { empty }

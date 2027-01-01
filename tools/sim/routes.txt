@@ -147,3 +147,4 @@ page-light 10 -JaleesTheme light -JaleesRoute page
 reader-search 12 -JaleesRoute reader-search
 progress-light 8 -JaleesTheme light -JaleesRoute tab-progress
 history-light 8 -JaleesTheme light -JaleesRoute tab-history
+en-history 8 -JaleesLang en -AppleLanguages (en) -JaleesRoute tab-history

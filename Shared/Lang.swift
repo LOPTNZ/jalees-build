@@ -170,6 +170,8 @@ final class LangState: ObservableObject {
 extension String {
     /// This interface text in the chosen language.
     var tr: String { Lang.tr(self) }
+    /// The same, for words that stand alone (a segment, a figure's label): an English one begins with a capital.
+    var label: String { let t = tr; return t.prefix(1).uppercased() + t.dropFirst() }
 }
 
 // SwiftUI's views that take a title: a String title goes through Lang.tr. (A non-generic String overload is chosen

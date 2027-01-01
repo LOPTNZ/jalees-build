@@ -23,7 +23,7 @@ struct UpdateItem: Identifiable, Equatable {
         if chapters.count == 1 { return chapters[0].name.tr }
         let n = Words.cnt(chapters.count, ["فصل جديد", "فصلان جديدان", "فصول جديدة", "فصلًا جديدًا"])
         guard let a = chapters.first?.num, let b = chapters.last?.num, !a.isEmpty, !b.isEmpty else { return n }
-        return n + " · " + "من {}".with(a) + " " + "إلى {}".with(b)
+        return n + " · " + "من \(a) إلى \(b)".tr
     }
     var facts: String {
         var out: [String] = []

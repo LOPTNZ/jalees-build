@@ -896,9 +896,9 @@ struct DownloadsTab: View {
             HStack(alignment: .top, spacing: 0) {
                 stat(NovelOffline.size(bytes), "على جوالك")
                 divider
-                stat("\(rows.count)", rows.count == 1 || rows.count > 10 && !Words.few(rows.count) ? "رواية" : "روايات")
+                stat("\(rows.count)", (Lang.english ? rows.count == 1 : rows.count == 1 || rows.count > 10 && !Words.few(rows.count)) ? "رواية".label : "روايات".label)
                 divider
-                stat("\(savedAll)", Words.few(savedAll) ? "فصول محفوظة" : "فصل محفوظ")
+                stat("\(savedAll)", (Words.few(savedAll) ? "فصول محفوظة" : "فصل محفوظ").label)
             }
             if DownloadLine.has() { DownloadLine(look: look, bar: true).padding(.top, 2) }
         }
