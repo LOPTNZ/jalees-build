@@ -82,7 +82,7 @@ enum NUWords {
         "Smut": "للكبار", "Sports": "رياضة", "Supernatural": "خارقة للطبيعة", "Tragedy": "مأساة", "Wuxia": "ووشيا",
         "Xianxia": "شيانشيا", "Xuanhuan": "شوانهوان", "Yaoi": "ياوي", "Yuri": "يوري"
     ]
-    static func genre(_ g: String) -> String { genres[g] ?? g }
+    static func genre(_ g: String) -> String { Lang.english ? g : genres[g] ?? g }
     static func type(_ t: String) -> String {
         ["Web Novel": "رواية ويب", "Light Novel": "رواية خفيفة", "Published Novel": "رواية منشورة"][t] ?? t
     }
@@ -96,6 +96,7 @@ enum NUWords {
     }
     /// «2334 Chapters (Completed)» → «2334 فصل (مكتملة)»
     static func status(_ s: String) -> String {
+        if Lang.english { return s }
         var t = s
         for (a, b) in [("Chapters", "فصل"), ("Chapter", "فصل"), ("Volumes", "مجلد"), ("Volume", "مجلد"), ("Side Stories", "قصة جانبية"),
                        ("Completed", "مكتملة"), ("Complete", "مكتملة"), ("Ongoing", "مستمرة"), ("Hiatus", "متوقفة مؤقتًا"), ("Dropped", "متروكة")] {
@@ -186,13 +187,13 @@ struct NUSection: View {
             HStack(spacing: 6) {
                 Image(systemName: "star.fill").foregroundStyle(Color(L.star))
                 Text(verbatim: String(format: "%.1f", r)).font(JFont.body(17, .semibold)).foregroundStyle(Color(L.ink)).monospacedDigit()
-                Text(verbatim: "من " + String(format: "%.0f", i.ratingMax ?? 5)).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
-                if let v = i.votes { Text(verbatim: "· " + NUWords.number(v) + " تقييم").font(JFont.body(13)).foregroundStyle(Color(L.ink2)) }
+                Text("من {}".with(String(format: "%.0f", i.ratingMax ?? 5))).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                if let v = i.votes { Text(verbatim: "· " + "{} تقييم".with(NUWords.number(v))).font(JFont.body(13)).foregroundStyle(Color(L.ink2)) }
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
             if let n = i.readers, n > 0 {
-                Text(verbatim: "في قوائم قراءة " + NUWords.number(n) + " قارئ").font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                Text("في قوائم قراءة {} قارئ".with(NUWords.number(n))).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
             }
         }
         JGroup {
@@ -237,7 +238,7 @@ struct NUSection: View {
         }
         links("ضمن سلسلتها", i.related)
         links("روايات تشبهها", Array(i.recs.prefix(8)))
-        Text(verbatim: "حُدّثت " + Self.when(i.fetched)).font(JFont.body(12)).foregroundStyle(Color(L.ink2))
+        Text("حُدّثت {}".with(Self.when(i.fetched))).font(JFont.body(12)).foregroundStyle(Color(L.ink2))
     }
 
     @ViewBuilder private func links(_ title: String, _ list: [NUInfo.Link]) -> some View {
@@ -259,11 +260,9 @@ struct NUSection: View {
     /// «6 ديسمبر 2026» in Western digits
     static func when(_ t: Double) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ar")
-        f.dateFormat = "d MMMM yyyy"
-        let s = f.string(from: Date(timeIntervalSince1970: t))
-        let east = Array("٠١٢٣٤٥٦٧٨٩")
-        return String(s.map { c in east.firstIndex(of: c).map { Character(String($0)) } ?? c })
+        f.locale = Lang.locale
+        f.dateFormat = Lang.english ? "MMMM d, yyyy" : "d MMMM yyyy"
+        return f.string(from: Date(timeIntervalSince1970: t))
     }
 }
 
@@ -359,7 +358,7 @@ struct NUFetchSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: f.title).font(JFont.body(16, .semibold)).foregroundStyle(Color(L.ink)).lineLimit(2)
             if let r = f.rating {
-                Text(verbatim: String(format: "★ %.1f", r) + (f.votes.map { " · " + NUWords.number($0) + " تقييم" } ?? ""))
+                Text(verbatim: String(format: "★ %.1f", r) + (f.votes.map { " · " + "{} تقييم".with(NUWords.number($0)) } ?? ""))
                     .font(JFont.body(13)).foregroundStyle(Color(L.ink2))
             }
             HStack(spacing: 10) {
@@ -460,51 +459,8 @@ final class NUPage: NSObject, ObservableObject, WKNavigationDelegate {
 
     /// Reads the page: NovelUpdates' check, a list of results, or a novel's page (its fields by their ids, as
     /// NovelUpdates has kept them for years).
-    private static let read = """
-    (function () {
-      function t(sel) { var e = document.querySelector(sel); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : ''; }
-      function list(sel) { return Array.prototype.map.call(document.querySelectorAll(sel), function (a) { return a.textContent.replace(/\\s+/g, ' ').trim(); }).filter(Boolean); }
-      if (/just a moment|attention required/i.test(document.title) || document.querySelector('#challenge-form, .cf-turnstile, #cf-wrapper, [name="cf-turnstile-response"]')) return JSON.stringify({ k: 'check' });
-      var title = t('.seriestitlenu');
-      if (title) {
-        var a = document.querySelector('#editassociated'), names = [];
-        if (a) a.innerHTML.split(/<br\\s*\\/?>/i).forEach(function (h) { var d = document.createElement('div'); d.innerHTML = h; var s = d.textContent.trim(); if (s) names.push(s); });
-        var votes = t('.seriesother .uvotes, .uvotes'), m = votes.match(/([\\d.]+)\\s*\\/\\s*([\\d.]+)\\s*,\\s*([\\d,]+)\\s*votes?/i);
-        var img = document.querySelector('.seriesimg img, .serieseditimg img');
-        var rl = (t('b.rlist') || '').replace(/[^\\d]/g, '');
-        function after(label) {
-          var hs = document.querySelectorAll('h5.seriesother'), out = [];
-          for (var i = 0; i < hs.length; i++) {
-            if (hs[i].textContent.trim().toLowerCase().indexOf(label) !== 0) continue;
-            for (var n = hs[i].nextSibling; n && !(n.nodeType === 1 && /^H[1-5]$/.test(n.tagName)); n = n.nextSibling) {
-              var links = n.nodeType !== 1 ? [] : (n.tagName === 'A' ? [n] : Array.prototype.slice.call(n.querySelectorAll('a')));
-              links.forEach(function (l) {
-                if (!/\\/series\\//.test(l.href)) return;
-                var note = '', s = l.nextSibling;
-                if (s && s.nodeType === 3) { var mm = s.textContent.match(/\\(([^)]+)\\)/); if (mm) note = mm[1].trim(); }
-                out.push({ title: l.textContent.replace(/\\s+/g, ' ').trim(), url: l.href, note: note });
-              });
-            }
-            break;
-          }
-          return out;
-        }
-        var desc = document.querySelector('#editdescription');
-        return JSON.stringify({ k: 'series', info: {
-          url: location.href.split('#')[0], title: title, names: names, type: t('#showtype'), genres: list('#seriesgenre a'),
-          tags: list('#showtags a'), lang: t('#showlang'), authors: list('#showauthors a'), year: t('#edityear'),
-          status: t('#editstatus'), licensed: t('#showlicensed'), translated: t('#showtranslated'), publisher: list('#showopublisher a'),
-          desc: desc ? desc.innerText.trim() : '', rating: m ? +m[1] : null, ratingMax: m ? +m[2] : null,
-          votes: m ? +m[3].replace(/,/g, '') : null, readers: rl ? +rl : null, cover: img ? img.src : '',
-          related: after('related series'), recs: after('recommendations'), fetched: 0 } });
-      }
-      var rs = document.querySelectorAll('.search_main_box_nu .search_title a');
-      if (rs.length || document.querySelector('.search_main_box_nu, .search_body_nu')) {
-        return JSON.stringify({ k: 'results', items: Array.prototype.map.call(rs, function (a) { return { title: a.textContent.trim(), url: a.href }; }) });
-      }
-      return JSON.stringify({ k: 'other' });
-    })()
-    """
+    /// (www/reader/nu.js, shared with Android)
+    private static let read = (try? String(contentsOf: (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("www/reader/nu.js"), encoding: .utf8)) ?? ""
 }
 
 private struct NUWebView: UIViewRepresentable {

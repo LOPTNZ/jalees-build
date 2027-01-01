@@ -72,7 +72,7 @@ enum NovelArchive {
             var num = ((o["number"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
             // «01: قرمزي.» → number 1, title «قرمزي.»
             if let m = title.range(of: #"^\s*[\d٠-٩]+\s*[:：.\-–—]\s*"#, options: .regularExpression) {
-                if num.isEmpty { num = String(title[m].filter { $0.isNumber }) }
+                if num.isEmpty { num = String(title[m].filter { $0.isNumber }.drop { $0.wholeNumberValue == 0 }) }
                 title.removeSubrange(m)
             }
             if num.isEmpty { num = String(n) }
