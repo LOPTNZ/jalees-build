@@ -213,7 +213,7 @@ enum DebugRoute {
                 let st = Library.shared.state
                 let n = Int(route.split(separator: "-").last ?? "") ?? -1
                 let id = n >= 0 && n < st.books.count ? st.books[n].id : (st.lastBookId() ?? "")
-                if let b = st.book(id) { try? await Task.sleep(nanoseconds: 600_000_000); OpenNotebook.open(b) }
+                if let b = st.book(id) { try? await Task.sleep(nanoseconds: 600_000_000); OpenBook.open(b) }
             } else if route.hasPrefix("site-") {
                 // a site's list in تصفّح (site-wtrlab), as a tap on its card opens it
                 Router.shared.select(.browse)
