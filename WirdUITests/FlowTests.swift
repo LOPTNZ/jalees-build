@@ -1208,6 +1208,12 @@ final class FlowTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["اقتباسات"].waitForExistence(timeout: 4), "the quotes' page from " + style)
             if style == "index" { tap(app.buttons["nb-shut"], "back to the index"); sleep(2) }
         }
+        // no cover and no index here: the search of the whole notebook is at the head of the day's page
+        tap(app.buttons["nb-tab-today"], "the day's page")
+        sleep(3)
+        tap(app.buttons["nb-search"], "search, from its dividers")
+        sleep(3)
+        shot("ui118-nb-tabs-search")
         // and the lists again, as the other walks know them
         tap(app.buttons["nb-tab-today"], "the day's page")
         sleep(3)

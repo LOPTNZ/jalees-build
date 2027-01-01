@@ -120,6 +120,7 @@ final class OpenNotebook: ObservableObject {
     func clear() {
         link?.invalidate(); link = nil; step = nil
         busy = false
+        held = nil
         at = nil
         motion.flight = nil
         motion.p = 0
@@ -566,6 +567,7 @@ struct IndexPage: View {
                     }
                 }
                 .padding(.bottom, 14)
+                if openLook != nil { HeaderSessionChip().frame(maxWidth: .infinity).padding(.bottom, 8) }
                 ForEach([Leaf.today, .quote, .mark, .thought, .info, .word, .char]) { x in row(x.symbol, Text(x.title), x.count(ix).map { "\($0)" } ?? "", now == x, "nb-index-" + x.rawValue) { OpenNotebook.shared.go(x) } }
                 let w = ix.words()
                 if w.total > 0 { row("rectangle.on.rectangle", Text("مراجعة الكلمات"), "\(Library.shared.state.settings.raw.str("review", "srs") == "srs" ? w.due : w.total)", false, "nb-index-review", review) }

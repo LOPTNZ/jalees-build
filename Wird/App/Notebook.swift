@@ -165,11 +165,12 @@ struct NotebookView: View {
     }
 
     private func pageHead(_ x: Leaf) -> some View {
-        let back = OpenNotebook.first
-        return ZStack {
+        let back = OpenNotebook.first, way = OpenNotebook.shape != "tabs" && (back == nil || !opened.wide)
+        return VStack(spacing: 4) {
+          ZStack {
             Text(x.title).font(JFont.display(23, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1).accessibilityAddTraits(.isHeader)
             HStack {
-                if OpenNotebook.shape != "tabs" && (back == nil || !opened.wide) {
+                if way {
                     Button { Haptics.play("sel"); opened.go(back) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: back == nil ? "book.closed" : "list.bullet").font(.system(size: 16, weight: .semibold))
@@ -179,6 +180,10 @@ struct NotebookView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("nb-shut")
+                } else if x.kind == nil && x != .search && !store.ix.all.isEmpty {
+                    // no cover and no index to go back to, where the search of the whole notebook is: it stands here
+                    Button { Haptics.play("sel"); opened.go(.search) } label: { Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(L.primary)).frame(width: 44, height: 44) }
+                        .buttonStyle(.plain).accessibilityLabel("ابحث في دفترك").accessibilityIdentifier("nb-search")
                 }
                 Spacer()
                 if let k = x.kind {
@@ -190,8 +195,11 @@ struct NotebookView: View {
                         .buttonStyle(.plain).accessibilityLabel("شكل الدفتر").accessibilityIdentifier("nb-look")
                 }
             }
+          }
+          .frame(minHeight: 44)
+          // the reading that is going on
+          HeaderSessionChip()
         }
-        .frame(minHeight: 44)
         .padding(.bottom, -6)
     }
 
