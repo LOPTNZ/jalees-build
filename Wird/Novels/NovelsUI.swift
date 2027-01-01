@@ -80,7 +80,7 @@ enum DebugRoute {
                 Router.shared.select(.notebook)
                 if bits.count > 1, let x = Leaf(rawValue: bits[1]) {
                     try? await Task.sleep(nanoseconds: 2_200_000_000)
-                    if bits.count > 2, let t = Double(bits[2]) { OpenBook.shared.still(x, CGFloat(t), turning: what.contains("~")) } else { OpenBook.shared.go(x) }
+                    if bits.count > 2, let t = Double(bits[2]) { OpenNotebook.shared.still(x, CGFloat(t), turning: what.contains("~")) } else { OpenNotebook.shared.go(x) }
                 }
             } else if route.hasPrefix("notebook") {
                 // دفتري (2.4): notebook-home, notebook-marks (every book's highlights), and the sample novel's own notebook
@@ -213,7 +213,7 @@ enum DebugRoute {
                 let st = Library.shared.state
                 let n = Int(route.split(separator: "-").last ?? "") ?? -1
                 let id = n >= 0 && n < st.books.count ? st.books[n].id : (st.lastBookId() ?? "")
-                if let b = st.book(id) { try? await Task.sleep(nanoseconds: 600_000_000); OpenBook.open(b) }
+                if let b = st.book(id) { try? await Task.sleep(nanoseconds: 600_000_000); OpenNotebook.open(b) }
             } else if route.hasPrefix("site-") {
                 // a site's list in تصفّح (site-wtrlab), as a tap on its card opens it
                 Router.shared.select(.browse)

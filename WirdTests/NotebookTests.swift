@@ -187,12 +187,12 @@ final class NotebookTests: XCTestCase {
     /// Where he goes in it: shut, opened at a page, the next by hand, back when let go too early, shut again.
     @MainActor func testGoingThroughTheNotebook() {
         let old = Library.shared.state.settings.raw["nb"]
-        defer { OpenBook.shared.clear(); Library.shared.change { $0.settings.raw["nb"] = old } }
+        defer { OpenNotebook.shared.clear(); Library.shared.change { $0.settings.raw["nb"] = old } }
         RealBook.set("style", "index"); RealBook.set("pace", "quick")
-        let b = OpenBook.shared
+        let b = OpenNotebook.shared
         b.clear()
-        XCTAssertEqual(OpenBook.first, .index)
-        XCTAssertEqual(OpenBook.order.first, .index)
+        XCTAssertEqual(OpenNotebook.first, .index)
+        XCTAssertEqual(OpenNotebook.order.first, .index)
         func settle() { let e = Date().addingTimeInterval(4); while b.busy && Date() < e { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }; XCTAssertFalse(b.busy, "it never stays held") }
         b.go(.index); settle()
         XCTAssertEqual(b.at, .index)

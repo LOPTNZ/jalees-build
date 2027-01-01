@@ -51,10 +51,10 @@ struct NotebookLookSheet: View {
     }
 
     private func option(_ k: String, _ name: String) -> some View {
-        let on = RealBook.style == k, b = Binding1.of(RealBook.cover), p = RealBook.paperLook(L), rtl = OpenBook.rtl, o = RealBook.ornament, l = L
+        let on = RealBook.style == k, b = Binding1.of(RealBook.cover), p = RealBook.paperLook(L), rtl = OpenNotebook.rtl, o = RealBook.ornament, l = L
         return Button {
             guard !on else { return }
-            OpenBook.shared.clear()
+            OpenNotebook.shared.clear()
             RealBook.set("style", k)
             Haptics.play("sel")
         } label: {

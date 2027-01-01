@@ -76,8 +76,8 @@ final class BookMotion: ObservableObject {
 
 /// What lies open, kept while the app is open; it turns to where he asks.
 @MainActor
-final class OpenBook: ObservableObject {
-    static let shared = OpenBook()
+final class OpenNotebook: ObservableObject {
+    static let shared = OpenNotebook()
     @Published private(set) var at: Leaf?
     /// the book chosen in the open list, for what the + adds
     var filter = ""
@@ -268,11 +268,11 @@ struct RealNotebook<Page: View>: View {
     let review: () -> Void
     let openLook: () -> Void
     @ViewBuilder let page: (Leaf) -> Page
-    @ObservedObject private var book = OpenBook.shared
+    @ObservedObject private var book = OpenNotebook.shared
     @Environment(\.look) private var L
 
     var body: some View {
-        let rtl = OpenBook.rtl, binding = Binding1.of(RealBook.cover), paper = RealBook.paperLook(L), sheet = RealBook.paper
+        let rtl = OpenNotebook.rtl, binding = Binding1.of(RealBook.cover), paper = RealBook.paperLook(L), sheet = RealBook.paper
         GeometryReader { g in
             let st = Stage(g.size, top: Screen.topInset, rtl: rtl, style: style)
             ZStack(alignment: .topLeading) {
@@ -308,7 +308,7 @@ struct RealNotebook<Page: View>: View {
     }
 
     private func begin() {
-        if book.at == nil, let f = OpenBook.first {
+        if book.at == nil, let f = OpenNotebook.first {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { if book.at == nil { book.go(f) } }
         }
     }
@@ -323,7 +323,7 @@ private struct Boards: View {
         let p = motion.p, r = st.now(p)
         ZStack(alignment: .topLeading) {
             if p < 1 {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(binding.b).opacity(1))
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(binding.b)
                     .frame(width: r.width, height: r.height)
                     .shadow(color: .black.opacity((app.dark ? 0.6 : 0.34) * (1 - p)), radius: 24, x: 0, y: 20)
                     .offset(x: r.minX, y: r.minY)
@@ -435,7 +435,7 @@ private struct TopButtons: View {
             HStack(spacing: 10) {
                 HeaderSessionChip()
                 Spacer()
-                if search { JCircle(look: L, symbol: "magnifyingglass", label: "ابحث في دفترك") { OpenBook.shared.go(.search) }.accessibilityIdentifier("nb-search") }
+                if search { JCircle(look: L, symbol: "magnifyingglass", label: "ابحث في دفترك") { OpenNotebook.shared.go(.search) }.accessibilityIdentifier("nb-search") }
                 JCircle(look: L, symbol: "paintbrush", label: "شكل الدفتر", action: openLook).accessibilityIdentifier("nb-look")
             }
             .padding(.horizontal, 16).padding(.top, top + 8)
@@ -476,13 +476,13 @@ private struct CoverName: View {
 private struct OnCover: View {
     let ix: NBIndex, b: Binding1
     var body: some View {
-        let rows = OpenBook.order.filter { $0 != .index }
+        let rows = OpenNotebook.order.filter { $0 != .index }
         VStack(spacing: 0) {
             Gilt(b: b, size: 38)
             GiltMark(b: b).padding(.top, 4).padding(.bottom, 10)
             ForEach(Array(rows.enumerated()), id: \.element) { i, x in
                 let n = x.count(ix)
-                Button { Haptics.play("sel"); OpenBook.shared.go(x) } label: {
+                Button { Haptics.play("sel"); OpenNotebook.shared.go(x) } label: {
                     HStack(spacing: 11) {
                         Image(systemName: x.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(b.foil).frame(width: 22)
                         Text(x.title).font(JFont.body(15.5 / JFont.scale, .medium)).foregroundStyle(b.ink).lineLimit(1)
@@ -525,7 +525,7 @@ struct IndexPage: View {
                     VStack(spacing: 8) { Text("الفهرس").font(JFont.display(27, .bold)).foregroundStyle(Color(L.ink)).accessibilityAddTraits(.isHeader); GiltMark(b: .ornament(L)) }.frame(maxWidth: .infinity).padding(.top, 6)
                     if let look = openLook {
                         HStack {
-                            head("magnifyingglass", "ابحث في دفترك", "nb-search") { OpenBook.shared.go(.search) }
+                            head("magnifyingglass", "ابحث في دفترك", "nb-search") { OpenNotebook.shared.go(.search) }
                             Spacer()
                             head("paintbrush", "شكل الدفتر", "nb-look", look)
                         }
@@ -533,7 +533,7 @@ struct IndexPage: View {
                     }
                 }
                 .padding(.bottom, 14)
-                ForEach([Leaf.today, .quote, .mark, .thought, .info, .word, .char]) { x in row(x.symbol, Text(x.title), x.count(ix).map { "\($0)" } ?? "", now == x, "nb-index-" + x.rawValue) { OpenBook.shared.go(x) } }
+                ForEach([Leaf.today, .quote, .mark, .thought, .info, .word, .char]) { x in row(x.symbol, Text(x.title), x.count(ix).map { "\($0)" } ?? "", now == x, "nb-index-" + x.rawValue) { OpenNotebook.shared.go(x) } }
                 let w = ix.words()
                 if w.total > 0 { row("rectangle.on.rectangle", Text("مراجعة الكلمات"), "\(Library.shared.state.settings.raw.str("review", "srs") == "srs" ? w.due : w.total)", false, "nb-index-review", review) }
                 if !ix.books.isEmpty {
@@ -580,12 +580,12 @@ private struct Dividers: View {
     let st: Stage, at: Leaf?, paper: JLook
 
     var body: some View {
-        let l = OpenBook.order, h = min(66, (st.page.height - 230) / CGFloat(l.count)), rtl = st.rtl
+        let l = OpenNotebook.order, h = min(66, (st.page.height - 230) / CGFloat(l.count)), rtl = st.rtl
         if motion.p > 0.3 {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(l.enumerated()), id: \.element) { i, x in
                     let on = x == at, out: CGFloat = on ? 36 : 30, c = x.hue.color(dark: true), deep = c.mixed(with: UIColor(hex: "#0e1614"), 0.42), f = on ? paper.bg : c, e = on ? paper.bg : deep
-                    Button { Haptics.play("sel"); OpenBook.shared.go(x) } label: {
+                    Button { Haptics.play("sel"); OpenNotebook.shared.go(x) } label: {
                         Image(systemName: x.symbol).font(.system(size: on ? 17 : 15, weight: .semibold)).foregroundStyle(Color(on ? (paper.dark ? c : deep) : UIColor(hex: "#0b1512")))
                             .frame(width: out + 6, height: h - 5)
                             .background(LinearGradient(colors: rtl ? [Color(f), Color(e)] : [Color(e), Color(f)], startPoint: .leading, endPoint: .trailing))
@@ -639,7 +639,7 @@ private struct PageHost: UIViewControllerRepresentable {
             pan.delegate = self
             pan.maximumNumberOfTouches = 1
             view.addGestureRecognizer(pan)
-            OpenBook.shared.picture = { [weak self] in self?.picture() }
+            OpenNotebook.shared.picture = { [weak self] in self?.picture() }
         }
 
         private func picture() -> UIImage? {
@@ -658,15 +658,15 @@ private struct PageHost: UIViewControllerRepresentable {
             var u = view.hitTest(p.location(in: view), with: nil)
             while let x = u, x !== view { if let s = x as? UIScrollView, s.isScrollEnabled, s.contentSize.width > s.bounds.width + 2 { return false }; u = x.superview }
             forward = (v.x > 0) == rtl
-            return OpenBook.shared.hold(forward: forward)
+            return OpenNotebook.shared.hold(forward: forward)
         }
 
         @objc private func panned(_ p: UIPanGestureRecognizer) {
             let w = max(1, view.bounds.width), way: CGFloat = (forward == rtl) ? 1 : -1, part = max(0, p.translation(in: view).x * way / w)
             switch p.state {
-            case .began, .changed: OpenBook.shared.move(part)
-            case .ended: OpenBook.shared.letGo(part: part, speed: p.velocity(in: view).x * way)
-            case .cancelled, .failed: OpenBook.shared.letGo(part: 0, speed: 0)
+            case .began, .changed: OpenNotebook.shared.move(part)
+            case .ended: OpenNotebook.shared.letGo(part: part, speed: p.velocity(in: view).x * way)
+            case .cancelled, .failed: OpenNotebook.shared.letGo(part: 0, speed: 0)
             default: break
             }
         }

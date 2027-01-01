@@ -10,7 +10,7 @@ struct NotebookView: View {
     /// what is written on one page of the real notebook (RealNotebook.swift); nil: the tab itself
     var leaf: Leaf? = nil
     @ObservedObject private var lib1 = Library.shared
-    @ObservedObject private var opened = OpenBook.shared
+    @ObservedObject private var opened = OpenNotebook.shared
     @ObservedObject private var store = NotebookStore.shared
     @ObservedObject private var nav = NotebookNav.shared
     @Environment(\.look) private var L
@@ -77,7 +77,7 @@ struct NotebookView: View {
         .onChange(of: nav.character) { _ in follow() }
         .onReceive(NotificationCenter.default.publisher(for: .tabRetap)) { n in
             // a second tap on the tab shuts it, or turns back to its index
-            if real, (n.object as? String) == "notebook", opened.at != OpenBook.first { Router.retapTaken = true; opened.go(OpenBook.first) }
+            if real, (n.object as? String) == "notebook", opened.at != OpenNotebook.first { Router.retapTaken = true; opened.go(OpenNotebook.first) }
         }
         .nbSheets($sheet)
         .sheet(isPresented: $lookOpen) { NotebookLookSheet().environment(\.look, L).environment(\.layoutDirection, Lang.direction).presentationDetents([.medium, .large]) }
@@ -165,7 +165,7 @@ struct NotebookView: View {
     }
 
     private func pageHead(_ x: Leaf) -> some View {
-        let back = OpenBook.first
+        let back = OpenNotebook.first
         return ZStack {
             Text(x.title).font(JFont.display(23, .bold)).foregroundStyle(Color(L.ink)).lineLimit(1).accessibilityAddTraits(.isHeader)
             HStack {
@@ -732,7 +732,7 @@ struct NotebookView: View {
             let map = ["quotes": "quote", "thoughts": "thought", "infos": "info", "words": "word", "chars": "char", "marks": "mark"]
             let t = map[k] ?? k
             if real {
-                if let x = Leaf(rawValue: t) { opened.go(x) } else if t == "home" { opened.go(OpenBook.first) }
+                if let x = Leaf(rawValue: t) { opened.go(x) } else if t == "home" { opened.go(OpenNotebook.first) }
             } else if Self.tabs.contains(where: { $0.0 == t }) { pickTab(t) }
         }
         if let b = nav.book, !b.isEmpty {
