@@ -3205,5 +3205,18 @@
 "{} من {} د": "{} of {} min",
 "{} من {} د · 🔥{}": "{} of {} min · 🔥{}",
 "WTR-LAB يبي حساب من الفصل 11 وبعده: اضغط مطوّلًا على الموقع في «تصفّح» وسجّل دخولك فيه": "WTR-LAB wants an account from chapter 11 on: hold its card in “Browse” and sign in there",
-"WTR-LAB صار يشفّر ترجمة قوقل لقارئه هو. اختر ترجمته بالذكاء الاصطناعي من صفحة الرواية": "WTR-LAB now encrypts its Google translation for its own reader. Choose its AI translation on the novel's page"
+"WTR-LAB صار يشفّر ترجمة قوقل لقارئه هو. اختر ترجمته بالذكاء الاصطناعي من صفحة الرواية": "WTR-LAB now encrypts its Google translation for its own reader. Choose its AI translation on the novel's page",
+"{} فصلًا · {}": "{} chapters · {}",
+"محمّل {} من {} فصلًا · {}": "{} of {} chapters downloaded · {}",
+"تقدر تقرأ {} فصلًا بدون نت، وتنفتح على طول.": "You can read {} chapters offline, and they open at once.",
+"{} فصلًا · {}. لو خليتها، تبقى في «التحميلات» وترجع معها لو أضفتها مرة ثانية.": "{} chapters · {}. If you keep them, they stay under Downloads and come back if you add it again.",
+"نزلت {} فصلًا من {} رواية": "{} new chapters from {} novels",
+"نزلت {} فصلًا من {} روايات": "{} new chapters from {} novels",
+"ما لقيت «{}» قبل هذا الفصل: {} فصلًا قبله مو على جوالك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone",
+"ما لقيت «{}» قبل هذا الفصل: {} فصلًا قبله مو على جوالك ولا على سيرفرك": "“{}” isn't named before this chapter: {} chapters before it aren't on your phone or your server",
+"ما نزل {} فصلًا": "{} chapters did not come",
+"انضافت «{}»: {} فصلًا محفوظًا": "Added “{}”: {} chapters saved",
+"فصلًا محفوظًا": "chapters saved",
+"{} فصلًا محفوظًا": "{} chapters saved",
+"من 10": "out of 10"
 }

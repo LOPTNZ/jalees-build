@@ -469,7 +469,11 @@ final class LogicTests: XCTestCase {
     /// NovelUpdates' words in Jalees's (2.6.2): its fields read in Arabic, the name matched however it is written, and
     /// what it said kept with the novel and read back the same.
     func testNovelUpdatesWordsAndStore() {
-        XCTAssertEqual(NUWords.status("2334 Chapters (Completed)"), "2334 فصل (مكتملة)")
+        XCTAssertEqual(NUWords.status("2334 Chapters (Completed)"), "2334 فصلًا (مكتملة)")
+        XCTAssertEqual(NUWords.status("8 Chapters (Ongoing)"), "8 فصول (مستمرة)")
+        XCTAssertEqual([1, 2, 8, 11, 40, 100, 103, 2334].map { Words.fasl($0) }, ["فصل", "فصل", "فصول", "فصلًا", "فصلًا", "فصل", "فصول", "فصلًا"])
+        XCTAssertEqual(Words.chapters(in: "مستمرة · 1,090 chapters · ★ 4.1"), "مستمرة · 1,090 فصلًا · ★ 4.1")
+        XCTAssertEqual([1, 9, 44].map { Words.kept($0) }, ["فصل محفوظ", "فصول محفوظة", "فصلًا محفوظًا"])
         XCTAssertEqual(NUWords.status("1 Volume (Ongoing)"), "1 مجلد (مستمرة)")
         XCTAssertEqual(NUWords.type("Web Novel"), "رواية ويب")
         XCTAssertEqual(NUWords.lang("Chinese"), "الصينية")

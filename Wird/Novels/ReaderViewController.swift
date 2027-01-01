@@ -120,6 +120,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
     override func loadView() {
         let root = UIView()
         root.backgroundColor = UIColor(hex: settings.current.bg)
+        Glass.onLight = !settings.current.isDark
         let cfg = WKWebViewConfiguration()
         cfg.setURLSchemeHandler(AppSchemeHandler(), forURLScheme: AppSchemeHandler.scheme)
         cfg.userContentController.add(WeakScriptHandler(self), name: "reader")
@@ -272,6 +273,7 @@ final class ReaderViewController: UIViewController, WKScriptMessageHandler, UISc
 
     private func applyTheme() {
         let t = settings.current
+        Glass.onLight = !t.isDark
         view.backgroundColor = UIColor(hex: t.bg)
         topFade.color = UIColor(hex: t.bg)
         setNeedsStatusBarAppearanceUpdate()

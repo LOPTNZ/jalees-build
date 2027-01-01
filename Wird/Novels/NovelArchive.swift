@@ -117,6 +117,6 @@ enum NovelArchive {
         if let d = r.cover, let img = UIImage(data: d) { NovelLibrary.setCover(book, img) }
         Router.shared.openNovel(nid, book: book)
         let n = r.chapters.count
-        Toaster.show("انضافت «\(r.title)»: \(n) " + (Words.few(n) ? "فصول محفوظة" : "فصل محفوظ"))
+        Toaster.show("انضافت «\(r.title)»: \(n) " + Words.kept(n))
     }
 }

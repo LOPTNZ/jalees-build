@@ -94,10 +94,10 @@ enum NUWords {
         let t = s.lowercased()
         return t.hasPrefix("yes") ? "نعم" : (t.hasPrefix("no") ? "لا" : s)
     }
-    /// «2334 Chapters (Completed)» → «2334 فصل (مكتملة)»
+    /// «2334 Chapters (Completed)» → «2334 فصلًا (مكتملة)»
     static func status(_ s: String) -> String {
         if Lang.english { return s }
-        var t = s
+        var t = Words.chapters(in: s)
         for (a, b) in [("Chapters", "فصل"), ("Chapter", "فصل"), ("Volumes", "مجلد"), ("Volume", "مجلد"), ("Side Stories", "قصة جانبية"),
                        ("Completed", "مكتملة"), ("Complete", "مكتملة"), ("Ongoing", "مستمرة"), ("Hiatus", "متوقفة مؤقتًا"), ("Dropped", "متروكة")] {
             t = t.replacingOccurrences(of: a, with: b)
@@ -187,7 +187,7 @@ struct NUSection: View {
             HStack(spacing: 6) {
                 Image(systemName: "star.fill").foregroundStyle(Color(L.star))
                 Text(verbatim: String(format: "%.1f", r)).font(JFont.body(17, .semibold)).foregroundStyle(Color(L.ink)).monospacedDigit()
-                Text("من {}".with(String(format: "%.0f", i.ratingMax ?? 5))).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
+                Text("من \(String(format: "%.0f", i.ratingMax ?? 5))".tr).font(JFont.body(13)).foregroundStyle(Color(L.ink2))
                 if let v = i.votes { Text(verbatim: "· " + "{} تقييم".with(NUWords.number(v))).font(JFont.body(13)).foregroundStyle(Color(L.ink2)) }
                 Spacer(minLength: 0)
             }

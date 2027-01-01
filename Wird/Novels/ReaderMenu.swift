@@ -14,10 +14,24 @@ enum Glass {
     }
 }
 
+@MainActor
+extension Glass {
+    /// The pieces standing now, and whether the page under them is a light one (white, paper).
+    private static let pieces = NSHashTable<UIVisualEffectView>.weakObjects()
+    static var onLight = false { didSet { if onLight != oldValue { pieces.allObjects.forEach(shade) } } }
+    static func keep(_ v: UIVisualEffectView) { pieces.add(v); shade(v) }
+    /// The system turns a small piece of glass light over a light page, whatever it is told: a dark ground of its own keeps
+    /// its white signs seen there. Over a dark page it is the bare glass, as it was.
+    private static func shade(_ v: UIVisualEffectView) { v.contentView.backgroundColor = onLight ? UIColor(white: 0.13, alpha: 0.72) : .clear }
+}
+
 extension UIVisualEffectView {
     /// What stands on the reader's glass is white, so its glass is the dark one always: on a phone in the light look it
     /// began as the light one, and «تم النسخ» was white on white.
-    func darkGlass() { overrideUserInterfaceStyle = .dark }
+    func darkGlass() {
+        overrideUserInterfaceStyle = .dark
+        Glass.keep(self)
+    }
 }
 
 /// The page colour, solid at the very top and gone a few points lower.

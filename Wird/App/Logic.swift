@@ -63,9 +63,20 @@ enum Words {
     static let ordinals = ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة"]
     static let books = ["كتاب واحد", "كتابان", "كتب", "كتابًا"]
     /// The app's everyday Arabic counts as people say it: 3 to 10 take the plural («6 فصول», «8 روايات»), 11 and over the
-    /// singular («40 فصل») (QA 2.6: «8 فصل محفوظ» on the downloads).
+    /// «فصلًا» («40 فصلًا») (QA 2.6: «8 فصل محفوظ» on the downloads).
     static func few(_ n: Int) -> Bool { let m = abs(n) % 100; return m >= 3 && m <= 10 }
-    static func fasl(_ n: Int) -> String { few(n) ? "فصول" : "فصل" }
+    static func fasl(_ n: Int) -> String { few(n) ? "فصول" : abs(n) % 100 > 10 ? "فصلًا" : "فصل" }
+    /// «1090 Chapters» in a site's own line → «1090 فصلًا»
+    static func chapters(in s: String) -> String {
+        var t = s
+        while let r = t.range(of: #"[0-9][0-9,]*\s+chapters?"#, options: [.regularExpression, .caseInsensitive]) {
+            let n = t[r].prefix { $0.isNumber || $0 == "," }
+            t.replaceSubrange(r, with: n + " " + fasl(Int(n.filter(\.isNumber)) ?? 0))
+        }
+        return t
+    }
+    /// «فصل محفوظ» the same way
+    static func kept(_ n: Int) -> String { few(n) ? "فصول محفوظة" : abs(n) % 100 > 10 ? "فصلًا محفوظًا" : "فصل محفوظ" }
     static func riwaya(_ n: Int) -> String { few(n) ? "روايات" : "رواية" }
     static let days = ["يوم واحد", "يومان", "أيام", "يومًا"]
     static let times = ["مرة واحدة", "مرتين", "مرات", "مرة"]

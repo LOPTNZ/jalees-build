@@ -773,7 +773,7 @@ private struct NovelCell: View {
     let item: [String: Any]
     let tap: () -> Void
 
-    /// An English site's line in Jalees's words: «Ongoing · 87 chapters» → «مستمرة · 87 فصل» (it showed in English, and
+    /// An English site's line in Jalees's words: «Ongoing · 87 chapters» → «مستمرة · 87 فصلًا» (it showed in English, and
     /// cut: QA 2.5 #15)
     static func inJalees(_ meta: String) -> String {
         guard !Lang.english, !meta.isEmpty else { return meta }
@@ -781,7 +781,7 @@ private struct NovelCell: View {
         for (en, ar) in [("Ongoing", "مستمرة"), ("Completed", "مكتملة"), ("Hiatus", "متوقفة"), ("Dropped", "متروكة")] {
             m = m.replacingOccurrences(of: en, with: ar, options: .caseInsensitive)
         }
-        m = m.replacingOccurrences(of: #"(\d[\d,]*)\s+chapters?"#, with: "$1 فصل", options: [.regularExpression, .caseInsensitive])
+        m = Words.chapters(in: m)
         return m
     }
 
@@ -898,7 +898,7 @@ struct DownloadsTab: View {
                 divider
                 stat("\(rows.count)", (Lang.english ? rows.count == 1 : rows.count == 1 || rows.count > 10 && !Words.few(rows.count)) ? "رواية".label : "روايات".label)
                 divider
-                stat("\(savedAll)", (Words.few(savedAll) ? "فصول محفوظة" : "فصل محفوظ").label)
+                stat("\(savedAll)", Words.kept(savedAll).label)
             }
             if DownloadLine.has() { DownloadLine(look: look, bar: true).padding(.top, 2) }
         }
