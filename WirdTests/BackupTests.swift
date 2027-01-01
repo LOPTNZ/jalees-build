@@ -70,4 +70,28 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(db.query("SELECT paras FROM translations WHERE chapter=?", [ch.int("id")]).first?.str("paras"), "[\"نص\"]")
         XCTAssertEqual(db.get("nu.\(new)"), "{}")
     }
+
+    /// Another phone: the same chapters under other numbers. A highlight finds its chapter by the numbers the backup
+    /// carries, and in an older backup by the chapter's own words kept with it; one already right stays (2.8).
+    @MainActor func testHighlightsFindTheirChaptersOnAnotherPhone() throws {
+        func row(_ id: Int, _ num: String, _ title: String) -> ChapterRow {
+            ChapterRow(row: ["id": Int64(id), "novel": Int64(1), "idx": Int64(id), "num": num, "title": title, "url": "u\(id)"])
+        }
+        let here = [row(501, "", "المقدمة"), row(502, "1", "باب"), row(503, "12", "باب"), row(504, "125", "")]
+        func mark(_ ch: Int, _ label: String) -> JSONObject { ["id": .string("m"), "ch": .number(Double(ch)), "chLabel": .string(label), "p": .number(3)] }
+        func to(_ ch: Int, _ label: String, _ moved: [Int: Int] = [:]) -> Int {
+            Relink.one(["marks": .array([.object(mark(ch, label))])], here, moved).objs("marks")[0].int("ch")
+        }
+        XCTAssertEqual(to(7, "الفصل 12: باب"), 503)
+        XCTAssertEqual(to(7, "الفصل 12: عنوان تغيّر"), 503, "the number, when the site changed the title")
+        XCTAssertEqual(to(7, "الفصل 125"), 504)
+        XCTAssertEqual(to(7, "المقدمة"), 501)
+        XCTAssertEqual(to(502, "الفصل 12: باب"), 503, "another chapter stands under its old number")
+        XCTAssertEqual(to(502, "الفصل 1: باب"), 502)
+        XCTAssertEqual(to(502, ""), 502)
+        XCTAssertEqual(to(7, "الفصل 1: باب", [7: 504]), 504, "the backup's own numbers first")
+        XCTAssertEqual(to(7, "شي ما نعرفه"), 7)
+        let q = Relink.one(["quotes": .array([.object(["id": .string("q"), "nv": .object(["ch": .number(7), "label": .string("الفصل 12")])])])], here, [:])
+        XCTAssertEqual(q.objs("quotes")[0].obj("nv").int("ch"), 503)
+    }
 }

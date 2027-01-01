@@ -111,3 +111,52 @@ enum BackupMore {
         Replacer.forget()
     }
 }
+
+/// A backup on another phone: novels and chapters have other numbers there. Each book is told its novel's number here,
+/// and each highlight, bookmark and note its chapter's: by the numbers the backup carries (2.8 on), and for a backup
+/// made before that by the chapter's own words kept with the highlight («الفصل 12: …»).
+@MainActor
+enum Relink {
+    static func all(_ books: inout [Book], _ moved: [Int: Int]) {
+        for n in DB.shared.query("SELECT id, book FROM novels WHERE book IS NOT NULL AND book != ''") {
+            guard let i = books.firstIndex(where: { $0.id == n.str("book") }), books[i].raw["novel"] != nil else { continue }
+            let id = n.int("id")
+            var o = books[i].raw.obj("novel")
+            o.set("id", Double(id))
+            books[i].raw["novel"] = .object(o)
+            books[i] = Book(one(books[i].raw, Novels.shared.chapters(id), moved))
+        }
+    }
+
+    nonisolated static func one(_ raw: JSONObject, _ chapters: [ChapterRow], _ moved: [Int: Int]) -> JSONObject {
+        let here = Dictionary(chapters.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        func to(_ ch: Int, _ label: String) -> Int {
+            if let m = moved[ch] { return m }
+            if let c = here[ch], label.isEmpty || says(c, label) { return ch }
+            return chapters.first { says($0, label) }?.id ?? ch
+        }
+        var b = raw
+        for k in ["marks", "bmarks"] where b[k] != nil {
+            b.set(k, objects: b.objs(k).map { m in var m = m; if m.int("ch") != 0 { m.set("ch", Double(to(m.int("ch"), m.str("chLabel")))) }; return m })
+        }
+        for k in ["quotes", "thoughts", "infos", "words"] {
+            b.set(k, objects: b.objs(k).map { x in
+                guard var nv = x["nv"]?.object, nv.int("ch") != 0 else { return x }
+                var x = x
+                nv.set("ch", Double(to(nv.int("ch"), nv.str("label"))))
+                x["nv"] = .object(nv)
+                return x
+            })
+        }
+        return b
+    }
+
+    /// whether these are this chapter's words: its whole line, its label, or its number at the start of them
+    nonisolated static func says(_ c: ChapterRow, _ label: String) -> Bool {
+        let t = label.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return false }
+        if t == c.line || t == c.label || (!c.title.isEmpty && t == c.title) { return true }
+        guard c.numbered, let r = t.range(of: #"^(الفصل|القسم|Chapter|Section|ch\.?)\s*[0-9.]+"#, options: [.regularExpression, .caseInsensitive]) else { return false }
+        return String(t[r]).filter { $0.isNumber || $0 == "." }.trimmingCharacters(in: CharacterSet(charactersIn: ".")) == c.num
+    }
+}

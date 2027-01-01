@@ -280,8 +280,9 @@ enum Backup {
         if let d = JSONValue.object(Library.shared.state.json).data(), let j = String(data: d, encoding: .utf8) {
             Store.shared.keepSnapshot(j, as: "state.before-restore-\(Int(Date().timeIntervalSince1970)).json")
         }
+        var moved: [Int: Int] = [:]
         if let nv = data["novels"]?.array, !nv.isEmpty {
-            Novels.shared.importAll(nv.compactMap { $0.any as? [String: Any] })
+            moved = Novels.shared.importAll(nv.compactMap { $0.any as? [String: Any] })
         }
         if let m = data["more"]?.any as? [String: Any] { BackupMore.restore(m) }
         for (id, v) in data.obj("images") {
@@ -292,7 +293,7 @@ enum Backup {
         s["timer"] = .null
         s["imgMig"] = .bool(true)
         SessionModel.shared.clear()
-        Library.shared.change { $0 = AppState(s) }
+        Library.shared.change { $0 = AppState(s); Relink.all(&$0.books, moved) }
         // what the backup's novels have on this phone (downloads are not in a backup) and where their readers are
         NovelShelf.refreshAll()
         home()

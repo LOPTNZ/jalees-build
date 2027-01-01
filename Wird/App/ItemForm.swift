@@ -365,7 +365,8 @@ struct ItemForm: View {
                 }
                 .pickerStyle(.menu)
             }
-            JLabel(text: label)
+            // (in English the unit's own word is written small: «page»)
+            JLabel(text: Lang.english ? label.tr.prefix(1).uppercased() + label.tr.dropFirst() : label)
             if b.unit.time {
                 DurationField(minutes: Binding(get: { m.x.num(key) }, set: { m.x.set(key, $0) }))
             } else {

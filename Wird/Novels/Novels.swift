@@ -701,8 +701,9 @@ final class Novels: ObservableObject {
     func exportAll() -> [[String: Any]] {
         db.query("SELECT * FROM novels WHERE source != 'sample'").map { n in
             let id = n.int("id")
-            let chs = db.query("SELECT idx,num,title,url,volume,date,read FROM chapters WHERE novel=? ORDER BY idx", [id]).map { c -> [Any] in
-                [c.int("idx"), c.str("num"), c.str("title"), c.str("url"), c.str("volume"), c.str("date"), c.int("read")]
+            let chs = db.query("SELECT id,idx,num,title,url,volume,date,read FROM chapters WHERE novel=? ORDER BY idx", [id]).map { c -> [Any] in
+                // (its number on this phone last: highlights are kept by it, and it is another one on another phone)
+                [c.int("idx"), c.str("num"), c.str("title"), c.str("url"), c.str("volume"), c.str("date"), c.int("read"), c.int("id")]
             }
             let cur = n.int("cur_chapter")
             let curURL = cur == 0 ? "" : (db.query("SELECT url FROM chapters WHERE id=?", [cur]).first?.str("url") ?? "")
@@ -714,7 +715,10 @@ final class Novels: ObservableObject {
 
     /// Restores novels from a backup. A novel already here (same address) takes the backup's reading progress and book
     /// link (its chapters' read marks, where you stopped); its downloaded chapter texts stay as they are.
-    func importAll(_ list: [[String: Any]]) {
+    /// Returns each chapter's number in the backup with its number here.
+    @discardableResult
+    func importAll(_ list: [[String: Any]]) -> [Int: Int] {
+        var moved: [Int: Int] = [:]
         for n in list {
             let url = n["url"] as? String ?? ""
             guard !url.isEmpty else { continue }
@@ -742,9 +746,14 @@ final class Novels: ObservableObject {
                 if let cu = n["curURL"] as? String, !cu.isEmpty, let ch = db.query("SELECT id FROM chapters WHERE novel=? AND url=?", [id, cu]).first {
                     db.run("UPDATE novels SET cur_chapter=?, cur_p=?, cur_o=? WHERE id=?", [ch.int("id"), NovelBridge.num(n["curP"]), (n["curO"] as? Double) ?? 0, id])
                 }
+                if chs.contains(where: { $0.count > 7 }) {
+                    let here = Dictionary(db.query("SELECT id, url FROM chapters WHERE novel=?", [id]).map { ($0.str("url"), $0.int("id")) }, uniquingKeysWith: { a, _ in a })
+                    for c in chs where c.count > 7 { if let to = here[(c[3] as? String) ?? ""] { moved[NovelBridge.num(c[7])] = to } }
+                }
             }
         }
         reload()
+        return moved
     }
 
     func setRead(_ ids: [Int], _ read: Bool) {

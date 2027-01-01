@@ -539,8 +539,9 @@ struct DimsSheet: View {
         let same = auto && abs(h - d.h) < 0.05 && abs(w - d.w) < 0.05 && abs(t - d.t) < 0.05
         model.openDims = !same
         model.b.dims = same ? nil : ["h": .number(h), "w": .number(w), "t": .number(t)]
-        model.lockC = lockC
-        model.lockS = lockS
+        // (a lock with no picture to hold to is nobody's choice: a cover added later keeps its shape as usual)
+        if cRatio != nil { model.lockC = lockC }
+        if sRatio != nil { model.lockS = lockS }
         dismiss()
         ToastCenter.shared.show("تم حفظ الأبعاد")
     }
