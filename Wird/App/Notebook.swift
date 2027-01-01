@@ -34,7 +34,6 @@ struct NotebookView: View {
     /// the home's search field is open (2.5.1: it was always there, one more row in a crowded page)
     @State private var searching = false
     @State private var fabDim = false
-    @State private var lookOpen = false
 
     /// the home, then one list for each kind (the highlights next to the quotes: both are passages kept from books)
     private static let searchHints = ["quote": "ابحث في الاقتباسات", "mark": "ابحث في التظليلات", "thought": "ابحث في الأفكار", "info": "ابحث في المعلومات",
@@ -52,7 +51,7 @@ struct NotebookView: View {
     private var tabBody: some View {
         Group {
             if real {
-                RealNotebook(ix: store.ix, style: OpenNotebook.shape, review: { sheet = .review(nil) }, openLook: { lookOpen = true }) { x in NotebookView(leaf: x) }
+                RealNotebook(ix: store.ix, style: OpenNotebook.shape, review: { sheet = .review(nil) }, openLook: { opened.looking = true }) { x in NotebookView(leaf: x) }
             } else {
                 lists.statusBarBackdrop(Color(L.bg))
             }
@@ -80,7 +79,7 @@ struct NotebookView: View {
             if real, (n.object as? String) == "notebook", opened.at != OpenNotebook.first { Router.retapTaken = true; opened.go(OpenNotebook.first) }
         }
         .nbSheets($sheet)
-        .sheet(isPresented: $lookOpen) { NotebookLookSheet().environment(\.look, L).environment(\.layoutDirection, Lang.direction).presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $opened.looking) { NotebookLookSheet().environment(\.look, L).environment(\.layoutDirection, Lang.direction).presentationDetents([.medium, .large]) }
         .modifier(PickGuard(ask: $askDeleteMany, count: pickedEntries.count, delete: deletePicked))
         // another filter, book, order or search: what was picked and is no longer shown is let go
         .onChange(of: filters) { _ in if picked != nil { picked = [] } }
@@ -118,7 +117,7 @@ struct NotebookView: View {
     private func page(_ x: Leaf) -> some View {
         Group {
             if x == .index {
-                IndexPage(ix: store.ix, openLook: { lookOpen = true }, review: { sheet = .review(nil) })
+                IndexPage(ix: store.ix, openLook: { opened.looking = true }, review: { sheet = .review(nil) })
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
@@ -159,7 +158,6 @@ struct NotebookView: View {
         .onChange(of: picked == nil) { free in opened.picking = !free }
         .onDisappear { opened.picking = false }
         .nbSheets($sheet)
-        .sheet(isPresented: $lookOpen) { NotebookLookSheet().environment(\.look, Theme.look(Library.shared.state.settings, systemDark: L.dark)).environment(\.layoutDirection, Lang.direction).presentationDetents([.medium, .large]) }
         .modifier(PickGuard(ask: $askDeleteMany, count: pickedEntries.count, delete: deletePicked))
         .onChange(of: filters) { _ in if picked != nil { picked = [] } }
     }
@@ -191,7 +189,7 @@ struct NotebookView: View {
                         Button { withAnimation(.easeOut(duration: 0.2)) { picked = [] } } label: { Text("تحديد").font(JFont.body(15, .medium)).foregroundStyle(Color(L.primary)).frame(minHeight: 44) }.buttonStyle(.plain)
                     }
                 } else if x != .search {
-                    Button { lookOpen = true } label: { Image(systemName: "paintbrush").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(L.primary)).frame(width: 44, height: 44) }
+                    Button { opened.looking = true } label: { Image(systemName: "paintbrush").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(L.primary)).frame(width: 44, height: 44) }
                         .buttonStyle(.plain).accessibilityLabel("شكل الدفتر").accessibilityIdentifier("nb-look")
                 }
             }
@@ -237,7 +235,7 @@ struct NotebookView: View {
             HeaderSessionChip()
             Spacer()
             if tab == "home" {
-                JCircle(look: L, symbol: "paintbrush", label: "شكل الدفتر") { lookOpen = true }.accessibilityIdentifier("nb-look")
+                JCircle(look: L, symbol: "paintbrush", label: "شكل الدفتر") { opened.looking = true }.accessibilityIdentifier("nb-look")
             }
             if tab == "home" && !store.ix.all.isEmpty {
                 JCircle(look: L, symbol: "magnifyingglass", on: searching || !query.isEmpty, label: "ابحث في دفترك") {

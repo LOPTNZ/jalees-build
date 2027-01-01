@@ -100,6 +100,9 @@ final class OpenNotebook: ObservableObject {
     @Published private(set) var wide = false
     @Published private(set) var low = false
     static var shape: String { RealBook.style == "cover" && shared.low ? "index" : RealBook.style }
+    /// «شكل الدفتر» is open: shown by the tab itself, for a new shape takes away the page it was asked from, and a sheet
+    /// shown by that page went with it
+    @Published var looking = false
     /// the real notebook is what is on the screen (the bar under it lets its page go on behind it)
     @Published var showing = false
     func fits(_ size: CGSize) {
