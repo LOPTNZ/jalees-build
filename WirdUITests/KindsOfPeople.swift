@@ -69,7 +69,8 @@ extension FlowTests {
         // (a book with a clock: a novel in the middle would open its reader)
         for _ in 0..<8 {
             guard middleWords.waitForExistence(timeout: 6) else { break }
-            if !middleWords.label.contains("الفصل") && !middleWords.label.contains("·") { break }
+            // (and a finished book asks about a new reading first: «ابدأ قراءة جديدة», where a swipe on a slow Mac came to rest once)
+            if !middleWords.label.contains("الفصل") && !middleWords.label.contains("·") && !middleWords.label.contains("جديد") { break }
             carousel.swipeLeft()
             sleep(2)
         }
