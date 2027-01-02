@@ -232,5 +232,6 @@ def main():
     a = [l for l in log.splitlines() if 'ANR in ' + P in l]
     if a: bad.append('stood still'); print('::error::stood still:', *a[:5], sep='\n'); open(f'{O}/anr.txt', 'w').write(s('dumpsys activity lastanr') + s('ls /data/anr'))
     sh('kill-server') if False else None; l = open(f'{O}/live.txt', encoding='utf-8', errors='replace').read(); open(f'{O}/live.txt', 'w').write(l[-600000:])
+    print('\n'.join(x[-160:] for x in l.splitlines() if 'nbdbg' in x))
     print(f'{part}:', 'PASSED' if not bad else 'FAILED: ' + ' | '.join(bad)); sys.exit(1 if bad else 0)
 main()
