@@ -127,7 +127,7 @@ def p_notebook():
     if look('شكل الدفتر'): fail('the real notebook shows before he asks for it')
     tap('اقتباسات', after=2); shot('quotes'); back()
     go('wird://open?tab=settings'); tap('القراءة والدفتر'); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); shot('switch'); down('شكل الدفتر'); tap('شكل الدفتر', after=2); shot('look'); tap('تم')
-    go('wird://open?tab=notebook'); shot('cover'); tap('شخصيات', after=0.2); shot('opening'); time.sleep(3); shot('open')
+    go('wird://open?tab=notebook'); shot('cover'); tap('شخصيات', after=0.2); (shot('opening') if os.environ.get('API', '34') == '28' else None); time.sleep(3.5); shot('open')
     swipe(.12, .6, .92, .6, 350, 2.5); shot('next-page'); swipe(.92, .6, .12, .6, 350, 2.5); shot('page-back'); back(); time.sleep(1); shot('shut')
     go('wird://open?tab=settings'); (look('الدفتر الحقيقي') or tap('القراءة والدفتر')); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); go('wird://open?tab=notebook'); shot('lists-again'); see('من دفترك اليوم')
     if look('شكل الدفتر'): fail('something of the real notebook is left')
@@ -139,14 +139,14 @@ def p_reader():
     for w in ('ابدأ القراءة', 'تابع القراءة', 'كمّل القراءة'):
         if tap(w, 3, must=False, after=6): break
     shot('reader'); see('الفقرة', 15)
-    x = [a for a in nodes() if 'الفقرة رقم' in a['all']]
+    x = [a for a in nodes() if 'الفقرة رقم' in a['all'] and a['b'][1] > 0 and a['b'][3] < H and a['b'][3] - a['b'][1] > 120]; print('paragraphs:', [a['b'] for a in x][:6])
     if any(a['b'][2] - a['b'][0] < W * .6 for a in x): fail('the phone stands upright and its text is in columns')
     if x and min(a['b'][1] for a in x) < 60: fail('words under the clock')
     swipe(.5, .8, .5, .2, 300, 1.2); swipe(.5, .8, .5, .2, 300, 1.2); shot('scrolled'); swipe(.15, .5, .85, .5, 200, 2.5); shot('next-chapter'); see('الفصل 2')
     shot('read-on'); press(W // 2, int(H * .74)); time.sleep(1.5); shot('buttons'); print('reader:', rows()[:40])
     if tap('القائمة', 5): shot('menu')
-    if tap('السمات والإعدادات', 4, must=False, after=2): shot('themes'); back()
-    back() if look('القائمة') is None and here() else None
+    if tap('السمات والإعدادات', 4, must=False, after=2): shot('themes'); tap('إغلاق', must=False)
+    (tap('إغلاق القائمة', 2, must=False) or press(W // 4, int(H * .3))); time.sleep(1.5); shot('menu-closed')
     # a word held: the bar over it
     s(f'input swipe {W//2} {int(H*.45)} {W//2} {int(H*.45)} 900'); time.sleep(2); shot('selected'); print('selection:', rows()[:40]); press(W // 2, int(H * .9)); time.sleep(1)
     s('input keyevent HOME'); time.sleep(2); s(f'am kill {P}'); time.sleep(1); start(); shot('after-killed'); stop(); start(); go('wird://continue'); time.sleep(4); shot('carried-on'); see('الفقرة', 15)
@@ -156,7 +156,10 @@ def p_reader():
 
 def p_web():
     go('wird://open?tab=browse'); time.sleep(3); shot('sites'); print('sites:', rows()[:60])
-    if tap('نادي الروايات', after=14): shot('site'); print('site:', rows()[:40]); press(W // 4, int(H * .45)); time.sleep(12); shot('site-novel'); print('novel:', rows()[:50]); go('wird://open?tab=browse')
+    if tap('نادي الروايات', after=14): shot('site'); print('site:', rows()[:40]); press(W // 4, int(H * .28)); wait('ابدأ القراءة', 40); shot('site-novel'); print('novel:', rows()[:50])
+    if tap('أضفها لمكتبتي', 4, must=False, after=3): shot('site-added')
+    if tap('ابدأ القراءة', 6, after=14): shot('site-chapter'); print('chapter:', rows()[:20]); back(); time.sleep(2); shot('site-left')
+    go('wird://open?tab=browse')
     s(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.royalroad.com/fiction/21220/mother-of-learning' -n {P}/com.abdullah.jalees.MainActivity"); time.sleep(12); shot('shared-link'); print('shared:', rows()[:60])
     for w in ('أضفها لمكتبتي',):
         if tap(w, 4, must=False, after=6): break
@@ -187,6 +190,9 @@ def p_system():
     if a: tap('قفل جليس بالبصمة', after=3); shot('lock-asks'); typed('1234'); s('input keyevent ENTER'); time.sleep(2); shot('lock-on'); s('input keyevent HOME'); time.sleep(3); start(); shot('locked'); typed('1234'); s('input keyevent ENTER'); time.sleep(2.5); shot('unlocked')
     else: fail('no lock in the settings')
     s('locksettings clear --old 1234')
+
+def p_monkeynb():
+    go('wird://open?tab=settings'); tap('القراءة والدفتر'); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); go('wird://open?tab=notebook'); time.sleep(1); p_monkey()
 
 def p_monkey():
     seed = part.split('-')[-1]; out = s(f'monkey -p {P} -s {seed} --throttle 90 --pct-syskeys 0 --pct-anyevent 0 --pct-appswitch 3 --pct-rotation 1 --pct-pinchzoom 3 --pct-touch 61 --pct-motion 25 --pct-nav 3 --pct-majornav 4 --pct-trackball 0 --pct-flip 0 --ignore-security-exceptions -v 9000', 1500)

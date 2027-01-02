@@ -59,7 +59,7 @@ jobs:
           cores: 4
           disk-size: 4096M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
+          emulator-options: -no-window -gpu ${{ contains(matrix.part, '+angle') && 'swangle_indirect' || contains(matrix.part, '+lava') && 'lavapipe' || 'swiftshader_indirect' }} -noaudio -no-boot-anim -no-snapshot -camera-back emulated
           script: bash tools/droid/part.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()

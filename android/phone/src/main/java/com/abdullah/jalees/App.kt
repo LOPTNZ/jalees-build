@@ -170,7 +170,7 @@ class PhoneHost(private val app: Application) : Host {
     var hidden = false; private set
     override fun leave() { screen?.moveTaskToBack(true) }
     override fun language(english: Boolean) { app.getSharedPreferences("jalees", Context.MODE_PRIVATE).edit().putString("lang", if (english) "en" else "ar").apply(); (app as App).run { channels(); carryOn() }; Widgets.update(app) }
-    override fun pickTime(h: Int, m: Int, got: (Int, Int) -> Unit) { val s = screen ?: return; TimePickerDialog(s, if (Look.of(Library.state.settings, s.resources.configuration.isNightModeActive()).dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert, { _, a, b -> got(a, b) }, h, m, android.text.format.DateFormat.is24HourFormat(s)).show() }
+    override fun pickTime(h: Int, m: Int, got: (Int, Int) -> Unit) { val s = screen ?: return; TimePickerDialog(s, if (Look.of(Library.state.settings, s.resources.configuration.night()).dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert, { _, a, b -> got(a, b) }, h, m, android.text.format.DateFormat.is24HourFormat(s)).show() }
     override fun paste() = app.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString() ?: ""
     override val demo get() = BuildConfig.DEMO
     override fun widgets() = Widgets.update(app)
@@ -222,7 +222,7 @@ class PhoneHost(private val app: Application) : Host {
     @Composable override fun Back(on: Boolean, back: () -> Unit) = BackHandler(on, back)
 }
 
-private fun android.content.res.Configuration.isNightModeActive() = uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+private fun android.content.res.Configuration.night() = uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
 /** A folder he chose, read through Android's documents. */
 private class Tree(private val c: Context, private val root: Uri) : Folder {

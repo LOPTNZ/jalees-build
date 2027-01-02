@@ -46,7 +46,7 @@ val Book.tint: Color get() { val c = color ?: listOf(hue, 38.0, 32.0); return Co
         Spacer(Modifier.weight(1f))
         // (no word is cut: a phone breaks no line after «-» by itself, and «passe-muraille» lost its last letter to a line of its own)
         val ruler = androidx.compose.ui.text.rememberTextMeasurer(); val style = display(maxOf(11f, k * 0.13f), Semi, Color.White); val room = with(androidx.compose.ui.platform.LocalDensity.current) { (w * 0.8f).toPx() }
-        val fits = androidx.compose.runtime.remember(b.title, style, room) { val long = b.title.split(' ', '-').maxOfOrNull { ruler.measure(it, style, softWrap = false).size.width } ?: 0; if (long > room) style.copy(fontSize = style.fontSize * (room / long * 0.98f).coerceAtLeast(0.6f)) else style }
+        val fits = androidx.compose.runtime.remember(b.title, style, room) { val long = b.title.split(' ', '-').maxOfOrNull { ruler.measure(it, style, softWrap = false).size.width } ?: 0; if (long > room) style.copy(fontSize = style.fontSize * (room / long * 0.98f).coerceAtLeast(0.45f)) else style }
         Plain(b.title.replace("-", "-\u200B"), fits, lines = 4, align = TextAlign.Center, line = 1.25f)
         Spacer(Modifier.weight(1f))
         if (b.author.isNotEmpty()) Plain(b.author, body(maxOf(8f, k * 0.075f), color = Color.White.copy(alpha = 0.85f)), lines = 1, align = TextAlign.Center)

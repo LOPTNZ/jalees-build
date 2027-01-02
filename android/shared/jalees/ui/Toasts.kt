@@ -71,10 +71,10 @@ val ui: CoroutineScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Ma
     if (x == null) Box(Modifier.fillMaxWidth()) else Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
         val left = remember(x) { Animatable(1f) }; LaunchedEffect(x) { if (x.undo) left.animateTo(0f, tween((x.seconds * 1000).toInt(), easing = LinearEasing)) }
         val bar = hex("d98b1c")
-        Row((if (x.undo) Modifier.fillMaxWidth() else Modifier).widthIn(max = 560.dp).clip(Corner.pill).background(if (x.win) hex("3a2c12") else hex("13231f")).drawWithContent {
+        Row((if (x.undo) Modifier.fillMaxWidth() else Modifier).widthIn(max = 560.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(23.dp)).background(if (x.win) hex("3a2c12") else hex("13231f")).drawWithContent {
             drawContent()
             if (x.undo) { val w = (size.width - size.height) * left.value; val h = 2.5.dp.toPx(); drawRect(bar, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - size.height / 2 - w else size.height / 2, size.height - h), Box2(w, h)) }
-        }.heightIn(min = 46.dp).padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        }.heightIn(min = 46.dp).padding(horizontal = 20.dp, vertical = 7.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             if (x.win) Icon(Ic.Trophy, 20, hex("f3c06f"))
             T(x.text, body(15, Medium, if (x.win) hex("f3c06f") else Color.White), if (x.undo) Modifier.weight(1f) else Modifier, 2)
             if (x.undo) T("تراجع", body(15, Bold, hex("5cc2ae")), Modifier.press { t.undo(x) }.padding(vertical = 10.dp, horizontal = 4.dp), 1)
