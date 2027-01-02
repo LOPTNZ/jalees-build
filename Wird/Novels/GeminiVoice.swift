@@ -447,8 +447,9 @@ enum Speech {
             return .failed("no audio")
         case .status(let code, let raw) where code == 400 || code == 404:
             if isBadKey(raw) { return .badKey }
+            // (2027-01-02, his ear: a sample asked for this way began by reading its own instructions) the passage alone, no word before it
             let b: [String: Any] = [
-                "contents": [["parts": [["text": "Read aloud as a calm, clear audiobook narrator, exactly as written:\n\n" + text]]]],
+                "contents": [["parts": [["text": text]]]],
                 "generationConfig": ["responseModalities": ["AUDIO"],
                                      "speechConfig": ["voiceConfig": ["prebuiltVoiceConfig": ["voiceName": voice]]]]
             ]
