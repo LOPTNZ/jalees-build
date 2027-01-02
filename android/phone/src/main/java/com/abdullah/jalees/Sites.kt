@@ -49,7 +49,7 @@ import kotlin.coroutines.resume
 
 /** What a piece of code says in a page, as JSON, or null. */
 suspend fun WebView.says(code: String): Any? = suspendCancellableCoroutine { c -> evaluateJavascript(code) { s -> if (c.isActive) c.resume(s?.let(Json::parseOrNull)) } }
-@SuppressLint("SetJavaScriptEnabled") fun WebView.asBrowser() = apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; settings.loadWithOverviewMode = true; settings.useWideViewPort = true; settings.builtInZoomControls = true; settings.displayZoomControls = false; CookieManager.getInstance().setAcceptThirdPartyCookies(this, true) }
+@SuppressLint("SetJavaScriptEnabled") fun WebView.asBrowser() = apply { layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT); settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; settings.loadWithOverviewMode = true; settings.useWideViewPort = true; settings.builtInZoomControls = true; settings.displayZoomControls = false; CookieManager.getInstance().setAcceptThirdPartyCookies(this, true) }
 
 /** The phone's own browser for the sites that ask for one (SiteGate.swift, WebFetcher.swift): he passes a site's check himself in a page he sees, and that visit's cookies serve the app's own requests; where a site still takes nothing but its own page's requests, they are made from it. Nothing here solves a check or goes around one. */
 @SuppressLint("StaticFieldLeak")

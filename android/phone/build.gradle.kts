@@ -32,7 +32,7 @@ android {
     androidResources { noCompress += listOf("traineddata", "m4a") }
     defaultConfig { ndk { abiFilters += ((project.findProperty("abis") as String?) ?: "arm64-v8a,armeabi-v7a,x86_64").split(",") } }
     packaging { jniLibs.useLegacyPackaging = true; resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}") }
-    lint { checkReleaseBuilds = false; abortOnError = false }
+    lint { checkReleaseBuilds = false; abortOnError = true; checkOnly += listOf("NewApi", "MissingPermission", "MissingForegroundServiceType", "ForegroundServicePermission"); textReport = true }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 

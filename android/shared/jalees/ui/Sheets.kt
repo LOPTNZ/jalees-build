@@ -72,8 +72,8 @@ private val LocalOne = staticCompositionLocalOf<Over.One?> { null }
     BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = (0.45f * up.value * (1 - drag.value / h)).coerceIn(0f, 1f))) }, Alignment.BottomCenter) {
         Box(Modifier.fillMaxSize().press(label = "إغلاق", dim = 1f, run = close))
         val top = LocalInsets.current.top + 12.dp
-        Column(Modifier.graphicsLayer { translationY = (1 - up.value) * size.height + drag.value }.widthIn(max = 640.dp).fillMaxWidth().imePadding().then(if (s.tall) Modifier.height(maxHeight - top) else Modifier.heightIn(max = maxHeight - top)).onSizeChanged { h = it.height }
-            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(if (l.dark) l.surface else l.surface).press(dim = 1f) {}.nestedScroll(pull)
+        Column(Modifier.graphicsLayer { translationY = (1 - up.value) * size.height + drag.value }.widthIn(max = 640.dp).fillMaxWidth().then(if (s.tall) Modifier.height(maxHeight - top) else Modifier.heightIn(max = maxHeight - top)).onSizeChanged { h = it.height }
+            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(if (l.dark) l.surface else l.surface).press(dim = 1f) {}.imePadding().nestedScroll(pull)
             .draggable(rememberDraggableState { pull.by(it) }, Orientation.Vertical, onDragStopped = { pull.end(it) })) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(38.dp, 5.dp).clip(Corner.pill).background(l.ink2.copy(alpha = 0.4f)))
             CompositionLocalProvider(LocalOne provides s) { s.content(done) }

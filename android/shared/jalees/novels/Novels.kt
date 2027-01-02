@@ -97,8 +97,11 @@ object Novels {
 
     fun stored(c: Int): Text? { val r = Db.one("SELECT title,paras,removed,breaks FROM texts WHERE chapter=?", c) ?: return null; val p = (Json.parseOrNull(r.str("paras")) as? List<*>)?.mapNotNull { it as? String } ?: return null; if (p.isEmpty()) return null; return Text(r.str("title"), p, r.int("removed"), r.optStr("breaks")?.let { (Json.parseOrNull(it) as? List<*>)?.mapNotNull { b -> (b as? Number)?.toInt() } }) }
     /** a copy that does not know its lines never takes away what the same copy knew */
-    fun keep(c: Int, t: Text) { Db.run("INSERT INTO texts(chapter,title,paras,removed,fetched,breaks) VALUES(?,?,?,?,?,?) ON CONFLICT(chapter) DO UPDATE SET title=excluded.title, removed=excluded.removed, fetched=excluded.fetched, breaks=CASE WHEN excluded.breaks IS NULL AND texts.paras=excluded.paras THEN texts.breaks ELSE excluded.breaks END, paras=excluded.paras",
-        c, t.title, Json.write(t.paras), t.removed, secs(), t.breaks?.let(Json::write)); Db.run("UPDATE chapters SET words=? WHERE id=?", t.words, c); if (t.paras.lastOrNull()?.startsWith(Text.PICS) == true) jalees.reader.ChapterPictures.save(t.paras, Db.one("SELECT url FROM chapters WHERE id=?", c)?.str("url") ?: "") }
+    fun keep(c: Int, t: Text) { val p = Json.write(t.paras); val lines = t.breaks?.let(Json::write)
+        // (Android 8 to 10 have an SQLite from before «ON CONFLICT … DO UPDATE»; what he asked to keep on the phone, `kept`, stays as it is)
+        if (Db.one("SELECT chapter FROM texts WHERE chapter=?", c) == null) Db.run("INSERT INTO texts(chapter,title,paras,removed,fetched,breaks) VALUES(?,?,?,?,?,?)", c, t.title, p, t.removed, secs(), lines)
+        else Db.run("UPDATE texts SET title=?, removed=?, fetched=?, breaks=CASE WHEN ? IS NULL AND paras=? THEN breaks ELSE ? END, paras=? WHERE chapter=?", t.title, t.removed, secs(), lines, p, lines, p, c)
+        Db.run("UPDATE chapters SET words=? WHERE id=?", t.words, c); if (t.paras.lastOrNull()?.startsWith(Text.PICS) == true) jalees.reader.ChapterPictures.save(t.paras, Db.one("SELECT url FROM chapters WHERE id=?", c)?.str("url") ?: "") }
 
     /** The chapter's text: what is on the phone, else his server's, else the site's (kept then), else another site's or his server reading it. */
     suspend fun text(c: Chapter, source: String, again: Boolean = false): Text {

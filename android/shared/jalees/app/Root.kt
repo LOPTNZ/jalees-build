@@ -47,6 +47,7 @@ object Root {
         // a moment after a change: what his friends may know of it, and what he reached by it
         androidx.compose.runtime.LaunchedEffect(Library.state) { kotlinx.coroutines.delay(3000); jalees.social.Social.start(); jalees.social.Social.changed(); jalees.goals.Achievements.check(); jalees.settings.Reminder.sync(); host.widgets() }
         androidx.compose.runtime.LaunchedEffect(jalees.social.Social.on) { jalees.notes.NoteActs.friends = if (jalees.social.Social.on) { e -> Library.state.book(e.book)?.let { b -> jalees.ui.Toasts.shared.say(if (jalees.social.Social.quote(b.title, b.author, e.text)) "انشارك مع أصدقائك" else "المشاركة موقفة من إعدادات الأصدقاء") } } else null }
+        val keys = LocalInsets.current.bottom; if (keys >= 40.dp) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(keys + 10.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to L.bg.copy(alpha = 0f), 0.35f to L.bg.copy(alpha = 0.92f), 1f to L.bg)))
         TabBar(jalees.social.Social.waiting > 0, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalInsets.current.bottom))
         host.Back(t != Tab.Library) { Nav.go(Tab.Library) }
         // over everything: the book being read, and its sheets as dark or light as its page

@@ -16,7 +16,7 @@ import jalees.ui.Toasts
 object Links {
     private fun words(u: String) = u.substringAfter('?', "").split("&").filter { "=" in it }.associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
     /** the place asked for is under the reader, a sheet or a book's page: they close first */
-    private fun clear() { Over.clear(); Readers.close(); PdfBooks.close(); BookLayer.close() }
+    private fun clear() { Over.clear(); Readers.close(); PdfBooks.close(); BookLayer.close(); if (Reading.screen) Reading.hide() }
     fun open(u: String) { if (Social.receive(u)) return; val host = u.substringAfter("://").substringBefore('?').substringBefore('/'); val q = words(u)
         when (host) { "continue" -> carryOn(); "session" -> if (Reading.timer != null) { Over.clear(); Reading.open() }; "downloads" -> { clear(); if (Nav.tab != Tab.Downloads) Nav.go(Tab.Downloads) }
             "novel" -> u.substringAfter("://novel/").substringBefore('?').toIntOrNull()?.let(Novels::novel)?.let { clear(); if (!Nav.tab.novels) Nav.go(Tab.Updates); jalees.browse.Browsing.show(it) }

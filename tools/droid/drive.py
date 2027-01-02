@@ -60,6 +60,13 @@ def start(): s(f'am start -W -n {P}/com.abdullah.jalees.MainActivity', 90); time
 def stop(): s(f'am force-stop {P}'); time.sleep(1)
 def here(): return P in s('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"')
 def typed(t): s("input text '" + t.replace(' ', '%s') + "'"); time.sleep(1)
+def field(label, words):
+    """the field under its label: pressed, and written in"""
+    l = look(label)
+    if not l: fail('no label: ' + label); return
+    f = [e for e in nodes() if e.get('class', '').endswith('EditText') and e['b'][1] >= l['b'][1] - 10]
+    if not f: fail('no field under ' + label); return
+    b = min(f, key=lambda e: e['b'][1])['b']; press((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); time.sleep(1.5); typed(words)
 def rows(): return [a['all'] for a in nodes() if a['all']]
 
 def epub(path):
@@ -87,7 +94,7 @@ def p_tabs():
     go('wird://open?tab=settings')
     for w in ('المظهر واللغة', 'القراءة والدفتر', 'الروايات', 'القراءة الصوتية', 'الخصوصية والبيانات', 'السيرفر'):
         if not look(w): swipe(.5, .7, .5, .4)
-        if tap(w, 5, must=False): shot('set-' + w); swipe(.5, .8, .5, .3); shot('set-' + w + '-2'); back(); see('الإعدادات')
+        if tap(w, 5, must=False): shot('set-' + w); swipe(.5, .8, .5, .3); shot('set-' + w + '-2'); (None if W > H else back()); see('الإعدادات')
         else: print('rows:', rows()[:40]); fail('no settings page ' + w)
     # bigger letters, and the phone on its side
     s('settings put system font_scale 1.3'); time.sleep(3)
@@ -105,13 +112,8 @@ def p_library():
     swipe(.5, .8, .5, .3); shot('book-lower'); swipe(.5, .8, .5, .3); shot('book-lowest'); back(); see('المكتبة')
     # a book written by hand, and there again after the app is closed for good
     tap('إضافة كتاب'); tap('كتاب واحد', after=2); shot('form'); rowsnow = rows(); print('form:', rowsnow[:40])
-    a = look('العنوان', last=False)
     edits = [a for a in nodes() if a.get('class', '').endswith('EditText')]; print('fields:', [(e['all'], e['b']) for e in edits])
-    if tap('اكتبه يدويًا', 3, must=False) or True:
-        edits = [a for a in nodes() if a.get('class', '').endswith('EditText')]
-        t = next((e for e in edits if 'عنوان' in e['all']), edits[0] if edits else None)
-        if t: b = t['b']; press((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); time.sleep(1); typed('Rain keeper'); shot('form-typed'); s('input keyevent 111'); tap('حفظ', after=2.5); shot('form-saved')
-        else: fail('no field for the title')
+    swipe(.5, .75, .5, .35, 400); field('العنوان *', 'Rain keeper'); shot('form-typed'); back(); down('عدد الصفحات'); field('عدد الصفحات', '240'); shot('form-pages'); back(); tap('حفظ', after=2.5); shot('form-saved')
     stop(); start(); go('wird://open?tab=library'); tap('بحث', after=1.5); edits = [a for a in nodes() if a.get('class', '').endswith('EditText')]
     if edits: b = edits[0]['b']; press((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); typed('Rain'); time.sleep(1.5); shot('found'); see('Rain keeper')
     back(2)
@@ -127,7 +129,7 @@ def p_notebook():
     go('wird://open?tab=settings'); tap('القراءة والدفتر'); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); shot('switch'); down('شكل الدفتر'); tap('شكل الدفتر', after=2); shot('look'); tap('تم')
     go('wird://open?tab=notebook'); shot('cover'); tap('شخصيات', after=0.2); shot('opening'); time.sleep(3); shot('open')
     swipe(.12, .6, .92, .6, 350, 2.5); shot('next-page'); swipe(.92, .6, .12, .6, 350, 2.5); shot('page-back'); back(); time.sleep(1); shot('shut')
-    go('wird://open?tab=settings'); (look('الدفتر الحقيقي') or tap('القراءة والدفتر')); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); go('wird://open?tab=notebook'); shot('lists-again')
+    go('wird://open?tab=settings'); (look('الدفتر الحقيقي') or tap('القراءة والدفتر')); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); go('wird://open?tab=notebook'); shot('lists-again'); see('من دفترك اليوم')
     if look('شكل الدفتر'): fail('something of the real notebook is left')
     f = sh('shell', f'dumpsys gfxinfo {P}'); print('\n'.join(l for l in f.splitlines() if re.search('Total frames|Janky frames:|th percentile', l)))
 
@@ -137,8 +139,11 @@ def p_reader():
     for w in ('ابدأ القراءة', 'تابع القراءة', 'كمّل القراءة'):
         if tap(w, 3, must=False, after=6): break
     shot('reader'); see('الفقرة', 15)
-    for i in range(3): swipe(.15, .5, .85, .5, 200, 1.2)
-    shot('three-pages-on'); press(W // 2, int(H * .74)); time.sleep(1.5); shot('buttons'); print('reader:', rows()[:40])
+    x = [a for a in nodes() if 'الفقرة رقم' in a['all']]
+    if any(a['b'][2] - a['b'][0] < W * .6 for a in x): fail('the phone stands upright and its text is in columns')
+    if x and min(a['b'][1] for a in x) < 60: fail('words under the clock')
+    swipe(.5, .8, .5, .2, 300, 1.2); swipe(.5, .8, .5, .2, 300, 1.2); shot('scrolled'); swipe(.15, .5, .85, .5, 200, 2.5); shot('next-chapter'); see('الفصل 2')
+    shot('read-on'); press(W // 2, int(H * .74)); time.sleep(1.5); shot('buttons'); print('reader:', rows()[:40])
     if tap('القائمة', 5): shot('menu')
     if tap('السمات والإعدادات', 4, must=False, after=2): shot('themes'); back()
     back() if look('القائمة') is None and here() else None
@@ -151,6 +156,7 @@ def p_reader():
 
 def p_web():
     go('wird://open?tab=browse'); time.sleep(3); shot('sites'); print('sites:', rows()[:60])
+    if tap('نادي الروايات', after=14): shot('site'); print('site:', rows()[:40]); press(W // 4, int(H * .45)); time.sleep(12); shot('site-novel'); print('novel:', rows()[:50]); go('wird://open?tab=browse')
     s(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.royalroad.com/fiction/21220/mother-of-learning' -n {P}/com.abdullah.jalees.MainActivity"); time.sleep(12); shot('shared-link'); print('shared:', rows()[:60])
     for w in ('أضفها لمكتبتي',):
         if tap(w, 4, must=False, after=6): break
@@ -183,7 +189,7 @@ def p_system():
     s('locksettings clear --old 1234')
 
 def p_monkey():
-    seed = part.split('-')[-1]; out = s(f'monkey -p {P} -s {seed} --throttle 90 --pct-syskeys 0 --pct-anyevent 0 --pct-appswitch 3 --pct-rotation 1 --pct-pinchzoom 3 --pct-touch 55 --pct-motion 25 --pct-nav 3 --pct-majornav 4 --pct-trackball 0 --pct-flip 0 --ignore-security-exceptions -v 9000', 1500)
+    seed = part.split('-')[-1]; out = s(f'monkey -p {P} -s {seed} --throttle 90 --pct-syskeys 0 --pct-anyevent 0 --pct-appswitch 3 --pct-rotation 1 --pct-pinchzoom 3 --pct-touch 61 --pct-motion 25 --pct-nav 3 --pct-majornav 4 --pct-trackball 0 --pct-flip 0 --ignore-security-exceptions -v 9000', 1500)
     open(f'{O}/monkey.txt', 'w').write(out); print(out[-900:])
     if 'Events injected: 9000' not in out: fail('the random hand did not finish')
     shot('after'); stop(); start(); go('wird://open?tab=library'); see('المكتبة'); shot('opens-again')
@@ -197,7 +203,7 @@ def main():
         except Exception: l = 9
         if l < 3: break
         time.sleep(5)
-    s('logcat -c'); s('logcat -b crash -c'); start(); shot('opened'); k = re.sub(r'^tablet-', '', part).split('-')[0]
+    s('logcat -c'); s('logcat -b crash -c'); subprocess.Popen('adb logcat -v time > ' + O + '/live.txt', shell=True); start(); shot('opened'); k = re.sub(r'^tablet-', '', part).split('-')[0]
     try: globals()['p_' + k]()
     except Exception as e:
         import traceback; traceback.print_exc(); fail('the try itself stopped: ' + repr(e)[:120])
@@ -205,5 +211,6 @@ def main():
     if P in c: i = c.find(P); open(f'{O}/crash.txt', 'w').write(c); print(c[max(0, i - 600):i + 5000]); bad.append('the app stopped'); print('::error::the app stopped')
     a = [l for l in log.splitlines() if 'ANR in ' + P in l]
     if a: bad.append('stood still'); print('::error::stood still:', *a[:5], sep='\n'); open(f'{O}/anr.txt', 'w').write(s('dumpsys activity lastanr') + s('ls /data/anr'))
+    sh('kill-server') if False else None; l = open(f'{O}/live.txt', encoding='utf-8', errors='replace').read(); open(f'{O}/live.txt', 'w').write(l[-600000:])
     print(f'{part}:', 'PASSED' if not bad else 'FAILED: ' + ' | '.join(bad)); sys.exit(1 if bad else 0)
 main()

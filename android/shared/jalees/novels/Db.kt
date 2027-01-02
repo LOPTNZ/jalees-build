@@ -41,7 +41,7 @@ object Db {
 
     // small settings
     fun get(k: String): String? = one("SELECT v FROM kv WHERE k=?", k)?.optStr("v")
-    fun set(k: String, v: String?) { if (v == null) run("DELETE FROM kv WHERE k=?", k) else run("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v) }
+    fun set(k: String, v: String?) { if (v == null) run("DELETE FROM kv WHERE k=?", k) else run(/* (Android 8 to 10 have an SQLite from before «ON CONFLICT … DO UPDATE») */ "INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)", k, v) }
 }
 
 /** His server's token and his keys: kept by the phone under its own lock, never in the database or a backup. */

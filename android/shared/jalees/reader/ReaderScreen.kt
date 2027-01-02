@@ -59,7 +59,7 @@ fun Reader.position() = Place.of(chapters, index)?.pill?.tr ?: ""
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(Modifier.fillMaxSize()) { if (left) side(); Box(Modifier.weight(1f)) { CompositionLocalProvider(LocalLayoutDirection provides app) { PageOf(r, wide) } }; if (!left) side() } } }
 @Composable private fun PageOf(r: Reader, wide: Boolean) { val t = r.s.theme; val ins = LocalInsets.current; val app = LocalLayoutDirection.current; val at by animateFloatAsState(if (r.chrome) 1f else 0f); val seen by animateFloatAsState(if (r.seen) 1f else 0f); var pull by remember { mutableFloatStateOf(0f) }; val far = with(LocalDensity.current) { 130.dp.toPx() }
     LaunchedEffect(r.s.themes, r.s.id, r.s.prefs, r.s.fonts) { r.changed() }; LaunchedEffect(Library.state.books) { delay(200); r.follow(); r.names() }
-    LaunchedEffect(ins) { r.page.call("(function(a,b){var s=document.documentElement.style;s.setProperty('--sat',a+'px');s.setProperty('--sab',b+'px')})(a,b)", "a" to ins.top.value, "b" to ins.bottom.value) }
+    LaunchedEffect(ins) { r.edges(ins.top.value, ins.bottom.value) }
     val terms = remember(r) { intArrayOf(jalees.gemini.Translation.turn) }; LaunchedEffect(jalees.gemini.Translation.turn) { if (jalees.gemini.Translation.turn != terms[0]) { terms[0] = jalees.gemini.Translation.turn; delay(700); r.retold() } }; val rules = remember(r) { intArrayOf(Replacer.turn) }; LaunchedEffect(Replacer.turn) { if (Replacer.turn != rules[0]) { rules[0] = Replacer.turn; delay(700); r.again() } }
     LaunchedEffect(r) { if (r.locked) host.upright(true); while (true) { r.clock.tick(); host.awake(r.clock.awake(r.auto == true)); delay(5000) } }
     DisposableEffect(r) { onDispose { host.awake(false) } }

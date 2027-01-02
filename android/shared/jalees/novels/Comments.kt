@@ -92,7 +92,7 @@ object Comments {
 
     fun saved(chapter: Int): Got? { val r = Db.one("SELECT json, total FROM comments WHERE chapter=?", chapter) ?: return null; val x = Json.parseOrNull(r.str("json")); @Suppress("UNCHECKED_CAST") val l = ((x as? List<*>) ?: (x as? JObj)?.arr("items"))?.mapNotNull { it as? JObj } ?: return null; val n = Db.one("SELECT novel FROM chapters WHERE id=?", chapter)?.int("novel") ?: 0; val kings = Db.one("SELECT source FROM novels WHERE id=?", n)?.str("source") == KINGS
         fun fresh(c: JObj): JObj { var o = c; if (kings && Commenters.isRetired(c.str("who"))) o = o.with("who" to Commenters.current(c.str("who"), listOf(KINGS, "$KINGS/$n"))); if (c.str("created").isNotEmpty()) o = o.with("when" to since(c.str("created"))); return if (c["replies"] is List<*>) o.with("replies" to c.objs("replies").map(::fresh)) else o }; return Got(l.map(::fresh), maxOf(r.int("total"), l.size)) }
-    fun save(chapter: Int, l: List<JObj>, total: Int) { Db.run("INSERT INTO comments(chapter,json,total,at) VALUES(?,?,?,?) ON CONFLICT(chapter) DO UPDATE SET json=excluded.json, total=excluded.total, at=excluded.at", chapter, Json.write(l), total, secs()) }
+    fun save(chapter: Int, l: List<JObj>, total: Int) { Db.run("INSERT OR REPLACE INTO comments(chapter,json,total,at) VALUES(?,?,?,?)", chapter, Json.write(l), total, secs()) }
     /** two lists as one: each comment once (the first list's copy), newest first */
     fun merge(a: List<JObj>, b: List<JObj>) = (a + b).distinctBy { it.str("id").ifEmpty { uid() } }.sortedByDescending { it.str("created") }
     /** what came with a chapter from the server, kept with what the phone has */

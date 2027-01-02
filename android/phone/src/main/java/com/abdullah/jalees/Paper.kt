@@ -63,6 +63,8 @@ class PhonePage(private val c: Context, private val said: (JObj) -> Unit) : Page
         override fun startActionModeForChild(v: View?, cb: ActionMode.Callback?, type: Int): ActionMode? = super.startActionModeForChild(v, Empty(cb), type)
     }.apply {
         settings.javaScriptEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; settings.textZoom = 100; settings.setSupportZoom(false); setBackgroundColor(Color.TRANSPARENT); isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+        // (it fills its place: «as tall as what is in it», Compose's own, made the page believe the phone lay on its side, in two columns)
+        layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
         addJavascriptInterface(Talk(), "Jalees")
         webChromeClient = object : WebChromeClient() { override fun onConsoleMessage(m: ConsoleMessage): Boolean { Log.w("jalees", "page: ${m.message()} (${m.lineNumber()})"); return true } }
         webViewClient = object : WebViewClient() {

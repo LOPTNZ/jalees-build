@@ -64,6 +64,9 @@ interface Page {
     var known by mutableStateOf(false); private set
     private var token = 0; private val onPage = HashSet<Int>(); private var jumped = 0.0; private var turning = false
 
+    /** what of the screen the clock and the phone's own buttons take, told to the page (before it is ready there is nobody to tell) */
+    fun edges(top: Float = above, bottom: Float = below) { above = top; below = bottom; if (ready) page.call("(function(a,b){var d=document.documentElement;d.style.setProperty('--sat',a+'px');d.style.setProperty('--sab',b+'px');d.classList.toggle('keys',b>=40)})(a,b)", "a" to top, "b" to bottom) }
+    private var above = 0f; private var below = 0f
     private fun theme() { if (!ready) return; page.moves(if (!paged) "scroll" else if (s.prefs.anim == "slide") "slide" else "still")
         page.call("JR.setPrefs(p)", "p" to s.theme.css + s.prefs.css + mapOf("mode" to mode) + if (Comments.supported(novel.source)) emptyMap() else mapOf("comments" to false))
         page.call("(function(c){var s=document.getElementById('uf');if(!s){s=document.createElement('style');s.id='uf';document.head.appendChild(s)}s.textContent=c})(c)", "c" to s.fontCss); names() }
@@ -102,7 +105,7 @@ interface Page {
 
     private fun rect(o: JObj?) = Rect(o?.num("x")?.toFloat() ?: 0f, o?.num("y")?.toFloat() ?: 0f, ((o?.num("x") ?: 0.0) + (o?.num("w") ?: 0.0)).toFloat(), ((o?.num("y") ?: 0.0) + (o?.num("h") ?: 0.0)).toFloat())
     fun said(o: JObj) { when (o.str("t")) {
-        "ready" -> { ready = true; if (Lang.english) page.call("JR.lang(d)", "d" to listOf("ملاحظة", "عدد الكلمات {}", "التعليقات", "الفصل التالي", "وصلت لآخر فصل منشور", "نظّفنا {} من إضافات الموقع", "حاول مرة ثانية", "قارئ", "تعليقات أقدم ({})", "افتحها في الموقع بأسماء أصحابها", "أجيب التعليقات", "ما فيه تعليقات على هالفصل.", "حرّك دليل السطر", "أجيب الأقدم", "ردًا على {}").associateWith { it.tr } + mapOf("__en" to true)); theme(); open(index, start, come = start == null); start = null }
+        "ready" -> { ready = true; edges(); if (Lang.english) page.call("JR.lang(d)", "d" to listOf("ملاحظة", "عدد الكلمات {}", "التعليقات", "الفصل التالي", "وصلت لآخر فصل منشور", "نظّفنا {} من إضافات الموقع", "حاول مرة ثانية", "قارئ", "تعليقات أقدم ({})", "افتحها في الموقع بأسماء أصحابها", "أجيب التعليقات", "ما فيه تعليقات على هالفصل.", "حرّك دليل السطر", "أجيب الأقدم", "ردًا على {}").associateWith { it.tr } + mapOf("__en" to true)); theme(); open(index, start, come = start == null); start = null }
         // (the phone took the page's memory back while it was away: made again where he was)
         "lost" -> { ready = false; val c = last; Readers.open(novel.id, book, index, null, c.int("p")) }
         "loaded" -> { seen = true; names(); if (guide) guideOn() }

@@ -7,7 +7,7 @@
   window.webkit = { messageHandlers: { reader: { postMessage: post } } };
   /* (Chrome keeps the page on its words by itself when something joins above; reader.js does it too: twice is a jump) */
   var st = document.createElement('style');
-  st.textContent = 'html{overflow-anchor:none;scrollbar-width:none}::-webkit-scrollbar{display:none}html.paged{overflow:hidden}html.paged,html.paged body{touch-action:none}mark,p{-webkit-touch-callout:none}';
+  st.textContent = 'html{overflow-anchor:none;scrollbar-width:none}::-webkit-scrollbar{display:none}html.paged{overflow:hidden}html.paged,html.paged body{touch-action:none}html.keys:not(.paged) body::after{content:"";position:fixed;z-index:5;left:0;right:0;bottom:0;height:calc(var(--sab,0px) + 8px);background:linear-gradient(transparent,var(--bg) 24%);pointer-events:none}mark,p{-webkit-touch-callout:none}';
   document.head.appendChild(st);
   window.JaleesMoves = function (h) { how = h; };
 

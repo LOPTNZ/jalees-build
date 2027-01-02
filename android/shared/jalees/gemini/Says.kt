@@ -23,7 +23,7 @@ object Says {
     fun within(l: List<Say>, text: String) = l.filter { it.name in text }
     /** of names not known yet: his own words and what is known are never replaced */
     fun learn(n: Int, l: List<Say>) { val ok = l.filter(::good); if (n != 0 && ok.isNotEmpty()) Db.together { for (s in ok) Db.run("INSERT OR IGNORE INTO says(novel,name,say,mine) VALUES(?,?,?,0)", n, s.name, s.say) } }
-    fun set(n: Int, s: Say) { Db.run("INSERT INTO says(novel,name,say,mine) VALUES(?,?,?,1) ON CONFLICT(novel,name) DO UPDATE SET say=excluded.say, mine=1", n, s.name, s.say) }
+    fun set(n: Int, s: Say) { Db.run("INSERT OR REPLACE INTO says(novel,name,say,mine) VALUES(?,?,?,1)", n, s.name, s.say) }
     fun remove(n: Int, name: String) { Db.run("DELETE FROM says WHERE novel=? AND name=?", n, name) }
     fun plain(s: String) = s.filter { !(it in '\u064B'..'\u065F' || it == '\u0670' || it == '\u0640') }.trim()
     /** a name of two letters or more, said with its own letters */
