@@ -128,7 +128,7 @@ def p_notebook():
     tap('اقتباسات', after=2); shot('quotes'); back()
     go('wird://open?tab=settings'); tap('القراءة والدفتر'); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); shot('switch'); down('شكل الدفتر'); tap('شكل الدفتر', after=2); shot('look'); tap('تم')
     go('wird://open?tab=notebook'); shot('cover'); tap('شخصيات', after=0.2); (shot('opening') if os.environ.get('API', '34') == '28' else None); time.sleep(5); shot('open')
-    swipe(.12, .6, .92, .6, 350, 6); shot('next-page'); see('دفاتر كتبك', 4); swipe(.92, .6, .12, .6, 350, 6); shot('page-back'); see('كلاين موريتي', 4); back(); time.sleep(1); shot('shut')
+    swipe(.12, .6, .92, .6, 350, 6); shot('next-page'); see('دفاتر كتبك', 4); (swipe(.44, .6, .04, .6, 350, 6) if W > H else swipe(.92, .6, .12, .6, 350, 6)); shot('page-back'); see('كلاين موريتي', 4); back(); time.sleep(1); shot('shut')
     go('wird://open?tab=settings'); (look('الدفتر الحقيقي') or tap('القراءة والدفتر')); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); go('wird://open?tab=notebook'); shot('lists-again'); see('من دفترك اليوم')
     if look('شكل الدفتر'): fail('something of the real notebook is left')
     f = sh('shell', f'dumpsys gfxinfo {P}'); print('\n'.join(l for l in f.splitlines() if re.search('Total frames|Janky frames:|th percentile', l)))
@@ -192,7 +192,7 @@ def p_system():
     go('wird://open?tab=settings'); tap('الخصوصية والبيانات'); down('تصدير نسخة احتياطية'); tap('تصدير نسخة احتياطية', after=4); shot('save-to')
     (tap('SAVE', 6, must=False, after=4) or tap('Save', 6, after=4)); shot('saved'); f = s('ls -la /sdcard/Download /sdcard/Documents'); print(f)
     down('استعادة نسخة'); tap('استعادة نسخة', after=3); shot('pick-copy'); x = [r for r in rows() if '.json' in r or 'jalees' in r.lower() or 'جليس' in r]; print('copies:', x)
-    if x: tap(x[0], after=4); shot('restore-asks'); print('restore:', rows()[:40])
+    if x: print('files:', [(a['all'], a['b'], a.get('clickable')) for a in nodes() if a['all']][-8:]); tap('jalees-backup', after=5, last=True); shot('restore-asks'); print('restore:', rows()[:40]); see('النسخة فيها', 8) and tap('استعادة', exact=True, after=6); shot('restored'); print('restored:', rows()[:12])
     else: fail('the copy is not in the phone\'s files')
     back(3); start()
     # the lock: the phone's code opens it
@@ -204,6 +204,38 @@ def p_system():
     if a: tap('قفل جليس بالبصمة', after=3); shot('lock-asks'); typed('1234'); s('input keyevent ENTER'); time.sleep(2); shot('lock-on'); s('input keyevent HOME'); time.sleep(3); start(); shot('locked'); typed('1234'); s('input keyevent ENTER'); time.sleep(2.5); shot('unlocked')
     else: fail('no lock in the settings')
     s('locksettings clear --old 1234')
+
+def pdf(path):
+    """a PDF of our own: six pages with a number on each"""
+    o = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Count 6 /Kids [' + ' '.join(f'{3 + 2 * i} 0 R' for i in range(6)) + '] >>']
+    for i in range(6): t = f'BT /F1 60 Tf 120 480 Td (Page {i + 1}) Tj ET'; o += [f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Contents {4 + 2 * i} 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>', f'<< /Length {len(t)} >>\nstream\n{t}\nendstream']
+    b = b'%PDF-1.4\n'; at = []
+    for i, x in enumerate(o): at.append(len(b)); b += f'{i + 1} 0 obj\n{x}\nendobj\n'.encode()
+    z = len(b); b += f'xref\n0 {len(o) + 1}\n0000000000 65535 f \n'.encode() + b''.join(f'{n:010d} 00000 n \n'.encode() for n in at) + f'trailer << /Size {len(o) + 1} /Root 1 0 R >>\nstartxref\n{z}\n%%EOF'.encode(); open(path, 'wb').write(b)
+
+def p_pdf():
+    pdf('/tmp/pages.pdf'); sh('push', '/tmp/pages.pdf', '/sdcard/Download/pages.pdf'); go('wird://open?tab=library'); tap('إضافة كتاب'); down('كتاب PDF من ملفاتك'); tap('كتاب PDF من ملفاتك', after=3)
+    if not wait('pages', 8): tap('Show roots', must=False); tap('Downloads', must=False, after=2)
+    tap('pages', after=4); shot('pdf-in'); (tap('حفظ', 3, must=False, after=3)); shot('pdf-kept'); print('pdf:', rows()[:30])
+    tap('ابدأ القراءة', 5, must=False, after=5) or tap('تابع القراءة', 5, after=5); shot('pdf-page'); swipe(.5, .8, .5, .2, 300, 1.5); swipe(.5, .8, .5, .2, 300, 1.5); shot('pdf-on'); press(W // 2, H // 2); time.sleep(1); shot('pdf-buttons'); back(); time.sleep(1); shot('pdf-left')
+    stop(); start(); go('wird://continue'); time.sleep(4); shot('pdf-again')
+
+def p_english():
+    go('wird://open?tab=settings'); tap('المظهر واللغة'); down('لغة جليس'); tap('لغة جليس', after=1.5); shot('languages'); tap('English', after=3); shot('turned'); back()
+    for t, w in (('library', 'Library'), ('notebook', 'My notebook'), ('progress', 'Community'), ('settings', 'Settings'), ('browse', 'Browse'), ('updates', 'Updates'), ('downloads', 'Downloads'), ('history', 'History')): go('wird://open?tab=' + t); see(w); shot('en-' + t)
+    for t in ('library', 'notebook', 'progress', 'settings', 'updates', 'downloads'):
+        go('wird://open?tab=' + t); l = [r for r in rows() if re.search('[\u0621-\u064a]', r)]; print('arabic left in', t, l[:12])
+    stop(); start(); see('Library'); shot('en-after-closed'); swipe(.5, .56, .5, .2, 220, 2); shot('en-book')
+
+def p_aloud():
+    """read aloud by the phone's own voice, going on in the background, with its notice"""
+    book(); tap('ابدأ القراءة', after=6); see('الفقرة', 15); press(W // 2, int(H * .74)); time.sleep(1.5); tap('القائمة'); tap('القراءة الصوتية', after=4); shot('aloud'); print('aloud:', rows()[:14]); time.sleep(4); shot('aloud-on')
+    s('input keyevent HOME'); time.sleep(3); s('cmd statusbar expand-notifications'); time.sleep(2); shot('aloud-notice'); s('cmd statusbar collapse'); print(s(f'dumpsys activity services {P} | grep -E "ServiceRecord|isForeground" | head')); start(); shot('aloud-back'); tap('إيقاف القراءة الصوتية', 6, must=False, after=2); shot('aloud-off')
+
+def p_download():
+    """a novel of a real site, a few chapters of it kept, read with no connection, and kept as a file"""
+    go('wird://open?tab=browse'); tap('نادي الروايات', after=12); press(W // 4, int(H * .28)); wait('أضف لمكتبتك', 40); tap('أضف لمكتبتك', after=4); tap('ابدأ القراءة', after=14); shot('chapter'); back(); time.sleep(1)
+    go('wird://open?tab=downloads'); shot('kept'); print('kept:', rows()[:24]); s('cmd connectivity airplane-mode enable'); time.sleep(3); go('wird://continue'); time.sleep(5); shot('no-connection'); print('offline:', rows()[:4]); swipe(.15, .5, .85, .5, 200, 3); shot('next-without-a-net'); print('next:', rows()[:4]); s('cmd connectivity airplane-mode disable'); time.sleep(4); back()
 
 def p_monkeynb():
     go('wird://open?tab=settings'); tap('القراءة والدفتر'); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); go('wird://open?tab=notebook'); time.sleep(1); p_monkey()
