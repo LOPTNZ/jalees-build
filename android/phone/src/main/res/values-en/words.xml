@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_book">Your book and today’s goal</string><string name="widget_book_about">Your current book and daily goal</string>
+    <string name="widget_novels">New in your novels</string><string name="widget_novels_about">Novels with new chapters you haven’t read yet</string>
+    <string name="widget_quote">Quote from your notebook</string><string name="widget_quote_about">A quote from your saved ones, changes daily</string>
+    <string name="carry_on">Continue reading</string>
+</resources>

@@ -1,0 +1,55 @@
+# Jalees for Android: built, then tried on emulators, each part on one of its own.
+# Started by a push to the branch droid (tools/push_droid.sh); which parts is written in the file droid-parts.
+name: Droid
+on: { push: { branches: [droid] } }
+permissions: { contents: read }
+concurrency: { group: droid, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs: { parts: '${{ steps.parts.outputs.parts }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: parts
+        run: echo "parts=$(cat droid-parts)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3', cache-read-only: false }
+      - name: Build
+        run: |
+          set -o pipefail
+          export JALEES_BUILD=${{ github.run_number }} JALEES_VERSION=$(sed -n 's/.*MARKETING_VERSION: *"\([0-9.]*\)".*/\1/p' project.yml | head -1)
+          gradle -p android/phone --console=plain assembleDemoRelease 2>&1 | tee gradle.log | grep -E "^e: |error:|BUILD|What went wrong" || true
+          grep -q "BUILD SUCCESSFUL" gradle.log || { grep -A6 "What went wrong" gradle.log; exit 1; }
+          cp android/phone/build/outputs/apk/demo/release/*.apk app.apk; cp android/phone/build/outputs/mapping/demoRelease/mapping.txt . || true; ls -la *.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app, retention-days: 3, path: "app.apk\nmapping.txt\ngradle.log" }
+  try:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { part: '${{ fromJSON(needs.build.outputs.parts) }}' } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: app }
+      - name: KVM, and room for the emulator
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL; echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ endsWith(matrix.part, '@28') && 28 || endsWith(matrix.part, '@35') && 35 || 34 }}
+          target: default
+          arch: x86_64
+          profile: ${{ startsWith(matrix.part, 'tablet') && 'pixel_c' || 'pixel_7' }}
+          ram-size: 4096M
+          cores: 4
+          disk-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated
+          script: bash tools/droid/part.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'try-${{ matrix.part }}', retention-days: 7, path: out-droid/ }

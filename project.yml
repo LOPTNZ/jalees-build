@@ -1,0 +1,208 @@
+name: Wird
+options:
+  bundleIdPrefix: com.abdullah.wird
+  deploymentTarget:
+    iOS: "16.1"
+  developmentLanguage: ar
+settings:
+  base:
+    MARKETING_VERSION: "2.8.0"
+    CURRENT_PROJECT_VERSION: "34"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+    GENERATE_INFOPLIST_FILE: "NO"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+targets:
+  Wird:
+    type: application
+    platform: iOS
+    sources:
+      - path: Wird
+        excludes:
+          - "www/**"
+          - "Sounds/**"
+      - path: Wird/www
+        type: folder
+        buildPhase: resources
+      - path: Wird/Sounds
+        buildPhase: resources
+      - path: Shared
+    info:
+      path: Wird/Info.plist
+      properties:
+        CFBundleDisplayName: Jalees
+        CFBundleName: Jalees
+        # what Siri may hear the app called
+        INAlternativeAppNames:
+          - INAlternativeAppName: جليس
+          - INAlternativeAppName: جَليس
+        WirdEdition: demo
+        CFBundleDevelopmentRegion: ar
+        # both languages of Jalees, so the system's own pieces (paste, copy, pickers, a field's empty words) speak the one
+        # chosen in Jalees: with Arabic alone they stayed Arabic, and a field's words stood on the right, in an English one
+        CFBundleLocalizations: [ar, en]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBG
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # 2.5: resizable on the iPad (Split View, Slide Over, Stage Manager): a wide window gets the iPad's own layout,
+        # a narrow one the phone's (design-2.5.md 5.5). One window for now: Router/BookLayer/NovelBridge are app-wide.
+        UIRequiresFullScreen: false
+        UIViewControllerBasedStatusBarAppearance: true
+        # your own server answers over plain http inside Tailscale (100.x addresses), and some novel sites are http.
+        # Only NSAllowsArbitraryLoads: with NSAllowsLocalNetworking beside it iOS ignores it, and a Tailscale address
+        # is not "local", so the server was refused (-1022) while Safari opened it
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UIBackgroundModes:
+          - audio
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.abdullah.wird.reader.check
+        NSSupportsLiveActivities: true
+        NSCameraUsageDescription: "لتصوير أغلفة الكتب، ومسح الباركود، وقراءة النص من الصفحات"
+        NSPhotoLibraryUsageDescription: "لاختيار صور الأغلفة والشخصيات"
+        NSPhotoLibraryAddUsageDescription: "لحفظ بطاقات الكتب والاقتباسات في صورك"
+        NSFaceIDUsageDescription: "لقفل جليس وفتحه بوجهك"
+        NSLocalNetworkUsageDescription: "للوصول إلى سيرفرك على شبكتك أو على Tailscale"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.abdullah.wird.reader
+            CFBundleURLSchemes:
+              - wird
+        ITSAppUsesNonExemptEncryption: false
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: EPUB
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - org.idpf.epub-container
+    entitlements:
+      path: Wird/Wird.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.abdullah.wird.reader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abdullah.wird.reader
+        PRODUCT_NAME: Wird
+        OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "Translation"]
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    dependencies:
+      - target: WirdWidget
+      - target: WirdShare
+  WirdShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WirdShare
+      - path: Shared
+    info:
+      path: WirdShare/Info.plist
+      properties:
+        CFBundleDisplayName: جليس
+        CFBundleName: WirdShare
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+    entitlements:
+      path: WirdShare/WirdShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.abdullah.wird.reader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abdullah.wird.reader.share
+        PRODUCT_NAME: WirdShare
+        SKIP_INSTALL: "YES"
+  WirdWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WirdWidget
+      - path: Shared
+    info:
+      path: WirdWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Jalees Widget
+        CFBundleName: WirdWidget
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WirdWidget/WirdWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.abdullah.wird.reader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abdullah.wird.reader.widget
+        PRODUCT_NAME: WirdWidget
+        SKIP_INSTALL: "YES"
+  WirdUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: WirdUITests
+    dependencies:
+      - target: Wird
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abdullah.wird.reader.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: Wird
+  # the logic checked without a screen (replacement rules, search orders, the server's address); runs inside the app
+  WirdTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WirdTests
+    dependencies:
+      - target: Wird
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abdullah.wird.reader.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Wird.app/Wird"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Wird:
+    build:
+      targets:
+        Wird: all
+    test:
+      targets:
+        - WirdTests
+        - WirdUITests
+    archive:
+      config: Release

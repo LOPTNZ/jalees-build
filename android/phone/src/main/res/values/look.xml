@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_bg">#1D564C</color>
+    <!-- the app's own dark ground from the first frame, under the system's bars -->
+    <style name="Theme.Jalees" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0e1614</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

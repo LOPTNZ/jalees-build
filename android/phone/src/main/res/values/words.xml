@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- what Android itself shows (its list of widgets, quick settings, the icon's menu): in the phone's language -->
+<resources>
+    <string name="widget_book">كتابك وهدف اليوم</string><string name="widget_book_about">كتابك الحالي وهدفك اليومي</string>
+    <string name="widget_novels">الجديد في رواياتك</string><string name="widget_novels_about">الروايات اللي نزلت لها فصول ولسا ما قريتها</string>
+    <string name="widget_quote">اقتباس من دفترك</string><string name="widget_quote_about">اقتباس من اللي حفظته، يتغير كل يوم</string>
+    <string name="carry_on">كمّل قراءتي</string>
+</resources>
