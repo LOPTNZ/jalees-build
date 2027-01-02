@@ -164,7 +164,7 @@ def p_paged():
     """the book turned like pages, each way it can"""
     book(); tap('ابدأ القراءة', after=6); see('الفقرة', 15)
     press(W // 2, int(H * .74)); time.sleep(1.5); tap('القائمة'); tap('السمات والإعدادات', after=2); tap('إعدادات القراءة', after=2); shot('reading-settings')
-    tap('الكتب (EPUB)', after=1.5); shot('ways'); tap('تقليب', exact=True, after=2, must=False) or tap('تقليب', after=2); tap('تم', after=2, must=False); back(); (tap('إغلاق القائمة', 2, must=False) or press(W // 4, int(H * .3))); time.sleep(1.5); shot('paged'); first = [r for r in rows() if 'الفقرة رقم' in r][:1]
+    tap('الكتب (EPUB)', after=1.5); shot('ways'); print('menu:', [(a['all'], a['b']) for a in nodes() if a['all']][:12]); tap('تقليب', exact=True, after=2); shot('picked'); print('after:', rows()[:12]); back(); time.sleep(1); shot('menu-gone'); tap('تم', after=2); shot('settings-gone'); print('left:', rows()[:12]); (press(W // 4, int(H * .3)) if look('المحتويات') else None); time.sleep(1.5); shot('paged'); first = [r for r in rows() if 'الفقرة رقم' in r][:1]
     swipe(.15, .5, .85, .5, 200, 1.5); shot('page-2'); swipe(.15, .5, .85, .5, 200, 1.5); shot('page-3'); swipe(.85, .5, .15, .5, 200, 1.5); shot('page-2-again'); press(int(W * .06), int(H * .5)); time.sleep(1.5); shot('edge-pressed')
     stop(); start(); go('wird://continue'); time.sleep(4); shot('carried-on'); print('first', first)
 
@@ -212,7 +212,7 @@ def p_monkey():
     seed = part.split('-')[-1]; out = s(f'monkey -p {P} -s {seed} --throttle 90 --pct-syskeys 0 --pct-anyevent 0 --pct-appswitch 3 --pct-rotation 1 --pct-pinchzoom 3 --pct-touch 61 --pct-motion 25 --pct-nav 3 --pct-majornav 4 --pct-trackball 0 --pct-flip 0 --ignore-security-exceptions -v 9000', 1500)
     open(f'{O}/monkey.txt', 'w').write(out); print(out[-900:])
     if 'Events injected: 9000' not in out: fail('the random hand did not finish')
-    shot('after'); stop(); start(); go('wird://open?tab=library'); see('المكتبة'); shot('opens-again')
+    shot('after'); s('cmd statusbar collapse; cmd connectivity airplane-mode disable'); stop(); start(); go('wird://open?tab=library'); see('المكتبة'); shot('opens-again')
 
 def main():
     global W, H
