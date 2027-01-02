@@ -52,7 +52,7 @@ enum DebugRoute {
                 return
             }
             // (the real notebook only where a route asks for it)
-            if !route.hasPrefix("nb-"), RealBook.style != "list" { RealBook.set("style", "list") }
+            if !route.hasPrefix("nb-"), RealBook.on { RealBook.turn(false) }
             // every check starts with the iPad's sidebar out (pad-nosidebar folds it), and the default way of reading
             UserDefaults.standard.set(route != "pad-nosidebar", forKey: "pad.sidebar")
             if !route.contains("paged") && !route.contains("curl") { ReaderSettings.shared.prefs.mode = route.contains("swipe") ? "continuous" : "chapter" }

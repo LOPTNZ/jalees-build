@@ -114,7 +114,7 @@ enum SettingsIndex {
         SettingsEntry(id: "sessCover", title: "غلاف الكتاب خلفية للجلسة", topic: .reading, section: "الجلسة", words: "خلفيه جلسه غلاف session cover"),
         SettingsEntry(id: "wake", title: "إبقاء الشاشة مضاءة أثناء الجلسة", topic: .reading, section: "الجلسة", words: "شاشه مضاءه قفل نوم screen awake"),
         SettingsEntry(id: "remind", title: "ذكّرني بالقراءة", topic: .reading, section: "التذكير اليومي", words: "تذكير اشعار تنبيه وقت يومي reminder notification"),
-        SettingsEntry(id: "nb", title: "شكل الدفتر", topic: .reading, section: "الدفتر", words: "دفتر حقيقي غلاف ورق فهرس فواصل تقليب صفحات لون notebook cover paper"),
+        SettingsEntry(id: "nb", title: "الدفتر الحقيقي", topic: .reading, section: "الدفتر", words: "شكل الدفتر غلاف ورق فهرس فواصل تقليب صفحات لون notebook cover paper"),
         SettingsEntry(id: "spoilers", title: "إخفاء الحرق", topic: .reading, section: "الدفتر", words: "حرق مراجعه اقتباس spoiler"),
         SettingsEntry(id: "review", title: "طريقة مراجعة الكلمات", topic: .reading, section: "الدفتر", words: "مراجعه كلمات تكرار متباعد words review srs"),
         SettingsEntry(id: "marks", title: "أسماء ألوان التظليل", topic: .reading, section: "الدفتر", words: "تظليل الوان اسماء معلومه مضحك highlight colors names"),
@@ -429,9 +429,13 @@ struct SettingsReadingPage: View {
             }
 
             JFormSection(title: "الدفتر") {
-                // (2.8) lists, or a real notebook with its cover, paper and pages that turn
-                JButtonRow(title: "شكل الدفتر", value: NotebookLookSheet.name, chevron: true) { nbLook = true }
+                // (2.8) a real notebook with its cover, paper and pages that turn: off till he asks for it, and off again
+                // gives back the notebook as it was
+                JToggleRow(title: "الدفتر الحقيقي", sub: "دفتري يصير دفتر له غلاف، وصفحاته تتقلب. إذا طفيته يرجع دفترك مثل ما كان", on: Binding(get: { RealBook.on }, set: { OpenNotebook.shared.clear(); RealBook.turn($0) }))
                     .settingsAnchor("nb")
+                if RealBook.on {
+                    JButtonRow(title: "شكل الدفتر", value: NotebookLookSheet.name, chevron: true) { nbLook = true }.accessibilityIdentifier("nb-shape")
+                }
                 JToggleRow(title: "إخفاء الحرق", sub: "موت الشخصية، والاقتباسات والأفكار والمراجعات اللي علّمتها «فيها حرق»، تظهر مغطّاة حتى تضغط عليها", on: SettingsBind.flag("spoilers", true))
                     .settingsAnchor("spoilers")
                 JChoiceRow(title: "طريقة مراجعة الكلمات",

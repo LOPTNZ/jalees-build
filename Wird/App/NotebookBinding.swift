@@ -12,6 +12,13 @@ enum RealBook {
     static func set(_ k: String, _ v: Bool) { Library.shared.change { st in var o = st.settings.raw.obj("nb"); o.set(k, v); st.settings.raw["nb"] = .object(o) } }
     /// list (as it was), cover (what it holds is on its cover), index (on its first page), tabs (dividers on its edge)
     static var style: String { raw.str("style", "list") }
+    /// (2027-01-02, his word) the real notebook is asked for in the settings; till then the notebook is as it always was.
+    static var on: Bool { style != "list" }
+    /// Turned off, it keeps the shape and the make he gave it for the next time.
+    static func turn(_ want: Bool) {
+        guard want != on else { return }
+        if want { set("style", raw.str("last", "cover")) } else { set("last", style); set("style", "list") }
+    }
     static var cover: String { raw.str("cover", "app") }
     /// star (a lattice of eight-pointed stars), frame, plain
     static var ornament: String { raw.str("ornament", "star") }

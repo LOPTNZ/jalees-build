@@ -12,7 +12,7 @@ struct NotebookLookSheet: View {
     var body: some View {
         JSheet(title: "شكل الدفتر", action: ("تم", { dismiss() })) {
             HStack(spacing: 10) { ForEach(Self.styles, id: \.0) { k, n in option(k, n) } }
-            if RealBook.style == "list" {
+            if !RealBook.on {
                 Text("الدفتر الحقيقي: دفتر قدامك، تختار منه شي فينفتح وتتقلب صفحاته لين توصل له.").font(JFont.body(13.5)).foregroundStyle(Color(L.ink2)).lineSpacing(3)
             } else {
                 JLabel(text: "الغلاف")
@@ -55,7 +55,7 @@ struct NotebookLookSheet: View {
         return Button {
             guard !on else { return }
             OpenNotebook.shared.clear()
-            RealBook.set("style", k)
+            if k == "list" { RealBook.turn(false) } else { RealBook.set("style", k) }
             Haptics.play("sel")
         } label: {
             VStack(spacing: 7) {

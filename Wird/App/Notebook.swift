@@ -46,7 +46,7 @@ struct NotebookView: View {
     }
 
     /// the tab, in the shape he chose for it (2.8): lists, or a real notebook
-    private var real: Bool { RealBook.style != "list" }
+    private var real: Bool { RealBook.on }
 
     private var tabBody: some View {
         Group {
@@ -83,6 +83,8 @@ struct NotebookView: View {
         .modifier(PickGuard(ask: $askDeleteMany, count: pickedEntries.count, delete: deletePicked))
         // another filter, book, order or search: what was picked and is no longer shown is let go
         .onChange(of: filters) { _ in if picked != nil { picked = [] } }
+        // turned into a real notebook, or back, in the settings: it starts at its beginning
+        .onChange(of: real) { _ in tab = "home"; picked = nil; query = ""; searching = false }
     }
 
     private var filters: String { "\(bookFilter)|\(query)|\(favOnly)|\(markColor)|\(tagFilter)|\(infoType)|\(sort)" }
@@ -234,9 +236,6 @@ struct NotebookView: View {
             }
             HeaderSessionChip()
             Spacer()
-            if tab == "home" {
-                JCircle(look: L, symbol: "paintbrush", label: "شكل الدفتر") { opened.looking = true }.accessibilityIdentifier("nb-look")
-            }
             if tab == "home" && !store.ix.all.isEmpty {
                 JCircle(look: L, symbol: "magnifyingglass", on: searching || !query.isEmpty, label: "ابحث في دفترك") {
                     withAnimation(.easeOut(duration: 0.2)) { searching.toggle() }

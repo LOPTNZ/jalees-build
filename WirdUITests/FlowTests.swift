@@ -1170,16 +1170,33 @@ final class FlowTests: XCTestCase {
         }
     }
 
-    /// 2.8, the real notebook: its look chosen in the tab, opened from its cover, its page turned by hand, and shut.
+    /// 2.8, the real notebook: asked for in the settings (till then nothing of it is in the notebook), opened from its
+    /// cover, its page turned by hand, and shut; then turned off, and the notebook is as it was.
     func test22bRealNotebook() {
+        func realSwitch() -> XCUIElement { app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "الدفتر الحقيقي")).firstMatch }
+        func flip(_ what: String) {
+            let s = realSwitch()
+            XCTAssertTrue(s.waitForExistence(timeout: 6), "the switch of the real notebook: " + what)
+            for _ in 0..<4 where !s.isHittable { app.swipeUp() }
+            s.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+            sleep(1)
+        }
         tab("دفتري")
         sleep(1)
-        guard tap(app.buttons["nb-look"], "the notebook's look") else { return }
+        XCTAssertTrue(app.buttons["nb-kind-quote"].waitForExistence(timeout: 6), "the notebook as it always was")
+        XCTAssertFalse(app.buttons["nb-look"].exists, "nothing of the real notebook before he asks for it")
+        tab("الإعدادات")
+        guard tap(buttonStarting("القراءة والدفتر"), "reading page") else { return }
+        sleep(1)
+        flip("on")
+        shot("ui109-nb-switch")
+        guard tap(app.buttons["nb-shape"], "the notebook's look") else { return }
         sleep(1)
         shot("ui110-nb-look")
         guard tap(app.buttons["nb-style-cover"], "on its cover") else { return }
         sleep(1)
         tap(button("تم"), "done with the look")
+        tab("دفتري")
         sleep(2)
         shot("ui111-nb-cover")
         guard tap(app.buttons["nb-cover-char"], "the characters, on its cover") else { return }
@@ -1258,17 +1275,17 @@ final class FlowTests: XCTestCase {
             sleep(1)
             tap(button("تم"), "done")
             XCTAssertTrue(app.buttons["nb-kind-quote"].waitForExistence(timeout: 4), "the lists are back")
+            XCTAssertFalse(app.buttons["nb-look"].exists, "and nothing of the real notebook")
             return
         }
-        // and the lists again, as the other walks know them
-        tap(app.buttons["nb-tab-today"], "the day's page")
-        sleep(3)
-        guard tap(app.buttons["nb-look"], "the look once more") else { return }
-        sleep(1)
-        tap(app.buttons["nb-style-list"], "lists")
-        sleep(1)
-        tap(button("تم"), "done")
-        XCTAssertTrue(app.buttons["nb-kind-quote"].waitForExistence(timeout: 4), "the lists are back")
+        // and the lists again, as the other walks know them: one switch in the settings
+        tab("الإعدادات")
+        if !realSwitch().waitForExistence(timeout: 3) { tap(buttonStarting("القراءة والدفتر"), "reading page again"); sleep(1) }
+        flip("off")
+        tab("دفتري")
+        XCTAssertTrue(app.buttons["nb-kind-quote"].waitForExistence(timeout: 6), "the lists are back")
+        XCTAssertFalse(app.buttons["nb-look"].exists, "and nothing of the real notebook")
+        shot("ui119-nb-off")
     }
 
     /// The owner: going back from «قواعد الاستبدال» throws him out of the app, every time. Every way back from the
