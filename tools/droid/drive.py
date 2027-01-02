@@ -216,7 +216,11 @@ def pdf(path):
 def p_pdf():
     pdf('/tmp/pages.pdf'); sh('push', '/tmp/pages.pdf', '/sdcard/Download/pages.pdf'); go('wird://open?tab=library'); tap('إضافة كتاب'); tap('كتاب PDF من ملفاتك', after=3)
     if not wait('pages', 8): tap('Show roots', must=False); tap('Downloads', must=False, after=2)
-    tap('pages.pdf', after=5, last=True); shot('pdf-in'); (tap('حفظ', 3, must=False, after=3)); shot('pdf-kept'); print('pdf:', rows()[:30])
+    for k in range(4):
+        a = next((a for a in nodes() if a.get('text') == 'pages.pdf'), None)
+        if not a: break
+        print('the file:', a['b']); press(a['b'][0] + 20, a['b'][1] - (150 if k % 2 else -10)); time.sleep(4)
+    shot('pdf-in'); (tap('حفظ', 3, must=False, after=3)); shot('pdf-kept'); print('pdf:', rows()[:30])
     tap('ابدأ القراءة', 5, must=False, after=5) or tap('تابع القراءة', 5, after=5); shot('pdf-page'); swipe(.5, .8, .5, .2, 300, 1.5); swipe(.5, .8, .5, .2, 300, 1.5); shot('pdf-on'); press(W // 2, H // 2); time.sleep(1); shot('pdf-buttons'); back(); time.sleep(1); shot('pdf-left')
     stop(); start(); go('wird://continue'); time.sleep(4); shot('pdf-again')
 
