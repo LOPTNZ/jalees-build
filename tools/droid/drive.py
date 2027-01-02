@@ -127,8 +127,8 @@ def p_notebook():
     if look('شكل الدفتر'): fail('the real notebook shows before he asks for it')
     tap('اقتباسات', after=2); shot('quotes'); back()
     go('wird://open?tab=settings'); tap('القراءة والدفتر'); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); shot('switch'); down('شكل الدفتر'); tap('شكل الدفتر', after=2); shot('look'); tap('تم')
-    go('wird://open?tab=notebook'); shot('cover'); tap('شخصيات', after=0.2); (shot('opening') if os.environ.get('API', '34') == '28' else None); time.sleep(3.5); shot('open')
-    swipe(.12, .6, .92, .6, 350, 2.5); shot('next-page'); swipe(.92, .6, .12, .6, 350, 2.5); shot('page-back'); back(); time.sleep(1); shot('shut')
+    go('wird://open?tab=notebook'); shot('cover'); tap('شخصيات', after=0.2); (shot('opening') if os.environ.get('API', '34') == '28' else None); time.sleep(5); shot('open')
+    swipe(.12, .6, .92, .6, 350, 6); shot('next-page'); see('دفاتر كتبك', 4); swipe(.92, .6, .12, .6, 350, 6); shot('page-back'); see('كلاين موريتي', 4); back(); time.sleep(1); shot('shut')
     go('wird://open?tab=settings'); (look('الدفتر الحقيقي') or tap('القراءة والدفتر')); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); go('wird://open?tab=notebook'); shot('lists-again'); see('من دفترك اليوم')
     if look('شكل الدفتر'): fail('something of the real notebook is left')
     f = sh('shell', f'dumpsys gfxinfo {P}'); print('\n'.join(l for l in f.splitlines() if re.search('Total frames|Janky frames:|th percentile', l)))
@@ -148,17 +148,31 @@ def p_reader():
     if tap('السمات والإعدادات', 4, must=False, after=2): shot('themes'); tap('إغلاق', must=False)
     (tap('إغلاق القائمة', 2, must=False) or press(W // 4, int(H * .3))); time.sleep(1.5); shot('menu-closed')
     # a word held: the bar over it
-    s(f'input swipe {W//2} {int(H*.45)} {W//2} {int(H*.45)} 900'); time.sleep(2); shot('selected'); print('selection:', rows()[:40]); press(W // 2, int(H * .9)); time.sleep(1)
+    hold(); shot('selected'); see('تظليل', 6); tap('تظليل', after=2, must=False); shot('marked'); press(W // 2, int(H * .74)); time.sleep(1)
     s('input keyevent HOME'); time.sleep(2); s(f'am kill {P}'); time.sleep(1); start(); shot('after-killed'); stop(); start(); go('wird://continue'); time.sleep(4); shot('carried-on'); see('الفقرة', 15)
     s('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); time.sleep(4); shot('on-its-side'); s('settings put system user_rotation 0'); time.sleep(3); shot('upright'); see('الفقرة', 10)
     back(); time.sleep(1); shot('left')
     if not here(): fail('back from the reader left the app')
 
+def hold():
+    """a word of the page held, in the middle of a paragraph"""
+    x = [a['b'] for a in nodes() if 'الفقرة رقم' in a['all'] and a['b'][1] > 300 and a['b'][3] < H * .8]
+    if not x: fail('no paragraph to hold'); return
+    b = x[len(x) // 2]; x, y = b[2] - 260, b[1] + 45; s(f'input swipe {x} {y} {x} {y} 900'); time.sleep(2)
+
+def p_paged():
+    """the book turned like pages, each way it can"""
+    book(); tap('ابدأ القراءة', after=6); see('الفقرة', 15)
+    press(W // 2, int(H * .74)); time.sleep(1.5); tap('القائمة'); tap('السمات والإعدادات', after=2); tap('إعدادات القراءة', after=2); shot('reading-settings')
+    tap('الكتب (EPUB)', after=1.5); shot('ways'); tap('تقليب', exact=True, after=2, must=False) or tap('تقليب', after=2); tap('تم', after=2, must=False); back(); (tap('إغلاق القائمة', 2, must=False) or press(W // 4, int(H * .3))); time.sleep(1.5); shot('paged'); first = [r for r in rows() if 'الفقرة رقم' in r][:1]
+    swipe(.15, .5, .85, .5, 200, 1.5); shot('page-2'); swipe(.15, .5, .85, .5, 200, 1.5); shot('page-3'); swipe(.85, .5, .15, .5, 200, 1.5); shot('page-2-again'); press(int(W * .06), int(H * .5)); time.sleep(1.5); shot('edge-pressed')
+    stop(); start(); go('wird://continue'); time.sleep(4); shot('carried-on'); print('first', first)
+
 def p_web():
     go('wird://open?tab=browse'); time.sleep(3); shot('sites'); print('sites:', rows()[:60])
-    if tap('نادي الروايات', after=14): shot('site'); print('site:', rows()[:40]); press(W // 4, int(H * .28)); wait('ابدأ القراءة', 40); shot('site-novel'); print('novel:', rows()[:50])
-    if tap('أضفها لمكتبتي', 4, must=False, after=3): shot('site-added')
-    if tap('ابدأ القراءة', 6, after=14): shot('site-chapter'); print('chapter:', rows()[:20]); back(); time.sleep(2); shot('site-left')
+    if tap('نادي الروايات', after=14): shot('site'); print('site:', rows()[:40]); press(W // 4, int(H * .28)); wait('أضف لمكتبتك', 40); shot('site-novel'); print('novel:', rows()[:50])
+    if tap('أضف لمكتبتك', 4, after=3): shot('site-added')
+    if tap('ابدأ القراءة', 6, must=False, after=14) or tap('اقرأ الفصل الأول', 4, after=14): shot('site-chapter'); print('chapter:', rows()[:20]); back(); time.sleep(2); shot('site-left')
     go('wird://open?tab=browse')
     s(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.royalroad.com/fiction/21220/mother-of-learning' -n {P}/com.abdullah.jalees.MainActivity"); time.sleep(12); shot('shared-link'); print('shared:', rows()[:60])
     for w in ('أضفها لمكتبتي',):
