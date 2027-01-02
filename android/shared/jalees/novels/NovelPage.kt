@@ -87,7 +87,7 @@ fun pageOf(id: Int) = states1.getOrPut(id) { NovelState(id) }
                 }
             }
         }
-        val under = remember { derivedStateOf { scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 420 } }; if (b != null && under.value) Box(Modifier.fillMaxWidth().height(LocalInsets.current.top).background(l.bg))
+        val up = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.roundToPx() }; val under = remember { derivedStateOf { scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > up } }; if (b != null) jalees.app.ClockInk.Over { !under.value }; if (b != null && under.value) Box(Modifier.fillMaxWidth().height(LocalInsets.current.top).background(l.bg))
         if (b == null) Box(Modifier.align(Alignment.TopCenter)) { jalees.browse.TopBar(n.title, plain = true) }
         if (s.selecting) Picked(s, ch, epub, Modifier.align(Alignment.BottomCenter))
         jalees.browse.BusyCard(s.busy)

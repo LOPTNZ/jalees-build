@@ -52,7 +52,8 @@ fun langName(k: String) = langs.firstOrNull { it.first == k }?.second ?: ""
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = end)) { Hero(b, act, coverSeen); Column(Modifier.padding(horizontal = 16.dp, vertical = 22.dp), Arrangement.spacedBy(22.dp)) { Upper(b, act); Delete(b, act); Lower(b, act) } }
             // the strip under the clock once the page has gone up under it
-            if (scroll.value > 420) Box(Modifier.fillMaxWidth().height(LocalInsets.current.top).background(l.bg))
+            val up = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.roundToPx() }; jalees.app.ClockInk.Over { scroll.value <= up }
+            if (scroll.value > up) Box(Modifier.fillMaxWidth().height(LocalInsets.current.top).background(l.bg))
         }
     }
 }

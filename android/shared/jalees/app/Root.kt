@@ -19,6 +19,17 @@ import jalees.notes.*
 import jalees.ui.*
 
 /** The app's whole screen: the open tab, the bar, and what is over them. */
+/** The clock's colour (ClockInk on the iPhone): white over a cover's colour in the light look too, and the page's own once that colour is scrolled away. */
+object ClockInk {
+    private val pages = androidx.compose.runtime.mutableStateListOf<Pair<Any, Boolean>>()
+    /** the page on top, if it has a cover's colour: whether it is under the clock now */
+    val top get() = pages.lastOrNull()?.second
+    /** said by a page with a cover's colour at its head, as it is scrolled */
+    @Composable fun Over(under: () -> Boolean) { val id = androidx.compose.runtime.remember { Any() }
+        androidx.compose.runtime.DisposableEffect(id) { pages.add(id to under()); onDispose { pages.removeAll { it.first === id } } }
+        androidx.compose.runtime.LaunchedEffect(id) { androidx.compose.runtime.snapshotFlow(under).collect { u -> val i = pages.indexOfFirst { it.first === id }; if (i >= 0 && pages[i].second != u) pages[i] = id to u } } }
+}
+
 object Root {
     private val acts = LibraryActs(open = { BookLayer.open(it.id) }, read = ::read, note = { NoteForms.choose(it) }, edit = { BookForms.edit(it.id) }, progress = { b -> Over.sheet { ProgressSheet(b.id, it) } }, add = { Adding.menu() }, search = { SearchAll.open() }, shelfLook = { Over.sheet { ShelfLookSheet(it) } }, settings = { jalees.settings.SettingsNav.open(jalees.settings.Topic.Shelves) }, welcome = { when (it) { "novel" -> Nav.go(Tab.Browse); "backup" -> Backups.pick(); "scan" -> BookForms.add(scan = true); "batch" -> Adding.scanMany(); "book" -> BookForms.add(); else -> {} } })
 
@@ -26,7 +37,7 @@ object Root {
     fun read(b: Book) { val n = b.novel; if (jalees.reader.PdfBooks.isPdf(b)) jalees.reader.PdfBooks.open(b.id) else if (n == null) Reading.start(b.id) else jalees.reader.Readers.open(n.novelID, b.id) }
 
     /** the clock is white over a cover's colour, the page's own ink elsewhere */
-    fun barsLight(l: Look) = jalees.reader.PdfBooks.now != null || jalees.reader.Readers.now?.let { return it.s.theme.dark } ?: l.dark || Reading.screen || Nav.tab == Tab.Library && Library.state.settings.view == "carousel" && Library.state.books.isNotEmpty()
+    fun barsLight(l: Look) = jalees.reader.PdfBooks.now != null || jalees.reader.Readers.now?.let { return it.s.theme.dark } ?: l.dark || Reading.screen || ClockInk.top?.let { return it } ?: !(jalees.library.BookLayer.shown || Nav.pages().isNotEmpty()) && Nav.tab == Tab.Library && Library.state.settings.view == "carousel" && Library.state.books.isNotEmpty()
 
     @Composable fun Screen() = Box(Modifier.fillMaxSize().background(L.bg)) {
         val keep = rememberSaveableStateHolder(); val t = Nav.tab

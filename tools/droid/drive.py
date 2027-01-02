@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""The Android app used by a hand on a real Android (GitHub's emulator): python3 tools/droid/drive.py <part>
+Every part keeps pictures in out-droid, fails when something is not where it should be, and when the app stops or stands still."""
+import os, re, subprocess, sys, time, zipfile, html
+P = 'com.abdullah.jalees.demo'; O = 'out-droid'; os.makedirs(O, exist_ok=True); part = sys.argv[1]; bad = []; n = 0
+def sh(*a, t=60, raw=False):
+    try: r = subprocess.run(['adb', *a], capture_output=True, timeout=t)
+    except subprocess.TimeoutExpired: return b'' if raw else ''
+    return r.stdout if raw else (r.stdout + r.stderr).decode('utf-8', 'replace')
+def s(c, t=60): return sh('shell', c, t=t)
+def fail(w): bad.append(w); print('::error::' + w, flush=True); shot('FAIL-' + re.sub(r'\W+', '-', w)[:40])
+def shot(name):
+    global n; n += 1
+    open(f'{O}/{n:02d}-{name}.png', 'wb').write(sh('exec-out', 'screencap', '-p', raw=True)); print('shot', name, flush=True)
+def nodes():
+    for _ in range(4):
+        s('uiautomator dump /sdcard/u.xml', 30); x = sh('exec-out', 'cat', '/sdcard/u.xml', raw=True).decode('utf-8', 'replace')
+        if '<node' in x: break
+        time.sleep(1)
+    out = []
+    for m in re.finditer(r'<node [^>]*>', x):
+        a = {k: html.unescape(v) for k, v in re.findall(r'([\w-]+)="([^"]*)"', m.group(0))}; b = [int(v) for v in re.findall(r'-?\d+', a.get('bounds', '[0,0][0,0]'))]
+        a['b'] = b; a['w'] = a.get('text') or a.get('content-desc') or ''; a['all'] = (a.get('text', '') + ' ' + a.get('content-desc', '')).strip(); out.append(a)
+    return out
+def look(w, exact=False, last=False):
+    l = [a for a in nodes() if ((w in (a.get('text'), a.get('content-desc'))) if exact else w in a['all']) and a['b'][2] > a['b'][0] and a['b'][3] > a['b'][1]]
+    l = sorted(l, key=lambda a: a['all'] != w) if not exact else l
+    return (l[-1] if last else l[0]) if l else None
+def wait(w, t=15, exact=False):
+    z = time.time() + t
+    while time.time() < z:
+        a = look(w, exact)
+        if a: return a
+        time.sleep(0.6)
+    return None
+def see(w, t=12, exact=False):
+    a = wait(w, t, exact)
+    if not a: fail('not seen: ' + w)
+    return a
+def press(x, y): s(f'input tap {x} {y}')
+def tap(w, t=12, exact=False, after=1.3, last=False, must=True):
+    a = wait(w, t, exact)
+    if last and a: a = look(w, exact, True)
+    if not a:
+        if must: fail('not found: ' + w)
+        return False
+    b = a['b']; press((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); time.sleep(after); return True
+W, H = 1080, 2400
+def swipe(x0, y0, x1, y1, ms=250, after=1.0): s(f'input swipe {int(x0*W)} {int(y0*H)} {int(x1*W)} {int(y1*H)} {ms}'); time.sleep(after)
+def down(w, tries=8):
+    for _ in range(tries):
+        a = look(w)
+        if a and a['b'][3] < H * 0.86: return a
+        swipe(.5, .72, .5, .38, 350, .7)
+    fail('not reached: ' + w); return None
+def back(k=1):
+    for _ in range(k): s('input keyevent BACK'); time.sleep(1.2)
+def go(link): s(f"am start -W -a android.intent.action.VIEW -d '{link}' {P}"); time.sleep(1.8)
+def start(): s(f'am start -W -n {P}/com.abdullah.jalees.MainActivity', 90); time.sleep(4)
+def stop(): s(f'am force-stop {P}'); time.sleep(1)
+def here(): return P in s('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"')
+def typed(t): s("input text '" + t.replace(' ', '%s') + "'"); time.sleep(1)
+def rows(): return [a['all'] for a in nodes() if a['all']]
+
+def epub(path):
+    """a small Arabic book of ours: three chapters, a picture, a scene line"""
+    para = ''.join(f'<p>هذي الفقرة رقم {i} من الفصل، مكتوبة عشان تمتلئ الصفحة وتنقلب. كان الليل طويل، والمطر يضرب الشباك، وقال سالم: «اسمع، فيه أحد عند الباب».</p>' for i in range(1, 26))
+    with zipfile.ZipFile(path, 'w') as z:
+        z.writestr('mimetype', 'application/epub+zip'); z.writestr('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="o.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr('o.opf', '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">jalees-try</dc:identifier><dc:title>حارس المطر</dc:title><dc:creator>كاتب التجربة</dc:creator><dc:language>ar</dc:language></metadata><manifest><item id="n" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>' + ''.join(f'<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>' for i in (1, 2, 3)) + '</manifest><spine page-progression-direction="rtl">' + ''.join(f'<itemref idref="c{i}"/>' for i in (1, 2, 3)) + '</spine></package>')
+        z.writestr('nav.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>' + ''.join(f'<li><a href="c{i}.xhtml">الفصل {i}</a></li>' for i in (1, 2, 3)) + '</ol></nav></body></html>')
+        for i in (1, 2, 3): z.writestr(f'c{i}.xhtml', f'<html xmlns="http://www.w3.org/1999/xhtml" dir="rtl" lang="ar"><head><title>الفصل {i}</title></head><body><h1>الفصل {i}</h1>{para}<p>***</p>{para}</body></html>')
+
+def book():
+    """our EPUB taken in from the phone's files, as he would"""
+    epub('/tmp/haris.epub'); sh('push', '/tmp/haris.epub', '/sdcard/Download/haris.epub'); go('wird://open?tab=library')
+    tap('إضافة كتاب'); down('كتاب EPUB من ملفاتك'); tap('كتاب EPUB من ملفاتك', after=3)
+    if not wait('haris', 8):
+        shot('files'); tap('Show roots', must=False); tap('Downloads', must=False, after=2)
+    shot('files'); tap('haris', after=5); shot('epub-in')
+
+def p_tabs():
+    for mode in ('yes', 'no'):
+        k = 'dark' if mode == 'yes' else 'light'; s(f'cmd uimode night {mode}'); stop(); start()
+        for t, w in (('library', 'المكتبة'), ('notebook', 'دفتري'), ('progress', 'المجتمع'), ('settings', 'الإعدادات'), ('browse', 'تصفّح'), ('updates', 'التحديثات'), ('downloads', 'التحميلات'), ('history', 'السجل')):
+            go('wird://open?tab=' + t); see(w); shot(f'{k}-{t}')
+    go('wird://open?tab=settings')
+    for w in ('المظهر واللغة', 'القراءة والدفتر', 'الروايات', 'القراءة الصوتية', 'الخصوصية والبيانات', 'السيرفر'):
+        if not look(w): swipe(.5, .7, .5, .4)
+        if tap(w, 5, must=False): shot('set-' + w); swipe(.5, .8, .5, .3); shot('set-' + w + '-2'); back(); see('الإعدادات')
+        else: print('rows:', rows()[:40]); fail('no settings page ' + w)
+    # bigger letters, and the phone on its side
+    s('settings put system font_scale 1.3'); time.sleep(3)
+    for t in ('library', 'notebook', 'settings'): go('wird://open?tab=' + t); shot('big-' + t)
+    s('settings put system font_scale 1.0'); time.sleep(2); s('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); time.sleep(3)
+    for t in ('library', 'notebook', 'browse'): go('wird://open?tab=' + t); shot('side-' + t)
+    s('settings put system user_rotation 0'); time.sleep(2); see('تصفّح')
+
+def p_library():
+    go('wird://open?tab=library'); swipe(.3, .4, .8, .4, 180); shot('swiped')
+    tap('كل الكتب'); shot('status-menu'); tap('أقرأه الآن', after=1.5); shot('reading-only'); tap('أقرأه الآن'); tap('كل الكتب')
+    for v in ('رفوف', 'شبكة', 'دائري'): tap('طريقة العرض'); tap(v, after=2); shot('view-' + v)
+    tap('تحديث التقدم'); shot('progress'); back()
+    swipe(.5, .56, .5, .2, 220, 2); shot('book'); see('حالتك', 6) if look('حالتك') else None
+    swipe(.5, .8, .5, .3); shot('book-lower'); swipe(.5, .8, .5, .3); shot('book-lowest'); back(); see('المكتبة')
+    # a book written by hand, and there again after the app is closed for good
+    tap('إضافة كتاب'); tap('كتاب واحد', after=2); shot('form'); rowsnow = rows(); print('form:', rowsnow[:40])
+    a = look('العنوان', last=False)
+    edits = [a for a in nodes() if a.get('class', '').endswith('EditText')]; print('fields:', [(e['all'], e['b']) for e in edits])
+    if tap('اكتبه يدويًا', 3, must=False) or True:
+        edits = [a for a in nodes() if a.get('class', '').endswith('EditText')]
+        t = next((e for e in edits if 'عنوان' in e['all']), edits[0] if edits else None)
+        if t: b = t['b']; press((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); time.sleep(1); typed('Rain keeper'); shot('form-typed'); s('input keyevent 111'); tap('حفظ', after=2.5); shot('form-saved')
+        else: fail('no field for the title')
+    stop(); start(); go('wird://open?tab=library'); tap('بحث', after=1.5); edits = [a for a in nodes() if a.get('class', '').endswith('EditText')]
+    if edits: b = edits[0]['b']; press((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); typed('Rain'); time.sleep(1.5); shot('found'); see('Rain keeper')
+    back(2)
+    # a running session keeps its notice, and comes back after the app is closed
+    go('wird://open?tab=library'); swipe(.5, .56, .5, .2, 220, 2)
+    if tap('تابع القراءة', 5, must=False) or tap('تابع الاستماع', 3, must=False): time.sleep(2); tap('Allow', 3, must=False); shot('session'); s('input keyevent HOME'); time.sleep(2); s('cmd statusbar expand-notifications'); time.sleep(2); shot('session-notice'); s('cmd statusbar collapse'); start(); shot('session-again')
+    else: print('rows:', rows()[:60]); fail('no session button')
+
+def p_notebook():
+    go('wird://open?tab=notebook'); see('دفتري'); shot('lists')
+    if look('شكل الدفتر'): fail('the real notebook shows before he asks for it')
+    tap('اقتباسات', after=2); shot('quotes'); back()
+    go('wird://open?tab=settings'); tap('القراءة والدفتر'); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); shot('switch'); down('شكل الدفتر'); tap('شكل الدفتر', after=2); shot('look'); tap('تم')
+    go('wird://open?tab=notebook'); shot('cover'); tap('شخصيات', after=0.2); shot('opening'); time.sleep(3); shot('open')
+    swipe(.12, .6, .92, .6, 350, 2.5); shot('next-page'); swipe(.92, .6, .12, .6, 350, 2.5); shot('page-back'); back(); time.sleep(1); shot('shut')
+    go('wird://open?tab=settings'); (look('الدفتر الحقيقي') or tap('القراءة والدفتر')); down('الدفتر الحقيقي'); tap('الدفتر الحقيقي'); go('wird://open?tab=notebook'); shot('lists-again')
+    if look('شكل الدفتر'): fail('something of the real notebook is left')
+    f = sh('shell', f'dumpsys gfxinfo {P}'); print('\n'.join(l for l in f.splitlines() if re.search('Total frames|Janky frames:|th percentile', l)))
+
+def p_reader():
+    book()
+    if not look('حارس المطر'): fail('the EPUB did not come in')
+    for w in ('ابدأ القراءة', 'تابع القراءة', 'كمّل القراءة'):
+        if tap(w, 3, must=False, after=6): break
+    shot('reader'); see('الفقرة', 15)
+    for i in range(3): swipe(.15, .5, .85, .5, 200, 1.2)
+    shot('three-pages-on'); press(W // 2, int(H * .74)); time.sleep(1.5); shot('buttons'); print('reader:', rows()[:40])
+    if tap('القائمة', 5): shot('menu')
+    if tap('السمات والإعدادات', 4, must=False, after=2): shot('themes'); back()
+    back() if look('القائمة') is None and here() else None
+    # a word held: the bar over it
+    s(f'input swipe {W//2} {int(H*.45)} {W//2} {int(H*.45)} 900'); time.sleep(2); shot('selected'); print('selection:', rows()[:40]); press(W // 2, int(H * .9)); time.sleep(1)
+    s('input keyevent HOME'); time.sleep(2); s(f'am kill {P}'); time.sleep(1); start(); shot('after-killed'); stop(); start(); go('wird://continue'); time.sleep(4); shot('carried-on'); see('الفقرة', 15)
+    s('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); time.sleep(4); shot('on-its-side'); s('settings put system user_rotation 0'); time.sleep(3); shot('upright'); see('الفقرة', 10)
+    back(); time.sleep(1); shot('left')
+    if not here(): fail('back from the reader left the app')
+
+def p_web():
+    go('wird://open?tab=browse'); time.sleep(3); shot('sites'); print('sites:', rows()[:60])
+    s(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.royalroad.com/fiction/21220/mother-of-learning' -n {P}/com.abdullah.jalees.MainActivity"); time.sleep(12); shot('shared-link'); print('shared:', rows()[:60])
+    for w in ('أضفها لمكتبتي',):
+        if tap(w, 4, must=False, after=6): break
+    shot('added'); print('added:', rows()[:60])
+    for w in ('ابدأ القراءة', 'تابع القراءة', 'اقرأ الفصل الأول'):
+        if tap(w, 4, must=False, after=12): break
+    shot('chapter'); print('chapter:', rows()[:30])
+    go('wird://open?tab=downloads'); shot('downloads'); go('wird://open?tab=history'); shot('history')
+
+def p_system():
+    print(s(f'dumpsys appwidget | grep -i -A2 "{P}" | head -30'))
+    if s(f'dumpsys appwidget').count(P + '/com.abdullah.jalees.') < 3: fail('the three widgets are not known to the phone')
+    c = f'{P}/com.abdullah.jalees.ContinueTile'; s(f'cmd statusbar add-tile {c}'); time.sleep(1); s('cmd statusbar expand-settings'); time.sleep(2); shot('tile'); s(f'cmd statusbar click-tile {c}'); time.sleep(4); s('cmd statusbar collapse'); time.sleep(2); shot('tile-pressed')
+    if not here(): fail('the quick tile did not open Jalees')
+    # a copy of everything, saved by the phone's own page and brought back
+    go('wird://open?tab=settings'); tap('الخصوصية والبيانات'); down('تصدير نسخة احتياطية'); tap('تصدير نسخة احتياطية', after=4); shot('save-to')
+    (tap('SAVE', 6, must=False, after=4) or tap('Save', 6, after=4)); shot('saved'); f = s('ls -la /sdcard/Download /sdcard/Documents'); print(f)
+    down('استعادة نسخة'); tap('استعادة نسخة', after=3); shot('pick-copy'); x = [r for r in rows() if '.json' in r or 'jalees' in r.lower() or 'جليس' in r]; print('copies:', x)
+    if x: tap(x[0], after=4); shot('restore-asks'); print('restore:', rows()[:40])
+    else: fail('the copy is not in the phone\'s files')
+    back(3); start()
+    # the lock: the phone's code opens it
+    s('locksettings set-pin 1234'); go('wird://open?tab=settings'); (look('قفل جليس') or tap('الخصوصية والبيانات')); a = None
+    for _ in range(6):
+        a = look('قفل جليس بالبصمة')
+        if a: break
+        swipe(.5, .4, .5, .7, 350, .7)
+    if a: tap('قفل جليس بالبصمة', after=3); shot('lock-asks'); typed('1234'); s('input keyevent ENTER'); time.sleep(2); shot('lock-on'); s('input keyevent HOME'); time.sleep(3); start(); shot('locked'); typed('1234'); s('input keyevent ENTER'); time.sleep(2.5); shot('unlocked')
+    else: fail('no lock in the settings')
+    s('locksettings clear --old 1234')
+
+def p_monkey():
+    seed = part.split('-')[-1]; out = s(f'monkey -p {P} -s {seed} --throttle 90 --pct-syskeys 0 --pct-anyevent 0 --pct-appswitch 3 --pct-rotation 1 --pct-pinchzoom 3 --pct-touch 55 --pct-motion 25 --pct-nav 3 --pct-majornav 4 --pct-trackball 0 --pct-flip 0 --ignore-security-exceptions -v 9000', 1500)
+    open(f'{O}/monkey.txt', 'w').write(out); print(out[-900:])
+    if 'Events injected: 9000' not in out: fail('the random hand did not finish')
+    shot('after'); stop(); start(); go('wird://open?tab=library'); see('المكتبة'); shot('opens-again')
+
+def main():
+    global W, H
+    sh('wait-for-device'); s('settings put global hide_error_dialogs 1; settings put secure show_ime_with_hard_keyboard 0'); print(sh('install', '-r', '-g', 'app.apk', t=240)[-200:])
+    W, H = [int(v) for v in re.findall(r'(\d+)x(\d+)', s('wm size'))[-1]]; print('screen', W, H)
+    for _ in range(24):
+        try: l = float(s('cat /proc/loadavg').split()[0])
+        except Exception: l = 9
+        if l < 3: break
+        time.sleep(5)
+    s('logcat -c'); s('logcat -b crash -c'); start(); shot('opened'); k = re.sub(r'^tablet-', '', part).split('-')[0]
+    try: globals()['p_' + k]()
+    except Exception as e:
+        import traceback; traceback.print_exc(); fail('the try itself stopped: ' + repr(e)[:120])
+    c = s(f'logcat -d -b crash'); log = s('logcat -d', 90); open(f'{O}/log.txt', 'w').write('\n'.join(l for l in log.splitlines() if re.search('jalees|AndroidRuntime|chromium|ANR|StrictMode', l, re.I))[-400000:])
+    if P in c: i = c.find(P); open(f'{O}/crash.txt', 'w').write(c); print(c[max(0, i - 600):i + 5000]); bad.append('the app stopped'); print('::error::the app stopped')
+    a = [l for l in log.splitlines() if 'ANR in ' + P in l]
+    if a: bad.append('stood still'); print('::error::stood still:', *a[:5], sep='\n'); open(f'{O}/anr.txt', 'w').write(s('dumpsys activity lastanr') + s('ls /data/anr'))
+    print(f'{part}:', 'PASSED' if not bad else 'FAILED: ' + ' | '.join(bad)); sys.exit(1 if bad else 0)
+main()
