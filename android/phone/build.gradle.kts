@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -40,7 +41,7 @@ val fonts = tasks.register<Copy>("jaleesFonts") { from("../../Wird/Fonts") { inc
 // the sounds behind a session, found by their names
 val sounds = tasks.register<Copy>("jaleesSounds") { from("../../Wird/Sounds") { include("*.m4a") }; into(layout.buildDirectory.dir("jalees/res/raw")) }
 // the words of a photographed page: Tesseract's small models (Apache licence), kept with the build's own downloads
-val words = tasks.register("jaleesWords") { val to = layout.buildDirectory.dir("jalees/assets/tessdata"); outputs.dir(to); doLast { for (l in listOf("ara", "eng")) { val f = to.get().file("$l.traineddata").asFile; if (f.length() < 100_000) { f.parentFile.mkdirs(); java.net.URI("https://github.com/tesseract-ocr/tessdata_fast/raw/main/$l.traineddata").toURL().openStream().use { i -> f.outputStream().use { i.copyTo(it) } } } } } }
+val words = tasks.register("jaleesWords") { val to = layout.buildDirectory.dir("jalees/assets/tessdata"); outputs.dir(to); doLast { for (l in listOf("ara", "eng")) { val f = to.get().file("$l.traineddata").asFile; if (f.length() < 100_000) { f.parentFile.mkdirs(); URI("https://github.com/tesseract-ocr/tessdata_fast/raw/main/$l.traineddata").toURL().openStream().use { i -> f.outputStream().use { i.copyTo(it) } } } } } }
 val things = tasks.register<Copy>("jaleesAssets") { from("../../Shared/en.json"); from("../../Wird/App/Seed") { into("seed") }; from("../../Wird/www") { into("www"); filesMatching("reader/reader.html") { filter { it.replace("<script src=\"speech.js\">", "<script src=\"android.js\"></script><script src=\"speech.js\">") } } }; from("../page") { into("www/reader") }; from("../../Wird/EpubFonts") { into("www/fonts") }; into(layout.buildDirectory.dir("jalees/assets")) }
 tasks.named("preBuild") { dependsOn(fonts, things, sounds, words) }
 
