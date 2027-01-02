@@ -214,9 +214,9 @@ def pdf(path):
     z = len(b); b += f'xref\n0 {len(o) + 1}\n0000000000 65535 f \n'.encode() + b''.join(f'{n:010d} 00000 n \n'.encode() for n in at) + f'trailer << /Size {len(o) + 1} /Root 1 0 R >>\nstartxref\n{z}\n%%EOF'.encode(); open(path, 'wb').write(b)
 
 def p_pdf():
-    pdf('/tmp/pages.pdf'); sh('push', '/tmp/pages.pdf', '/sdcard/Download/pages.pdf'); go('wird://open?tab=library'); tap('إضافة كتاب'); down('كتاب PDF من ملفاتك'); tap('كتاب PDF من ملفاتك', after=3)
+    pdf('/tmp/pages.pdf'); sh('push', '/tmp/pages.pdf', '/sdcard/Download/pages.pdf'); go('wird://open?tab=library'); tap('إضافة كتاب'); tap('كتاب PDF من ملفاتك', after=3)
     if not wait('pages', 8): tap('Show roots', must=False); tap('Downloads', must=False, after=2)
-    tap('pages', after=4); shot('pdf-in'); (tap('حفظ', 3, must=False, after=3)); shot('pdf-kept'); print('pdf:', rows()[:30])
+    tap('pages.pdf', after=5, last=True); shot('pdf-in'); (tap('حفظ', 3, must=False, after=3)); shot('pdf-kept'); print('pdf:', rows()[:30])
     tap('ابدأ القراءة', 5, must=False, after=5) or tap('تابع القراءة', 5, after=5); shot('pdf-page'); swipe(.5, .8, .5, .2, 300, 1.5); swipe(.5, .8, .5, .2, 300, 1.5); shot('pdf-on'); press(W // 2, H // 2); time.sleep(1); shot('pdf-buttons'); back(); time.sleep(1); shot('pdf-left')
     stop(); start(); go('wird://continue'); time.sleep(4); shot('pdf-again')
 
@@ -229,7 +229,7 @@ def p_english():
 
 def p_aloud():
     """read aloud by the phone's own voice, going on in the background, with its notice"""
-    book(); tap('ابدأ القراءة', after=6); see('الفقرة', 15); press(W // 2, int(H * .74)); time.sleep(1.5); tap('القائمة'); tap('القراءة الصوتية', after=4); shot('aloud'); print('aloud:', rows()[:14]); time.sleep(4); shot('aloud-on')
+    book(); tap('ابدأ القراءة', after=6); see('الفقرة', 15); press(W // 2, int(H * .74)); time.sleep(1.5); tap('القائمة'); tap('القراءة الصوتية', after=0.8); shot('aloud-asked'); time.sleep(4); shot('aloud'); print('aloud:', rows()[:14]); time.sleep(4); shot('aloud-on')
     s('input keyevent HOME'); time.sleep(3); s('cmd statusbar expand-notifications'); time.sleep(2); shot('aloud-notice'); s('cmd statusbar collapse'); print(s(f'dumpsys activity services {P} | grep -E "ServiceRecord|isForeground" | head')); start(); shot('aloud-back'); tap('إيقاف القراءة الصوتية', 6, must=False, after=2); shot('aloud-off')
 
 def p_download():

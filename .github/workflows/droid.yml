@@ -52,7 +52,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ endsWith(matrix.part, '@28') && 28 || endsWith(matrix.part, '@35') && 35 || 34 }}
-          target: default
+          target: ${{ contains(matrix.part, '+g') && 'google_apis' || 'default' }}
           arch: x86_64
           profile: ${{ startsWith(matrix.part, 'tablet') && 'pixel_c' || 'pixel_7' }}
           ram-size: 4096M

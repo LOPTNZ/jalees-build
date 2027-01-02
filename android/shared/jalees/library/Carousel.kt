@@ -146,6 +146,8 @@ private fun flow(o: Double, W: Double, tilt: Double): Place {
 }
 private fun place(i: Int, b: Book, W: Double, h: Float, flow: Boolean, pad: Boolean): Place { val o = Carousel.offset(i); val c = h * b.coverAspect; return if (flow) flow(o, W, (-Carousel.vel * 4).coerceIn(-12.0, 12.0)) else if (pad) wide(o, c) else stack(o, c, W) }
 
+/** where a tablet's middle book has its words, from the top of the screen; 0 on a phone */
+private var words by mutableFloatStateOf(0f)
 /** The soft colour behind: the middle book's cover blurred and darkened, moving with the covers and fading into the page. */
 @Composable fun CarouselBand(books: List<Book>, m: Modifier = Modifier) {
     val l = L; val by = remember(books) { books.associateBy { it.id } }
@@ -154,7 +156,8 @@ private fun place(i: Int, b: Book, W: Double, h: Float, flow: Boolean, pad: Bool
     val ia = picture(a?.cover, soft = true); val ib = picture(b?.cover, soft = true)
     Canvas(m.fillMaxSize()) {
         drawRect(l.bg)
-        val h = size.height * 0.62f; val f = (Carousel.pos - floor(Carousel.pos)).toFloat()
+        // (on a tablet lying on its side the words begin higher: they stood in the dark of it, hardly read)
+        val h = (size.height * 0.62f).let { if (words > 0) minOf(it, words + 14.dp.toPx()) else it }; val f = (Carousel.pos - floor(Carousel.pos)).toFloat()
         band(ia, a?.tint ?: l.primary, h, 1f); if (b != null && b != a && f > 0.002f) band(ib, b.tint, h, f)
         drawRect(Color.Black.copy(alpha = 0.42f), size = size.copy(height = h))
         drawRect(Brush.verticalGradient(0.62f to l.bg.copy(alpha = 0f), 1f to l.bg, endY = h), size = size.copy(height = h + 1))
@@ -200,7 +203,7 @@ private fun DrawScope.band(i: ImageBitmap?, c: Color, h: Float, alpha: Float) {
     Column(Modifier.fillMaxSize().then(swipes), Arrangement.spacedBy(if (pad) 18.dp else 14.dp)) {
         Box(Modifier.padding(top = if (pad) 20.dp else ((H - cover - info) * 0.3f).coerceIn(10.dp, 40.dp)).semantics { contentDescription = "مكتبتك: اسحب يمين ويسار للتنقل، واسحب للأعلى للتفاصيل".tr }) { Stage(by, W, cover, flow, pad, act.open) }
         // only the words fade between books
-        Crossfade(Carousel.centerID, animationSpec = tween(200)) { id -> by[id]?.let { b -> if (pad) InfoWide(st.book(id) ?: b, st, act) else Info(st.book(id) ?: b, st, act) } }
+        Crossfade(Carousel.centerID, if (pad) Modifier.onGloballyPositioned { words = it.boundsInRoot().top } else Modifier.onGloballyPositioned { words = 0f }, animationSpec = tween(200)) { id -> by[id]?.let { b -> if (pad) InfoWide(st.book(id) ?: b, st, act) else Info(st.book(id) ?: b, st, act) } }
         if (pad) Rows(st, if (W > H) 122.dp else 150.dp, act.open)
     }
 }
@@ -241,4 +244,4 @@ private fun DrawScope.band(i: ImageBitmap?, c: Color, h: Float, alpha: Float) {
 @Composable private fun Acts(b: Book, act: LibraryActs) { Square(Ic.Plus, "أضف اقتباسًا أو فكرة أو شخصية أو كلمة") { act.note(b) }; Square(Ic.Pencil, "تعديل معلومات الكتاب") { act.edit(b) } }
 @Composable fun Square(i: androidx.compose.ui.graphics.vector.ImageVector, label: String, run: () -> kotlin.Unit) { val c = L.primary; Box(Modifier.press(label = label, run = run).size(48.dp).drawWithContent { drawRoundRect(c.copy(alpha = 0.14f), cornerRadius = CornerRadius(14.dp.toPx())); drawContent() }, Alignment.Center) { Icon(i, 21, c) } }
 
-private fun meta(b: Book) = listOf(b.format.label.tr + if (b.series) " · " + Words.cnt(b.volumes.size, Words.vols) else "", b.genres.take(2).joinToString("، ")).filter { it.isNotEmpty() }.joinToString(" · ")
+private fun meta(b: Book) = listOf(b.format.label.tr + if (b.series) " · " + Words.cnt(b.volumes.size, Words.vols) else "", b.genres.take(2).joinToString("، ".tr) { it.tr }).filter { it.isNotEmpty() }.joinToString(" · ")
